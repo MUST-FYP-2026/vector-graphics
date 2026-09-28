@@ -1,0 +1,78 @@
+import { request } from './client';
+import type {
+  User, PostItem, AdminComment, Announcement, PageResponse,
+} from '@/types/api';
+
+// ==================== 用户管理 ====================
+export function adminListUsers(params: {
+  keyword?: string; status?: string; role?: string; page?: number; size?: number;
+} = {}) {
+  const qs = new URLSearchParams();
+  if (params.keyword) qs.set('keyword', params.keyword);
+  if (params.status) qs.set('status', params.status);
+  if (params.role) qs.set('role', params.role);
+  qs.set('page', String(params.page ?? 1));
+  qs.set('size', String(params.size ?? 20));
+  return request<PageResponse<User>>(`/api/admin/users?${qs.toString()}`);
+}
+
+export function adminUpdateUserStatus(userId: number, status: string) {
+  return request<User>(`/api/admin/users/${userId}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status }),
+  });
+}
+
+// ==================== 作品管理 ====================
+export function adminListPosts(params: {
+  keyword?: string; status?: string; page?: number; size?: number;
+} = {}) {
+  const qs = new URLSearchParams();
+  if (params.keyword) qs.set('keyword', params.keyword);
+  qs.set('status', params.status ?? 'normal');
+  qs.set('page', String(params.page ?? 1));
+  qs.set('size', String(params.size ?? 20));
+  return request<PageResponse<PostItem>>(`/api/admin/posts?${qs.toString()}`);
+}
+
+export function adminUpdatePostStatus(postId: number, status: string) {
+  return request<void>(`/api/admin/posts/${postId}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status }),
+  });
+}
+
+export function adminDeletePost(postId: number) {
+  return request<void>(`/api/admin/posts/${postId}`, { method: 'DELETE' });
+}
+
+// ==================== 评论管理 ====================
+export function adminListComments(params: {
+  keyword?: string; status?: string; page?: number; size?: number;
+} = {}) {
+  const qs = new URLSearchParams();
+  if (params.keyword) qs.set('keyword', params.keyword);
+  qs.set('status', params.status ?? 'normal');
+  qs.set('page', String(params.page ?? 1));
+  qs.set('size', String(params.size ?? 20));
+  return request<PageResponse<AdminComment>>(`/api/admin/comments?${qs.toString()}`);
+}
+
+export function adminUpdateCommentStatus(commentId: number, status: string) {
+  return request<void>(`/api/admin/comments/${commentId}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status }),
+  });
+}
+
+export function adminDeleteComment(commentId: number) {
+  return request<void>(`/api/admin/comments/${commentId}`, { method: 'DELETE' });
+}
+
+// ==================== 公告 ====================
+export function adminUpdateAnnouncement(data: Announcement) {
+  return request<Announcement>('/api/admin/announcement', {
+    method: 'PATCH',
+    body: JSON.stringify(data),
+  });
+}

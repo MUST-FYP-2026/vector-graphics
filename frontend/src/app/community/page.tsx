@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Header } from '@/components/layout/header';
-import { listPosts, getRandomPostId } from '@/lib/api/community';
+import { listPosts, getRandomPostId, getAnnouncement } from '@/lib/api/community';
 import { assetUrl } from '@/lib/api/client';
 import type { PostItem, PageResponse } from '@/types/api';
 import {
@@ -16,10 +16,15 @@ import {
 export default function CommunityPage() {
   const router = useRouter();
 
+  const [announcement, setAnnouncement] = useState<Announcement | null>(null);
   const [posts, setPosts] = useState<PostItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [randomLoading, setRandomLoading] = useState(false);
+
+  useEffect(() => {
+    getAnnouncement().then(setAnnouncement).catch(() => {});
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -143,21 +148,26 @@ export default function CommunityPage() {
               </div>
             </div>
 
-            {/* 右列：公告卡片 */}
-            <div className="relative overflow-hidden rounded-3xl border border-white/5 bg-gradient-to-br from-[#1a1c20] to-black p-8 md:p-10">
+            {/* 右列：公告卡片（动态读取） */}
+            <div
+              className="relative overflow-hidden rounded-3xl border border-white/5 p-8 md:p-10"
+              style={{
+                backgroundColor: announcement?.bgColor || '#1a1c20',
+                color: announcement?.textColor || '#ffffff',
+              }}
+            >
               <div className="absolute inset-0 opacity-40 bg-[radial-gradient(circle_at_top_right,rgba(249,207,0,0.15),transparent_60%)] pointer-events-none" />
 
               <div className="relative h-full flex flex-col justify-end">
-                <div className="inline-flex items-center gap-2 self-start px-3 py-1 rounded-full bg-white/5 border border-white/10 text-[10px] text-white/60 mb-4">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#f9cf00] animate-pulse" />
+                <div className="inline-flex items-center gap-2 self-start px-3 py-1 rounded-full bg-white/10 border border-white/20 text-[10px] mb-4">
+                  <span className="w-1.5 h-1.5 rounded-full bg-current animate-pulse" />
                   公告
                 </div>
-                <h2 className="text-xl md:text-2xl font-semibold mb-2 text-white">
-                  平台公告与更新日志
+                <h2 className="text-xl md:text-2xl font-semibold mb-2">
+                  {announcement?.title || '平台公告'}
                 </h2>
-                <p className="text-sm text-[#f2f2f2]/60 leading-relaxed">
-                  新功能上线：社区模块全面开放，支持作品发布、点赞、收藏、评论、标签筛选和热度排行。
-                  欢迎体验并反馈问题。
+                <p className="text-sm leading-relaxed opacity-80 whitespace-pre-wrap">
+                  {announcement?.content || '暂无公告'}
                 </p>
               </div>
             </div>

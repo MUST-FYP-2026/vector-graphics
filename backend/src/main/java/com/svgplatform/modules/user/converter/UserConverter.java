@@ -18,6 +18,7 @@ public final class UserConverter {
         resp.setAvatarUrl(user.getAvatarUrl());
         resp.setBio(user.getBio());
         resp.setRole(user.getRole());
+        resp.setStatus(user.getStatus());
         resp.setCreatedAt(user.getCreatedAt());
         return resp;
     }

@@ -24,7 +24,7 @@ import {
   Loader2, ArrowLeft, Eye, Heart, Star, MessageCircle,
   Trash2, ImageOff, AlertCircle, ChevronLeft, ChevronRight,
   Send, CornerDownRight, X, FolderPlus, Download, Share2,
-  ThumbsUp, CheckCircle2, XCircle, MinusCircle,
+  ThumbsUp, CheckCircle2, XCircle, MinusCircle, Info, Images,
 } from 'lucide-react';
 
 export default function PostDetailPage() {

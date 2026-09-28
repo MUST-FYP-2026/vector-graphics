@@ -113,6 +113,18 @@ public class PostService {
         }
         post.setStatus("deleted");
         postMapper.updateById(post);
+
+        // 标签 usage_count -1（只减一次，防止重复软删）
+        List<PostTag> postTags = postTagMapper.selectList(
+                new LambdaQueryWrapper<PostTag>().eq(PostTag::getPostId, postId));
+        for (PostTag pt : postTags) {
+            Tag tag = tagMapper.selectById(pt.getTagId());
+            if (tag != null) {
+                tag.setUsageCount(Math.max(0, tag.getUsageCount() - 1));
+                tagMapper.updateById(tag);
+            }
+        }
+
         log.info("作品软删除: postId={}, userId={}", postId, userId);
     }
 

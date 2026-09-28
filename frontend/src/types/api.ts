@@ -75,6 +75,7 @@ export interface PostTag {
 export interface PostItem {
   id: number;
   title: string;
+  status?: string;
   coverUrl: string | null;
   userId: number;
   username: string | null;
@@ -154,6 +155,7 @@ export interface PostTag {
 export interface PostItem {
   id: number;
   title: string;
+  status?: string;
   coverUrl: string | null;
   userId: number;
   username: string | null;
@@ -311,4 +313,19 @@ export interface Announcement {
   content: string;
   bgColor: string;
   textColor: string;
+}
+// ==================== 管理员 ====================
+
+/** 管理员视角的评论 */
+export interface AdminComment {
+  id: number;
+  postId: number;
+  userId: number;
+  parentId: number | null;
+  content: string;
+  status: string;
+  createdAt: string;
+  username: string | null;
+  userAvatar: string | null;
+  postTitle: string | null;
 }

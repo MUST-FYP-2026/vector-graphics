@@ -24,10 +24,5 @@ public class SiteConfigController {
         return ApiResponse.success(siteConfigService.getAnnouncement());
     }
 
-    /** 更新公告（当前登录即可，后续改为管理员） */
-    @PatchMapping("/announcement")
-    public ApiResponse<AnnouncementResponse> updateAnnouncement(
-            @RequestBody AnnouncementResponse req) {
-        return ApiResponse.success(siteConfigService.updateAnnouncement(req));
-    }
+    // PATCH 已移到 /api/admin/announcement（仅管理员）
 }

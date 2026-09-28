@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useAuthStore } from '@/stores/auth-store';
 import { useBackgroundStore } from '@/stores/background-store';
 import { assetUrl } from '@/lib/api/client';
-import { Sparkles, User, LogOut, ChevronDown, Search, Star, Palette } from 'lucide-react';
+import { Sparkles, User, LogOut, ChevronDown, Search, Star, Palette, Shield } from 'lucide-react';
 
 const NAV_ITEMS = [
   { href: '/tools/image-to-svg', label: '图片转 SVG' },
@@ -138,6 +138,16 @@ export function Header() {
                       <Star className="w-4 h-4" />
                       我的收藏
                     </Link>
+                    {user.role === 'admin' && (
+                      <Link
+                        href="/admin"
+                        onClick={() => setMenuOpen(false)}
+                        className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-[#f9cf00] hover:bg-[#f9cf00]/10 transition-colors"
+                      >
+                        <Shield className="w-4 h-4" />
+                        管理后台
+                      </Link>
+                    )}
                     <button
                       onClick={() => {
                         setMenuOpen(false);
