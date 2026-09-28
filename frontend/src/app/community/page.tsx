@@ -9,7 +9,7 @@ import { assetUrl } from '@/lib/api/client';
 import type { PostItem, PageResponse } from '@/types/api';
 import {
   Heart, MessageCircle, Eye, Loader2, Plus,
-  ImageOff, Flame, Sparkles, Search as SearchIcon,
+  ImageOff, Flame, Sparkles, Search as SearchIcon, Star,
   Hash, LayoutGrid, ChevronRight, Dices,
 } from 'lucide-react';
 
@@ -81,7 +81,7 @@ export default function CommunityPage() {
                   </h1>
 
                   <p className="text-[#f2f2f2]/60 mb-7 max-w-md">
-                    免费、高质量的图片转 SVG 平台。上传、转换、放大、分享，与创作者们一起玩转矢量。
+                    免费、高质量的图片转 SVG 平台
                   </p>
 
                   <div className="flex items-center gap-3 flex-wrap">
@@ -221,7 +221,7 @@ function PostCard({ post }: { post: PostItem }) {
   return (
     <Link
       href={`/community/post/${post.id}`}
-      className="glass-card overflow-hidden transition-all hover:border-[#f9cf00]/40 hover:shadow-lg hover:shadow-[#f9cf00]/5"
+      className="group glass-card overflow-hidden transition-all hover:border-[#f9cf00]/40 hover:shadow-lg hover:shadow-[#f9cf00]/5"
     >
       <div className="relative aspect-square bg-white/5 overflow-hidden">
         {cover ? (
@@ -243,7 +243,29 @@ function PostCard({ post }: { post: PostItem }) {
           {post.title}
         </p>
 
-        <div className="flex items-center gap-2 mb-3">
+        {/* 统计区：评分 | 浏览 点赞 评论 */}
+        <div className="flex items-center gap-3 text-xs text-[#f2f2f2]/50 mb-3">
+          {post.ratingAvg != null && (
+            <>
+              <span className="flex items-center gap-1 text-[#f9cf00]">
+                <Star className="w-3.5 h-3.5 fill-current" /> {post.ratingAvg.toFixed(1)}
+              </span>
+              <span className="w-px h-3 bg-white/10" />
+            </>
+          )}
+          <span className="flex items-center gap-1">
+            <Eye className="w-3.5 h-3.5" /> {post.viewCount}
+          </span>
+          <span className="flex items-center gap-1">
+            <Heart className="w-3.5 h-3.5" /> {post.likeCount}
+          </span>
+          <span className="flex items-center gap-1">
+            <MessageCircle className="w-3.5 h-3.5" /> {post.commentCount}
+          </span>
+        </div>
+
+        {/* 作者行 */}
+        <div className="flex items-center gap-2">
           <div className="w-6 h-6 rounded-full bg-gradient-to-br from-[#f9cf00] to-[#ff9500] flex items-center justify-center text-black text-[10px] font-bold overflow-hidden shrink-0">
             {post.userAvatar ? (
               <img src={assetUrl(post.userAvatar)} alt="" className="w-full h-full object-cover" />
@@ -252,18 +274,6 @@ function PostCard({ post }: { post: PostItem }) {
             )}
           </div>
           <span className="text-xs text-[#f2f2f2]/60 truncate">{post.username || '匿名'}</span>
-        </div>
-
-        <div className="flex items-center gap-3 text-xs text-[#f2f2f2]/50">
-          <span className="flex items-center gap-1">
-            <Heart className="w-3.5 h-3.5" /> {post.likeCount}
-          </span>
-          <span className="flex items-center gap-1">
-            <MessageCircle className="w-3.5 h-3.5" /> {post.commentCount}
-          </span>
-          <span className="flex items-center gap-1">
-            <Eye className="w-3.5 h-3.5" /> {post.viewCount}
-          </span>
         </div>
       </div>
     </Link>

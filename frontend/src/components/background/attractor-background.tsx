@@ -1,0 +1,108 @@
+'use client';
+
+import { useEffect, useRef } from 'react';
+import { useBackgroundStore, type BackgroundParams } from '@/stores/background-store';
+
+interface Props {
+  /**
+   * 覆盖参数。
+   * - 传了就用它渲染（用于抽屉里的独立预览窗）
+   * - 不传就读全局 store 的 draft ?? params
+   */
+  overrideParams?: BackgroundParams;
+
+  /** 是否使用低画质（小预览窗开启可省性能） */
+  lowQuality?: boolean;
+
+  /** 自定义容器样式（用于抽屉里的小预览窗） */
+  style?: React.CSSProperties;
+}
+
+/**
+ * 全屏 / 局部背景吸引子动画。
+ * <p>
+ * 主背景读取策略：draft ?? params
+ * - 抽屉未打开：draft = null → 用已保存的 params
+ * - 抽屉打开：draft 存在 → 实时跟随 draft（参数改动立即生效）
+ * - 点"保存并应用"：draft 写入 params，draft 清空，无缝切换
+ * - 点"不保存"：draft 清空 → 自动回滚到 params
+ */
+export function AttractorBackground({ overrideParams, lowQuality, style }: Props = {}) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const engineRef = useRef<{
+    updateParams: (p: unknown) => void;
+    dispose: () => void;
+  } | null>(null);
+
+  // 主背景：优先 draft，否则 params
+  const storeParams = useBackgroundStore((s) => s.params);
+  const params = overrideParams ?? storeParams;
+  const enabled = params.enabled;
+  const systemKey = params.systemKey;
+
+  // 首次挂载 / 启停切换 / 系统切换时重建引擎
+  useEffect(() => {
+    if (!enabled) return;
+    const container = containerRef.current;
+    if (!container) return;
+
+    let cancelled = false;
+
+    (async () => {
+      const mod = await import('./attractor-engine');
+      if (cancelled) return;
+
+      const state = useBackgroundStore.getState();
+      const current = overrideParams ?? state.params;
+
+      // 预览模式只缩短轨迹，不改粒子数（让用户看到实时效果）
+      const renderParams = lowQuality
+        ? { ...current, trailLength: Math.min(current.trailLength, 1500) }
+        : current;
+
+      const engine = new mod.AttractorEngine(container, renderParams);
+      engineRef.current = engine as unknown as typeof engineRef.current;
+    })();
+
+    return () => {
+      cancelled = true;
+      if (engineRef.current) {
+        engineRef.current.dispose();
+        engineRef.current = null;
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enabled, systemKey]);
+
+  // 参数变化时更新引擎（不重建）
+  useEffect(() => {
+    if (!enabled) return;
+    if (!engineRef.current) return;
+    const next = lowQuality
+      ? { ...params, trailLength: Math.min(params.trailLength, 1500) }
+      : params;
+    engineRef.current.updateParams(next);
+  }, [enabled, params, lowQuality]);
+
+  return (
+    <div
+      ref={containerRef}
+      aria-hidden="true"
+      style={{
+        position: 'fixed',
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        width: '100vw',
+        height: '100vh',
+        zIndex: -1,
+        pointerEvents: 'none',
+        overflow: 'hidden',
+        background: '#03020a',
+        display: enabled ? 'block' : 'none',
+        ...style,
+      }}
+    />
+  );
+}

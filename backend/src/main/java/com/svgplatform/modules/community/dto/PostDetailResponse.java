@@ -25,6 +25,7 @@ public class PostDetailResponse implements Serializable {
     private Integer favoriteCount;
     private Integer commentCount;
     private Integer viewCount;
+    private Integer downloadCount;
 
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

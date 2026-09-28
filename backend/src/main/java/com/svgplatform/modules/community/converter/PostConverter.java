@@ -43,6 +43,7 @@ public final class PostConverter {
         resp.setFavoriteCount(post.getFavoriteCount());
         resp.setCommentCount(post.getCommentCount());
         resp.setViewCount(post.getViewCount());
+        resp.setDownloadCount(post.getDownloadCount());
         resp.setCreatedAt(post.getCreatedAt());
         resp.setTags(tags == null ? List.of() : tags.stream().map(PostConverter::toTagResponse).toList());
         return resp;

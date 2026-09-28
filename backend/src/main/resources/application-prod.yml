@@ -1,0 +1,94 @@
+# ============================================================
+# 生产环境配置（本地开发不加载）
+# 激活方式：SPRING_PROFILES_ACTIVE=prod
+# ============================================================
+
+server:
+  port: 8080
+  # 生产环境打印访问日志
+  tomcat:
+    accesslog:
+      enabled: true
+      directory: ./logs
+      pattern: common
+  # 压缩响应
+  compression:
+    enabled: true
+    mime-types: application/json,application/xml,text/html,text/plain,text/css,application/javascript
+    min-response-size: 1024
+
+spring:
+  datasource:
+    url: ${SPRING_DATASOURCE_URL}
+    username: ${SPRING_DATASOURCE_USERNAME}
+    password: ${SPRING_DATASOURCE_PASSWORD}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      # 生产环境调大连接池
+      maximum-pool-size: 20
+      minimum-idle: 5
+      connection-timeout: 30000
+      idle-timeout: 600000
+      max-lifetime: 1800000
+      pool-name: VgHikariPool
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+  data:
+    redis:
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 3000ms
+
+  rabbitmq:
+    host: ${RABBITMQ_HOST}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME}
+    password: ${RABBITMQ_PASSWORD}
+
+  # 生产大文件处理
+  codec:
+    max-in-memory-size: 200MB
+
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 10MB
+
+# 静态资源 HTTP 缓存（生产环境）
+  web:
+    resources:
+      cache:
+        cachecontrol:
+          max-age: 7d
+          cache-public: true
+
+app:
+  jwt:
+    secret: ${APP_JWT_SECRET}
+    expiration: 604800000
+  vectorizer:
+    base-url: ${VECTORIZER_URL}
+  esrgan:
+    base-url: ${ESRGAN_URL}
+    timeout-ms: 300000
+  storage:
+    type: ${STORAGE_TYPE:local}
+    local:
+      base-dir: ${STORAGE_BASE_DIR:./data/uploads}
+      public-prefix: /static/uploads
+
+logging:
+  level:
+    root: INFO
+    com.svgplatform: INFO
+    org.springframework.web: WARN
+  file:
+    name: ./logs/app.log
+  logback:
+    rollingpolicy:
+      max-file-size: 50MB
+      max-history: 30

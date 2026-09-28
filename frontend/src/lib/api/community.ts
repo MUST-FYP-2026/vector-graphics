@@ -262,3 +262,50 @@ export function listAllFavorited(userId: number) {
     `/api/community/posts/user/${userId}/favorited?all=true`
   );
 }
+// ==================== 评分 ====================
+
+/** 评分列表 */
+export function listRatings(postId: number) {
+  return request<Rating[]>(`/api/community/posts/${postId}/ratings`);
+}
+
+/** 评分统计 */
+export function getRatingStats(postId: number) {
+  return request<RatingStats>(`/api/community/posts/${postId}/ratings/stats`);
+}
+
+/** 提交或更新评分 */
+export function submitRating(
+  postId: number,
+  data: { score: number; recommend?: string; content?: string }
+) {
+  return request<Rating>(`/api/community/posts/${postId}/ratings`, {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+/** 删除自己的评分 */
+export function deleteMyRating(postId: number) {
+  return request<void>(`/api/community/posts/${postId}/ratings/me`, {
+    method: 'DELETE',
+  });
+}
+/** 下载次数 +1（点击下载时调用） */
+export function downloadPost(id: number) {
+  return request<void>(`/api/community/posts/${id}/download`, { method: 'POST' });
+}
+// ==================== 站点配置 ====================
+
+/** 读公告 */
+export function getAnnouncement() {
+  return request<Announcement>('/api/site-config/announcement');
+}
+
+/** 更新公告 */
+export function updateAnnouncement(data: Announcement) {
+  return request<Announcement>('/api/site-config/announcement', {
+    method: 'PATCH',
+    body: JSON.stringify(data),
+  });
+}

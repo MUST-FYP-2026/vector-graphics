@@ -83,6 +83,9 @@ export interface PostItem {
   favoriteCount: number;
   commentCount: number;
   viewCount: number;
+  downloadCount: number;
+  /** 平均评分（无人评分为 null） */
+  ratingAvg?: number | null;
   createdAt: string;
   tags: PostTag[];
 }
@@ -112,6 +115,7 @@ export interface PostDetail {
   favoriteCount: number;
   commentCount: number;
   viewCount: number;
+  downloadCount: number;
   createdAt: string;
   updatedAt: string;
   files: PostFileItem[];
@@ -158,6 +162,9 @@ export interface PostItem {
   favoriteCount: number;
   commentCount: number;
   viewCount: number;
+  downloadCount: number;
+  /** 平均评分（无人评分为 null） */
+  ratingAvg?: number | null;
   createdAt: string;
   tags: PostTag[];
 }
@@ -187,6 +194,7 @@ export interface PostDetail {
   favoriteCount: number;
   commentCount: number;
   viewCount: number;
+  downloadCount: number;
   createdAt: string;
   updatedAt: string;
   files: PostFileItem[];
@@ -268,4 +276,39 @@ export interface FavoriteFolderRequest {
   name: string;
   description?: string;
   isPublic?: boolean;
+}
+// ==================== 评分系统 ====================
+
+/** 单条评分 */
+export interface Rating {
+  id: number;
+  postId: number;
+  userId: number;
+  score: number;
+  recommend: string;
+  content: string | null;
+  createdAt: string;
+  updatedAt: string | null;
+  username: string | null;
+  userAvatar: string | null;
+  mine: boolean;
+}
+
+/** 评分统计 */
+export interface RatingStats {
+  averageScore: number;
+  totalCount: number;
+  commentCount: number;
+  distribution: Record<string, number>;
+  myRating: Rating | null;
+  recommendStats: Record<string, number>;
+}
+// ==================== 站点配置 ====================
+
+/** 公告 */
+export interface Announcement {
+  title: string;
+  content: string;
+  bgColor: string;
+  textColor: string;
 }

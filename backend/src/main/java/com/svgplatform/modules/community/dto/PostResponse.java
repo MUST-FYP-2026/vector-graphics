@@ -26,8 +26,12 @@ public class PostResponse implements Serializable {
     private Integer favoriteCount;
     private Integer commentCount;
     private Integer viewCount;
+    private Integer downloadCount;
 
     private LocalDateTime createdAt;
+
+    /** 平均评分（无人评分时为 null） */
+    private Double ratingAvg;
 
     /** 标签列表 */
     private List<TagResponse> tags;
