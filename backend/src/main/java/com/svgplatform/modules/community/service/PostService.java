@@ -43,6 +43,7 @@ public class PostService {
     private final PostTagMapper postTagMapper;
     private final LikeMapper likeMapper;
     private final FavoriteMapper favoriteMapper;
+    private final RatingMapper ratingMapper;
     private final CommentMapper commentMapper;
     private final FileMapper fileMapper;
     private final UserMapper userMapper;
@@ -193,6 +194,17 @@ public class PostService {
     }
 
     /**
+     * 下载次数 +1。前端点击下载时调用。无需登录。
+     */
+    @Transactional
+    public void incrementDownload(Long postId) {
+        postMapper.update(null,
+                new LambdaUpdateWrapper<Post>()
+                        .eq(Post::getId, postId)
+                        .setSql("download_count = download_count + 1"));
+    }
+
+    /**
      * 浏览量 +1。前端详情页挂载时调用一次。
      */
     @Transactional
@@ -222,6 +234,7 @@ public class PostService {
         resp.setFavoriteCount(post.getFavoriteCount());
         resp.setCommentCount(post.getCommentCount());
         resp.setViewCount(post.getViewCount());
+        resp.setDownloadCount(post.getDownloadCount());
         resp.setCreatedAt(post.getCreatedAt());
         resp.setUpdatedAt(post.getUpdatedAt());
 
@@ -359,13 +372,32 @@ public class PostService {
         List<Long> postIds = posts.stream().map(Post::getId).toList();
         Map<Long, List<Tag>> tagMap = loadTagsByPostIds(postIds);
 
+        // 批量查平均分
+        List<Long> allPostIds = posts.stream().map(Post::getId).toList();
+        Map<Long, Double> avgMap = new HashMap<>();
+        if (!allPostIds.isEmpty()) {
+            List<Rating> allRatings = ratingMapper.selectList(
+                    new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<Rating>()
+                            .in(Rating::getPostId, allPostIds));
+            Map<Long, List<Integer>> scoresByPost = new HashMap<>();
+            for (Rating r : allRatings) {
+                scoresByPost.computeIfAbsent(r.getPostId(), k -> new ArrayList<>()).add(r.getScore());
+            }
+            for (Map.Entry<Long, List<Integer>> e : scoresByPost.entrySet()) {
+                double avg = e.getValue().stream().mapToInt(Integer::intValue).average().orElse(0);
+                avgMap.put(e.getKey(), Math.round(avg * 10) / 10.0);
+            }
+        }
+
         List<PostResponse> items = new ArrayList<>(posts.size());
         for (Post p : posts) {
-            items.add(PostConverter.toResponse(
+            PostResponse resp = PostConverter.toResponse(
                     p,
                     userMap.get(p.getUserId()),
                     tagMap.getOrDefault(p.getId(), List.of())
-            ));
+            );
+            resp.setRatingAvg(avgMap.get(p.getId()));
+            items.add(resp);
         }
         return items;
     }

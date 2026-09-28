@@ -28,6 +28,8 @@ interface Ripple {
   x: number;
   y: number;
   startTime: number;
+  /** 强度倍率（多层波纹递减） */
+  strength: number;
 }
 
 type Stage = 'appear' | 'scatter' | 'scattered' | 'regather';
@@ -41,10 +43,14 @@ const MOUSE_RADIUS = 150;
 const MOUSE_FORCE = 7.0;
 
 // 涟漪（加强，无光圈）
-const RIPPLE_DURATION = 1200;
-const RIPPLE_MAX_RADIUS = 420;
-const RIPPLE_BAND = 70;
-const RIPPLE_FORCE = 38;
+const RIPPLE_DURATION = 1400;
+const RIPPLE_MAX_RADIUS = 650;
+const RIPPLE_BAND = 45;
+const RIPPLE_FORCE = 15;
+/** 一次点击产生的涟漪层数 */
+const RIPPLE_LAYERS = 4;
+/** 每层之间的延迟（毫秒） */
+const RIPPLE_LAYER_DELAY = 180;
 
 // 粒子互相排斥
 const PARTICLE_INTERACT_RADIUS = 16;
@@ -98,17 +104,21 @@ export function ParticleProgress({ imageUrl, progress, onRegatherComplete }: Par
       tmpCtx.drawImage(img, 0, 0, imgW, imgH);
       const data = tmpCtx.getImageData(0, 0, imgW, imgH).data;
 
-      const step = 5;
+      const step = 4;
       const list: Particle[] = [];
       for (let y = 0; y < imgH; y += step) {
         for (let x = 0; x < imgW; x += step) {
           const i = (y * imgW + x) * 4;
           if (data[i + 3] > 128) {
+            // 目标位置（回归点）
             const tx = offsetX + x;
             const ty = offsetY + y;
+            // 初始位置加随机扰动，让粒子散布更开
+            const jx = tx + (Math.random() - 0.5) * 6;
+            const jy = ty + (Math.random() - 0.5) * 6;
             list.push({
               tx, ty, rx: tx, ry: ty, ox: tx, oy: ty,
-              x: tx, y: ty, vx: 0, vy: 0, pushX: 0, pushY: 0,
+              x: jx, y: jy, vx: 0, vy: 0, pushX: 0, pushY: 0,
               color: `rgb(${data[i]},${data[i + 1]},${data[i + 2]})`,
             });
           }
@@ -121,7 +131,7 @@ export function ParticleProgress({ imageUrl, progress, onRegatherComplete }: Par
     const randomizeVelocity = () => {
       for (const p of particles) {
         const angle = Math.random() * Math.PI * 2;
-        const speed = 0.5 + Math.random() * 1.0;
+        const speed = 0.8 + Math.random() * 1.4;
         p.vx = Math.cos(angle) * speed;
         p.vy = Math.sin(angle) * speed;
       }
@@ -138,11 +148,18 @@ export function ParticleProgress({ imageUrl, progress, onRegatherComplete }: Par
     };
     const handleClick = (e: MouseEvent) => {
       const r = canvas.getBoundingClientRect();
-      ripples.push({
-        x: e.clientX - r.left,
-        y: e.clientY - r.top,
-        startTime: performance.now(),
-      });
+      const cx = e.clientX - r.left;
+      const cy = e.clientY - r.top;
+      // 一次点击推入多层波纹，时间错开，形成水波叠加
+      for (let i = 0; i < RIPPLE_LAYERS; i++) {
+        ripples.push({
+          x: cx,
+          y: cy,
+          startTime: performance.now() + i * RIPPLE_LAYER_DELAY,
+          // 逐层递减：第 1 层 1.0，第 2 层 0.7，第 3 层 0.5，第 4 层 0.35
+          strength: Math.pow(0.7, i),
+        });
+      }
     };
 
     canvas.addEventListener('mousemove', handleMouseMove);
@@ -266,8 +283,11 @@ export function ParticleProgress({ imageUrl, progress, onRegatherComplete }: Par
           }
 
           // 涟漪
-          ripples = ripples.filter((r) => (now - r.startTime) / RIPPLE_DURATION < 1);
+          // 保留：还没开始（未来）或还没结束的
+          ripples = ripples.filter((r) => now < r.startTime || (now - r.startTime) / RIPPLE_DURATION < 1);
           for (const r of ripples) {
+            // 跳过还没到时间的波纹（多层延迟）
+            if (now < r.startTime) continue;
             const t = (now - r.startTime) / RIPPLE_DURATION;
             const waveRadius = t * RIPPLE_MAX_RADIUS;
             const decay = 1 - t;
@@ -280,7 +300,7 @@ export function ParticleProgress({ imageUrl, progress, onRegatherComplete }: Par
               const bandDist = Math.abs(dist - waveRadius);
               if (bandDist < RIPPLE_BAND) {
                 const falloff = 1 - bandDist / RIPPLE_BAND;
-                const force = falloff * falloff * RIPPLE_FORCE * decay;
+                const force = falloff * falloff * RIPPLE_FORCE * decay * (r.strength ?? 1.0);
                 p.pushX += (dx / dist) * force;
                 p.pushY += (dy / dist) * force;
               }

@@ -172,6 +172,15 @@ public class PostController {
     }
 
     /**
+     * 下载次数 +1。前端点击下载时调用。无需登录。
+     */
+    @PostMapping("/{id}/download")
+    public ApiResponse<Void> download(@PathVariable("id") Long id) {
+        postService.incrementDownload(id);
+        return ApiResponse.success();
+    }
+
+    /**
      * 浏览量 +1。前端详情页挂载时调用一次。无需登录。
      */
     @PostMapping("/{id}/view")

@@ -49,6 +49,9 @@ public class Post implements Serializable {
     /** 浏览量（冗余） */
     private Integer viewCount;
 
+    /** 下载次数（冗余） */
+    private Integer downloadCount;
+
     /** 创建时间 */
     private LocalDateTime createdAt;
 
