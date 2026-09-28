@@ -2,6 +2,7 @@ package com.svgplatform.modules.conversion.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.svgplatform.common.constant.ErrorCode;
+import com.svgplatform.common.util.SvgSanitizer;
 import com.svgplatform.common.exception.BusinessException;
 import com.svgplatform.infrastructure.storage.StorageService;
 import com.svgplatform.infrastructure.vectorizer.VectorizerClient;
@@ -86,6 +87,8 @@ public class ConversionService {
         String svg;
         try {
             svg = vectorizerClient.vectorize(imageBytes, originalName, params);
+        // 安全清洗：移除潜在 XSS 载体
+        svg = SvgSanitizer.sanitize(svg);
         } catch (BusinessException e) {
             conv.setStatus("failed");
             conv.setErrorMessage(e.getMessage());

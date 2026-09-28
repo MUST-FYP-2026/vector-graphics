@@ -5,6 +5,7 @@ export interface User {
   avatarUrl: string | null;
   bio: string | null;
   role: string;
+  status: string;
   createdAt: string | null;
 }
 
@@ -136,86 +137,6 @@ export interface PostSaveRequest {
 // ==================== 社区模块 ====================
 
 /** 分页响应（与后端 PageResponse<T> 对应） */
-export interface PageResponse<T> {
-  items: T[];
-  total: number;
-  page: number;
-  size: number;
-}
-
-/** 标签 */
-export interface PostTag {
-  id: number;
-  name: string;
-  slug: string;
-  usageCount: number;
-}
-
-/** 作品列表项 */
-export interface PostItem {
-  id: number;
-  title: string;
-  status?: string;
-  coverUrl: string | null;
-  userId: number;
-  username: string | null;
-  userAvatar: string | null;
-  likeCount: number;
-  favoriteCount: number;
-  commentCount: number;
-  viewCount: number;
-  downloadCount: number;
-  /** 平均评分（无人评分为 null） */
-  ratingAvg?: number | null;
-  createdAt: string;
-  tags: PostTag[];
-}
-
-/** 作品中的单个文件（快照） */
-export interface PostFileItem {
-  id: number;
-  name: string;
-  url: string;
-  format: string;
-  width: number | null;
-  height: number | null;
-  size: number;
-  source: string;
-}
-
-/** 作品详情 */
-export interface PostDetail {
-  id: number;
-  title: string;
-  description: string | null;
-  coverUrl: string | null;
-  userId: number;
-  username: string | null;
-  userAvatar: string | null;
-  likeCount: number;
-  favoriteCount: number;
-  commentCount: number;
-  viewCount: number;
-  downloadCount: number;
-  createdAt: string;
-  updatedAt: string;
-  files: PostFileItem[];
-  tags: PostTag[];
-  liked: boolean;
-  favorited: boolean;
-  mine: boolean;
-}
-
-/** 发布/编辑作品请求 */
-export interface PostSaveRequest {
-  title: string;
-  description?: string;
-  fileIds: number[];
-  tags?: string[];
-}
-// ==================== 评论模块 ====================
-
-/** 评论项 */
 export interface CommentItem {
   id: number;
   postId: number;
@@ -253,6 +174,7 @@ export interface UserCommentResponse {
   createdAt: string;
   postTitle: string | null;
   postCover: string | null;
+  commentCount: number;
 }
 /** 用户在社区的统计数字 */
 export interface UserStats {
@@ -313,6 +235,8 @@ export interface Announcement {
   content: string;
   bgColor: string;
   textColor: string;
+  bgImageUrl: string | null;
+  bgOpacity: number | null;
 }
 // ==================== 管理员 ====================
 
@@ -328,4 +252,18 @@ export interface AdminComment {
   username: string | null;
   userAvatar: string | null;
   postTitle: string | null;
+}
+// ==================== 统计 ====================
+export interface DailyCount {
+  date: string;
+  count: number;
+}
+export interface StatsOverview {
+  totalUsers: number;
+  totalPosts: number;
+  totalConversions: number;
+  totalFiles: number;
+  todayUsers: number;
+  todayPosts: number;
+  last7Days: DailyCount[];
 }

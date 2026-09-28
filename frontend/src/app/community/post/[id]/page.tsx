@@ -15,6 +15,7 @@ import {
   listRatings, getRatingStats, submitRating, deleteMyRating, downloadPost,
 } from '@/lib/api/community';
 import { assetUrl } from '@/lib/api/client';
+import { adminUpdateCommentStatus, adminDeleteComment, adminUpdateUserStatus } from '@/lib/api/admin';
 import { useAuthStore } from '@/stores/auth-store';
 import type {
   PostDetail, CommentItem, FavoriteFolder,
@@ -26,6 +27,8 @@ import {
   Send, CornerDownRight, X, FolderPlus, Download, Share2,
   ThumbsUp, CheckCircle2, XCircle, MinusCircle, Info, Images,
 } from 'lucide-react';
+import { getStatsOverview } from '@/lib/api/stats';
+import type { StatsOverview } from '@/types/api';
 
 export default function PostDetailPage() {
   const params = useParams();
@@ -33,6 +36,7 @@ export default function PostDetailPage() {
   const postId = Number(params?.id);
 
   const token = useAuthStore((s) => s.token);
+  const isAdmin = useAuthStore((s) => s.user?.role === 'admin');
 
   // ==================== 基本状态 ====================
   const [post, setPost] = useState<PostDetail | null>(null);
@@ -324,6 +328,38 @@ export default function PostDetailPage() {
     }
   };
 
+  // ==================== 管理员评论操作 ====================
+  const handleAdminHideComment = async (commentId: number) => {
+    if (!confirm('确认隐藏这条评论？')) return;
+    try {
+      await adminUpdateCommentStatus(commentId, 'hidden');
+      loadComments();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : '操作失败');
+    }
+  };
+
+  const handleAdminDeleteComment = async (commentId: number) => {
+    if (!confirm('确认删除这条评论？')) return;
+    try {
+      await adminDeleteComment(commentId);
+      setCommentCount((c) => Math.max(0, c - 1));
+      loadComments();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : '操作失败');
+    }
+  };
+
+  const handleAdminBanUser = async (userId: number) => {
+    if (!confirm('确认封禁该用户？')) return;
+    try {
+      await adminUpdateUserStatus(userId, 'disabled');
+      alert('已封禁');
+    } catch (err) {
+      alert(err instanceof Error ? err.message : '操作失败');
+    }
+  };
+
   // ==================== 删除作品 ====================
   const handleDeletePost = async () => {
     if (!post) return;
@@ -531,7 +567,7 @@ export default function PostDetailPage() {
                     }`}
                   >
                     <Heart className={`w-4 h-4 ${favorited ? 'fill-current' : ''}`} />
-                    {favoriteCount > 0 ? `收藏 ${favoriteCount}` : '收藏'}
+                    收藏
                   </button>
 
                   <button
@@ -761,6 +797,10 @@ export default function PostDetailPage() {
                       document.querySelector('textarea')?.focus();
                     }}
                     onDelete={handleDeleteComment}
+                    isAdmin={isAdmin}
+                    onAdminHide={handleAdminHideComment}
+                    onAdminDelete={handleAdminDeleteComment}
+                    onAdminBan={handleAdminBanUser}
                   />
                 ))}
               </div>
@@ -1067,13 +1107,22 @@ function CommentNode({
   comment,
   onReply,
   onDelete,
+  isAdmin = false,
+  onAdminHide,
+  onAdminDelete,
+  onAdminBan,
   isReply = false,
 }: {
   comment: CommentItem;
   onReply: (c: CommentItem) => void;
   onDelete: (id: number) => void;
+  isAdmin?: boolean;
+  onAdminHide?: (id: number) => void;
+  onAdminDelete?: (id: number) => void;
+  onAdminBan?: (userId: number) => void;
   isReply?: boolean;
 }) {
+
   const formatTime = (iso: string) => {
     const d = new Date(iso);
     const now = new Date();
@@ -1084,7 +1133,6 @@ function CommentNode({
     if (diff < 604800) return `${Math.floor(diff / 86400)} 天前`;
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   };
-
   return (
     <div className={isReply ? 'ml-10 mt-3' : ''}>
       <div className="flex gap-3">
@@ -1098,9 +1146,9 @@ function CommentNode({
 
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 mb-1">
-            <span className="text-sm font-medium text-white/90">
+            <Link href={`/profile/${comment.username}`} className="text-sm font-medium text-white/90 hover:text-[#f9cf00] transition-colors">
               {comment.username || '匿名'}
-            </span>
+            </Link>
             <span className="text-xs text-[#f2f2f2]/40">{formatTime(comment.createdAt)}</span>
           </div>
           <p className="text-sm text-[#f2f2f2]/80 whitespace-pre-wrap break-words mb-2">
@@ -1135,6 +1183,10 @@ function CommentNode({
               comment={r}
               onReply={onReply}
               onDelete={onDelete}
+              isAdmin={isAdmin}
+              onAdminHide={onAdminHide}
+              onAdminDelete={onAdminDelete}
+              onAdminBan={onAdminBan}
               isReply
             />
           ))}

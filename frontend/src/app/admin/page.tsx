@@ -10,6 +10,7 @@ import {
   adminListPosts, adminUpdatePostStatus, adminDeletePost,
   adminListComments, adminUpdateCommentStatus, adminDeleteComment,
   adminUpdateAnnouncement,
+  adminUploadAnnouncementImage,
 } from '@/lib/api/admin';
 import { getAnnouncement } from '@/lib/api/community';
 import type { User, PostItem, AdminComment, Announcement, PageResponse } from '@/types/api';
@@ -687,6 +688,8 @@ function AnnouncementTab() {
     content: '',
     bgColor: '#1a1c20',
     textColor: '#ffffff',
+    bgImageUrl: null,
+    bgOpacity: 0.3,
   });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -794,26 +797,81 @@ function AnnouncementTab() {
               </div>
             </div>
           </div>
+                    <div>
+            <label className="block text-xs text-[#f2f2f2]/60 mb-2">背景图</label>
+            <div className="flex items-center gap-2">
+              <input
+                type="file"
+                accept="image/*"
+                onChange={async (e) => {
+                  const f = e.target.files?.[0];
+                  if (!f) return;
+                  try {
+                    const r = await adminUploadAnnouncementImage(f);
+                    setData({ ...data, bgImageUrl: r.url });
+                  } catch (err) {
+                    alert(err instanceof Error ? err.message : '上传失败');
+                  }
+                }}
+                className="flex-1 text-xs text-white/60 file:mr-2 file:px-3 file:py-1.5 file:rounded file:border-0 file:bg-white/10 file:text-white/80 file:cursor-pointer"
+              />
+              {data.bgImageUrl && (
+                <button
+                  onClick={() => setData({ ...data, bgImageUrl: null })}
+                  className="px-3 py-1.5 rounded bg-red-500/10 border border-red-500/30 text-red-400 text-xs"
+                >
+                  移除
+                </button>
+              )}
+            </div>
+          </div>
+
+          {data.bgImageUrl && (
+            <div>
+              <label className="block text-xs text-[#f2f2f2]/60 mb-2">
+                图片透明度（{(data.bgOpacity ?? 0.3).toFixed(2)}）
+              </label>
+              <input
+                type="range"
+                min={0.05} max={1} step={0.05}
+                value={data.bgOpacity ?? 0.3}
+                onChange={(e) => setData({ ...data, bgOpacity: Number(e.target.value) })}
+                className="w-full h-1 cursor-pointer"
+                style={{ accentColor: '#f9cf00' }}
+              />
+            </div>
+          )}
         </div>
       </div>
 
       {/* 预览 */}
       <div className="glass-card p-6 mb-6">
         <h3 className="text-base font-medium mb-4">实时预览</h3>
-        <div
-          className="relative overflow-hidden rounded-3xl border border-white/10 p-8 md:p-10"
+                <div
+          className="relative overflow-hidden rounded-3xl border border-white/10 p-8 md:p-10 backdrop-blur-xl"
           style={{ backgroundColor: data.bgColor, color: data.textColor }}
         >
-          <div className="inline-flex items-center gap-2 self-start px-3 py-1 rounded-full bg-white/10 border border-white/20 text-[10px] mb-4">
-            <span className="w-1.5 h-1.5 rounded-full bg-current animate-pulse" />
-            公告
+          {data.bgImageUrl && (
+            <img
+              src={data.bgImageUrl.startsWith('http') ? data.bgImageUrl : (process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8080') + data.bgImageUrl}
+              alt=""
+              className="absolute inset-0 w-full h-full object-cover"
+              style={{ opacity: data.bgOpacity ?? 0.3 }}
+            />
+          )}
+          <div className="absolute inset-0 opacity-40 bg-[radial-gradient(circle_at_top_right,rgba(249,207,0,0.15),transparent_60%)] pointer-events-none" />
+          <div className="relative h-full flex flex-col justify-end min-h-[200px]">
+            <div className="inline-flex items-center gap-2 self-start px-3 py-1 rounded-full bg-white/10 border border-white/20 text-[10px] mb-4">
+              <span className="w-1.5 h-1.5 rounded-full bg-current animate-pulse" />
+              公告
+            </div>
+            <h2 className="text-xl md:text-2xl font-semibold mb-2">
+              {data.title || '公告标题'}
+            </h2>
+            <p className="text-sm leading-relaxed opacity-80 whitespace-pre-wrap">
+              {data.content || '公告内容'}
+            </p>
           </div>
-          <h2 className="text-xl md:text-2xl font-semibold mb-2">
-            {data.title || '公告标题'}
-          </h2>
-          <p className="text-sm leading-relaxed opacity-80">
-            {data.content || '公告内容'}
-          </p>
         </div>
       </div>
 

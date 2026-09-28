@@ -463,3 +463,71 @@ Redis 缓存（可选）：
 - 标签列表缓存（收益高，风险中）
 - 广场列表缓存（收益中，风险高）
 - 热度排行缓存（收益中，风险低）
+
+
+
+
+---
+
+## 附录：2026-09-28 上线前必做项完成
+
+### 已实现
+
+| 模块 | 后端 | 前端 | 状态 |
+|---|---|---|---|
+| 平台统计（总用户/转换/作品/今日） | ✅ | ✅ | ✅ 完成 |
+| 近 7 天作品趋势图 | ✅ | ✅ | ✅ 完成 |
+| 公告背景图 + 透明度 | ✅ | ✅ | ✅ 完成 |
+| 公告毛玻璃效果 | — | ✅ | ✅ 完成 |
+| CORS 从环境变量读 | ✅ | — | ✅ 完成 |
+| SVG 安全清洗（防 XSS） | ✅ | — | ✅ 完成 |
+| Nginx HTTPS 模板 | — | — | ✅ 完成（文件） |
+
+### 新增文件
+
+| 文件 | 用途 |
+|---|---|
+| `modules/stats/dto/StatsOverview.java` | 统计响应 |
+| `modules/stats/service/StatsService.java` | 统计业务 |
+| `modules/stats/controller/StatsController.java` | `/api/stats/overview` |
+| `common/util/SvgSanitizer.java` | SVG 清洗 |
+| `deploy/nginx-https.conf.example` | HTTPS 反代模板 |
+
+### 环境变量清单（生产）
+
+| 变量 | 说明 |
+|---|---|
+| `SPRING_PROFILES_ACTIVE` | `prod` |
+| `SPRING_DATASOURCE_URL` | 云 MySQL |
+| `SPRING_DATASOURCE_USERNAME` | |
+| `SPRING_DATASOURCE_PASSWORD` | |
+| `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` | |
+| `RABBITMQ_HOST` / `RABBITMQ_USERNAME` / `RABBITMQ_PASSWORD` | |
+| `APP_JWT_SECRET` | **必须换随机 32 字节** |
+| `VECTORIZER_URL` | 矢量化服务地址 |
+| `ESRGAN_URL` | 超分服务地址 |
+| `CORS_ORIGINS` | 允许的前端域名（逗号分隔） |
+| `STORAGE_TYPE` | `local` 或 `r2` |
+| `NEXT_PUBLIC_API_BASE_URL` | 前端 API 地址 |
+
+### 部署架构（推荐）
+
+| 组件 | 平台 |
+|---|---|
+| 前端 | Vercel |
+| 后端 | Railway / 云主机 |
+| vectorizer | 云主机（CPU 即可） |
+| esrgan | 云 GPU（AutoDL / RunPod） |
+| MySQL | PlanetScale / 阿里云 RDS |
+| Redis | Upstash / 阿里云 |
+| 文件 | Cloudflare R2 / 阿里云 OSS |
+
+### 待上线前最后确认
+
+- [ ] `APP_JWT_SECRET` 换随机 32 字节
+- [ ] `STORAGE_TYPE=r2` + 实现 `R2StorageService`
+- [ ] `CORS_ORIGINS` 只允许生产域名
+- [ ] 关闭 Swagger 或加密码
+- [ ] HTTPS 证书配置
+- [ ] 数据库强密码
+- [ ] 完整链路测试：注册 → 登录 → 上传 → 转换 → 分享 → 评分
