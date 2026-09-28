@@ -63,6 +63,9 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/api/community/posts/*/view").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/community/posts/*/download").permitAll()
 
+                // 管理员专用接口
+                .requestMatchers("/api/admin/**").hasRole("ADMIN")
+
                 // 其余全部需要登录
                 .anyRequest().authenticated()
             )

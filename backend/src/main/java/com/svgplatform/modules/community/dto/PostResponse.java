@@ -14,6 +14,7 @@ public class PostResponse implements Serializable {
 
     private Long id;
     private String title;
+    private String status;
     private String description;
     private String coverUrl;
 

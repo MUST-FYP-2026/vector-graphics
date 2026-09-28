@@ -14,5 +14,6 @@ public class UserResponse implements Serializable {
     private String avatarUrl;
     private String bio;
     private String role;
+    private String status;
     private LocalDateTime createdAt;
 }

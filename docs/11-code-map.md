@@ -225,3 +225,99 @@ docker exec vg-mysql mysql -uznyh -pZnyh617617 vector_graphics -e "SELECT versio
 
 
 
+
+---
+
+## 附录：2026-09-28 新增文件定位
+
+### 后端
+
+| 功能 | 文件 |
+|---|---|
+| 评分 Entity | `modules/community/entity/Rating.java` |
+| 评分 Mapper | `modules/community/repository/RatingMapper.java` |
+| 评分 Service | `modules/community/service/RatingService.java` |
+| 评分 Controller | `modules/community/controller/RatingController.java` |
+| 评分 DTO | `dto/RatingCreateRequest.java` / `RatingResponse.java` / `RatingStatsResponse.java` |
+| 站点配置 Entity | `modules/community/entity/SiteConfig.java` |
+| 站点配置 Service | `modules/community/service/SiteConfigService.java` |
+| 站点配置 Controller | `modules/community/controller/SiteConfigController.java` |
+| 公告 DTO | `dto/AnnouncementResponse.java` |
+| 生产配置 | `resources/application-prod.yml` |
+
+### 前端
+
+| 功能 | 文件 |
+|---|---|
+| 评分弹窗 | `components/community/rating-modal.tsx` |
+| 评分分布弹窗 | `components/community/rating-distribution-modal.tsx` |
+| 背景组件 | `components/background/attractor-background.tsx` |
+| 背景引擎 | `components/background/attractor-engine.ts` |
+| 背景设置抽屉 | `components/background/background-settings.tsx` |
+| 背景 Store | `stores/background-store.ts` |
+
+### 部署文件
+
+| 文件 | 用途 |
+|---|---|
+| `deploy/nginx.conf.example` | Nginx 反代配置 |
+| `deploy/backend.Dockerfile.example` | 后端容器镜像 |
+| `deploy/.env.example` | 生产环境变量 |
+
+### 数据库迁移
+
+| 文件 | 内容 |
+|---|---|
+| `V6__add_ratings.sql` | 评分表 |
+| `V7__add_download_count.sql` | 下载数字段 |
+| `V8__add_site_config.sql` | 站点配置表 |
+| `V9__add_performance_indexes.sql` | 性能索引 |
+
+### 快速定位
+
+| 想改什么 | 打开哪个文件 |
+|---|---|
+| 评分规则（1-10 分） | `RatingService.submit` + `RatingCreateRequest` |
+| 推荐统计 | `RatingService.stats` 的 `recStats` 部分 |
+| 公告内容 | 数据库 `site_config` 表的 `announcement` 行 |
+| 背景吸引子系统 | `attractor-engine.ts` 的 `SYSTEMS` 对象 |
+| 背景参数默认值 | `background-store.ts` 的 `DEFAULT_BACKGROUND_PARAMS` |
+| 每系统默认参数 | `background-store.ts` 的 `SYSTEM_DEFAULT_OVERRIDES` |
+| 波纹强度 | `particle-progress.tsx` 的 `RIPPLE_FORCE` 和 `strength` |
+
+
+
+---
+
+## 附录：2026-09-28 管理员系统定位
+
+### 后端
+
+| 功能 | 文件 |
+|---|---|
+| 用户管理 | `modules/admin/controller/AdminUserController.java` + `service/AdminUserService.java` |
+| 作品管理 | `modules/admin/controller/AdminPostController.java` + `service/AdminPostService.java` |
+| 评论管理 | `modules/admin/controller/AdminCommentController.java` + `service/AdminCommentService.java` |
+| 公告管理 | `modules/admin/controller/AdminSiteConfigController.java` |
+| 评论 DTO | `modules/admin/dto/AdminCommentResponse.java` |
+| 状态请求 | `modules/admin/dto/UpdateStatusRequest.java` |
+| 管理员初始化 | `config/AdminInitializer.java` |
+
+### 前端
+
+| 功能 | 文件 |
+|---|---|
+| 管理后台 | `app/admin/page.tsx` |
+| 管理员 API | `lib/api/admin.ts` |
+| 管理员守卫 | `components/require-admin.tsx` |
+| 导航入口 | `components/layout/header.tsx` 的 `user.role === 'admin'` 判断 |
+
+### 快速定位
+
+| 想改什么 | 打开哪个文件 |
+|---|---|
+| 管理员账号 | `config/AdminInitializer.java` |
+| 封禁逻辑 | `AdminUserService.updateStatus` |
+| 作品隐藏/删除 | `AdminPostService.updateStatus` |
+| 评论隐藏/删除 | `AdminCommentService.updateStatus` |
+| 公告 | 数据库 `site_config` 表 `announcement` 键 |

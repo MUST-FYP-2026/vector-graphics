@@ -32,6 +32,7 @@ public final class PostConverter {
         PostResponse resp = new PostResponse();
         resp.setId(post.getId());
         resp.setTitle(post.getTitle());
+        resp.setStatus(post.getStatus());
         resp.setDescription(post.getDescription());
         resp.setCoverUrl(post.getCoverUrl());
         resp.setUserId(post.getUserId());

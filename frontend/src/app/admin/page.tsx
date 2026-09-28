@@ -1,0 +1,839 @@
+'use client';
+
+import { useEffect, useState, useCallback } from 'react';
+import Link from 'next/link';
+import { Header } from '@/components/layout/header';
+import { RequireAdmin } from '@/components/require-admin';
+import { assetUrl } from '@/lib/api/client';
+import {
+  adminListUsers, adminUpdateUserStatus,
+  adminListPosts, adminUpdatePostStatus, adminDeletePost,
+  adminListComments, adminUpdateCommentStatus, adminDeleteComment,
+  adminUpdateAnnouncement,
+} from '@/lib/api/admin';
+import { getAnnouncement } from '@/lib/api/community';
+import type { User, PostItem, AdminComment, Announcement, PageResponse } from '@/types/api';
+import {
+  Loader2, Shield, Users, ImageIcon, MessageCircle, Megaphone,
+  Search, ChevronLeft, ChevronRight, Ban, CheckCircle2, Eye,
+  EyeOff, Trash2, Save, AlertCircle,
+} from 'lucide-react';
+
+type TabKey = 'users' | 'posts' | 'comments' | 'announcement';
+
+export default function AdminPage() {
+  return (
+    <>
+      <Header />
+      <RequireAdmin>
+        <AdminContent />
+      </RequireAdmin>
+    </>
+  );
+}
+
+function AdminContent() {
+  const [tab, setTab] = useState<TabKey>('users');
+
+  return (
+    <main className="min-h-screen py-8 px-6 relative">
+      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[300px] bg-[#f9cf00]/5 blur-[120px] rounded-full pointer-events-none" />
+
+      <div className="relative max-w-7xl mx-auto">
+        {/* 头部 */}
+        <div className="mb-6">
+          <h1 className="text-3xl font-bold mb-2 flex items-center gap-3">
+            <Shield className="w-8 h-8 text-[#f9cf00]" />
+            管理后台
+          </h1>
+          <p className="text-sm text-[#f2f2f2]/50">
+            管理用户、作品、评论和公告
+          </p>
+        </div>
+
+        {/* Tab 栏 */}
+        <div className="glass-card mb-6 flex items-center border-b border-white/5">
+          {[
+            { key: 'users' as TabKey,        label: '用户',   icon: Users },
+            { key: 'posts' as TabKey,        label: '作品',   icon: ImageIcon },
+            { key: 'comments' as TabKey,     label: '评论',   icon: MessageCircle },
+            { key: 'announcement' as TabKey, label: '公告',   icon: Megaphone },
+          ].map((t) => {
+            const Icon = t.icon;
+            const active = tab === t.key;
+            return (
+              <button
+                key={t.key}
+                onClick={() => setTab(t.key)}
+                className={`relative flex-1 flex items-center justify-center gap-2 px-5 py-4 text-sm font-medium transition-colors ${
+                  active ? 'text-[#f9cf00]' : 'text-white/60 hover:text-white'
+                }`}
+              >
+                <Icon className="w-4 h-4" />
+                {t.label}
+                {active && (
+                  <span className="absolute bottom-0 left-1/4 right-1/4 h-0.5 bg-[#f9cf00] rounded-full" />
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* 内容 */}
+        {tab === 'users' && <UsersTab />}
+        {tab === 'posts' && <PostsTab />}
+        {tab === 'comments' && <CommentsTab />}
+        {tab === 'announcement' && <AnnouncementTab />}
+      </div>
+    </main>
+  );
+}
+
+// ==================== 用户 Tab ====================
+
+function UsersTab() {
+  const [list, setList] = useState<User[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [size, setSize] = useState(20);
+  const [keyword, setKeyword] = useState('');
+  const [searchInput, setSearchInput] = useState('');
+  const [status, setStatus] = useState('');
+  const [role, setRole] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const load = useCallback(() => {
+    setLoading(true);
+    setError('');
+    adminListUsers({ keyword, status, role, page, size })
+      .then((res: PageResponse<User>) => {
+        setList(res.items);
+        setTotal(res.total);
+      })
+      .catch((err) => setError(err instanceof Error ? err.message : '加载失败'))
+      .finally(() => setLoading(false));
+  }, [keyword, status, role, page, size]);
+
+  useEffect(() => { load(); }, [load]);
+
+  const handleStatus = async (userId: number, newStatus: string) => {
+    if (!confirm(newStatus === 'disabled' ? '确认封禁这个用户？' : '确认解封这个用户？')) return;
+    try {
+      await adminUpdateUserStatus(userId, newStatus);
+      load();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : '操作失败');
+    }
+  };
+
+  const totalPages = Math.max(1, Math.ceil(total / size));
+
+  return (
+    <div>
+      {/* 筛选栏 */}
+      <div className="glass-card p-4 mb-4 flex flex-wrap items-center gap-3">
+        <div className="flex items-center gap-2 flex-1 min-w-[240px] px-3 py-2 rounded-lg bg-white/5 border border-white/10 focus-within:border-[#f9cf00]/50 transition-colors">
+          <Search className="w-4 h-4 text-white/40 shrink-0" />
+          <input
+            type="text"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') { setKeyword(searchInput.trim()); setPage(1); } }}
+            placeholder="搜索邮箱或用户名..."
+            className="flex-1 bg-transparent text-sm outline-none placeholder:text-white/30"
+          />
+          <button
+            onClick={() => { setKeyword(searchInput.trim()); setPage(1); }}
+            className="px-3 py-1 rounded bg-[#f9cf00] text-black text-xs font-medium hover:bg-[#e6bf00] transition-colors"
+          >
+            搜索
+          </button>
+        </div>
+
+        <select
+          value={status}
+          onChange={(e) => { setStatus(e.target.value); setPage(1); }}
+          className="px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-sm outline-none focus:border-[#f9cf00]"
+        >
+          <option value="" className="bg-[#15161a]">全部状态</option>
+          <option value="active" className="bg-[#15161a]">正常</option>
+          <option value="disabled" className="bg-[#15161a]">封禁</option>
+        </select>
+
+        <select
+          value={role}
+          onChange={(e) => { setRole(e.target.value); setPage(1); }}
+          className="px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-sm outline-none focus:border-[#f9cf00]"
+        >
+          <option value="" className="bg-[#15161a]">全部角色</option>
+          <option value="user" className="bg-[#15161a]">普通用户</option>
+          <option value="admin" className="bg-[#15161a]">管理员</option>
+        </select>
+
+        <span className="text-xs text-[#f2f2f2]/50">共 {total} 人</span>
+      </div>
+
+      {error && (
+        <div className="px-4 py-3 rounded-lg bg-red-500/10 border border-red-500/20 text-sm text-red-400 mb-4">
+          {error}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="text-center py-20 text-[#f2f2f2]/50">
+          <Loader2 className="w-5 h-5 animate-spin inline mr-2" /> 加载中...
+        </div>
+      ) : (
+        <div className="glass-card overflow-hidden">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-white/10 text-[#f2f2f2]/50 text-xs">
+                <th className="text-left px-4 py-3">ID</th>
+                <th className="text-left px-4 py-3">用户</th>
+                <th className="text-left px-4 py-3">邮箱</th>
+                <th className="text-left px-4 py-3">角色</th>
+                <th className="text-left px-4 py-3">状态</th>
+                <th className="text-right px-4 py-3">操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.map((u) => (
+                <tr key={u.id} className="border-b border-white/5 hover:bg-white/5 transition-colors">
+                  <td className="px-4 py-3 text-[#f2f2f2]/60">#{u.id}</td>
+                  <td className="px-4 py-3">
+                    <div className="flex items-center gap-2">
+                      <div className="w-7 h-7 rounded-full bg-gradient-to-br from-[#f9cf00] to-[#ff9500] flex items-center justify-center text-black text-[10px] font-bold overflow-hidden shrink-0">
+                        {u.avatarUrl ? (
+                          <img src={assetUrl(u.avatarUrl)} alt="" className="w-full h-full object-cover" />
+                        ) : (
+                          u.username[0].toUpperCase()
+                        )}
+                      </div>
+                      <Link href={`/profile/${u.username}`} className="hover:text-[#f9cf00] transition-colors">
+                        {u.username}
+                      </Link>
+                    </div>
+                  </td>
+                  <td className="px-4 py-3 text-[#f2f2f2]/70">{u.email}</td>
+                  <td className="px-4 py-3">
+                    {u.role === 'admin' ? (
+                      <span className="px-2 py-0.5 rounded-full bg-[#f9cf00]/15 border border-[#f9cf00]/30 text-[#f9cf00] text-xs">
+                        管理员
+                      </span>
+                    ) : (
+                      <span className="text-[#f2f2f2]/60 text-xs">普通用户</span>
+                    )}
+                  </td>
+                  <td className="px-4 py-3">
+                    {u.status === 'active' ? (
+                      <span className="flex items-center gap-1 text-green-400 text-xs">
+                        <CheckCircle2 className="w-3.5 h-3.5" /> 正常
+                      </span>
+                    ) : (
+                      <span className="flex items-center gap-1 text-red-400 text-xs">
+                        <Ban className="w-3.5 h-3.5" /> 封禁
+                      </span>
+                    )}
+                  </td>
+                  <td className="px-4 py-3 text-right">
+                    {u.role === 'admin' ? (
+                      <span className="text-xs text-white/30">—</span>
+                    ) : u.status === 'active' ? (
+                      <button
+                        onClick={() => handleStatus(u.id, 'disabled')}
+                        className="px-3 py-1 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-xs hover:bg-red-500/20 transition-colors"
+                      >
+                        封禁
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => handleStatus(u.id, 'active')}
+                        className="px-3 py-1 rounded-lg bg-green-500/10 border border-green-500/30 text-green-400 text-xs hover:bg-green-500/20 transition-colors"
+                      >
+                        解封
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+
+          {list.length === 0 && (
+            <div className="py-16 text-center text-[#f2f2f2]/40 text-sm">没有匹配的用户</div>
+          )}
+        </div>
+      )}
+
+      {/* 分页 */}
+      {totalPages > 1 && (
+        <div className="mt-6 flex items-center justify-center gap-2">
+          <button
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            disabled={page <= 1}
+            className="w-9 h-9 rounded-lg bg-white/5 border border-white/10 hover:bg-white/10 flex items-center justify-center disabled:opacity-30 disabled:cursor-not-allowed"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+          <span className="px-3 text-sm text-[#f2f2f2]/60">
+            第 {page} / {totalPages} 页
+          </span>
+          <button
+            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+            disabled={page >= totalPages}
+            className="w-9 h-9 rounded-lg bg-white/5 border border-white/10 hover:bg-white/10 flex items-center justify-center disabled:opacity-30 disabled:cursor-not-allowed"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ==================== 作品 Tab ====================
+
+function PostsTab() {
+  const [list, setList] = useState<PostItem[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [size, setSize] = useState(20);
+  const [keyword, setKeyword] = useState('');
+  const [searchInput, setSearchInput] = useState('');
+  const [status, setStatus] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const load = useCallback(() => {
+    setLoading(true);
+    setError('');
+    adminListPosts({ keyword, status, page, size })
+      .then((res) => {
+        setList(res.items);
+        setTotal(res.total);
+      })
+      .catch((err) => setError(err instanceof Error ? err.message : '加载失败'))
+      .finally(() => setLoading(false));
+  }, [keyword, status, page, size]);
+
+  useEffect(() => { load(); }, [load]);
+
+  const handleStatus = async (postId: number, newStatus: string) => {
+    const labels: Record<string, string> = {
+      hidden: '隐藏', normal: '恢复', deleted: '删除',
+    };
+    if (!confirm(`确认${labels[newStatus]}这个作品？`)) return;
+    try {
+      if (newStatus === 'deleted') {
+        await adminDeletePost(postId);
+      } else {
+        await adminUpdatePostStatus(postId, newStatus);
+      }
+      load();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : '操作失败');
+    }
+  };
+
+  const totalPages = Math.max(1, Math.ceil(total / size));
+
+  return (
+    <div>
+      <div className="glass-card p-4 mb-4 flex flex-wrap items-center gap-3">
+        <div className="flex items-center gap-2 flex-1 min-w-[240px] px-3 py-2 rounded-lg bg-white/5 border border-white/10 focus-within:border-[#f9cf00]/50 transition-colors">
+          <Search className="w-4 h-4 text-white/40 shrink-0" />
+          <input
+            type="text"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') { setKeyword(searchInput.trim()); setPage(1); } }}
+            placeholder="搜索标题..."
+            className="flex-1 bg-transparent text-sm outline-none placeholder:text-white/30"
+          />
+          <button
+            onClick={() => { setKeyword(searchInput.trim()); setPage(1); }}
+            className="px-3 py-1 rounded bg-[#f9cf00] text-black text-xs font-medium hover:bg-[#e6bf00]"
+          >
+            搜索
+          </button>
+        </div>
+
+        <select
+          value={status}
+          onChange={(e) => { setStatus(e.target.value); setPage(1); }}
+          className="px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-sm outline-none focus:border-[#f9cf00]"
+        >
+          <option value="" className="bg-[#15161a]">全部状态</option>
+          <option value="normal" className="bg-[#15161a]">正常</option>
+          <option value="hidden" className="bg-[#15161a]">隐藏</option>
+          <option value="deleted" className="bg-[#15161a]">已删除</option>
+        </select>
+
+        <span className="text-xs text-[#f2f2f2]/50">共 {total} 件</span>
+      </div>
+
+      {error && (
+        <div className="px-4 py-3 rounded-lg bg-red-500/10 border border-red-500/20 text-sm text-red-400 mb-4">
+          {error}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="text-center py-20 text-[#f2f2f2]/50">
+          <Loader2 className="w-5 h-5 animate-spin inline mr-2" /> 加载中...
+        </div>
+      ) : (
+        <div className="glass-card overflow-hidden">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-white/10 text-[#f2f2f2]/50 text-xs">
+                <th className="text-left px-4 py-3">ID</th>
+                <th className="text-left px-4 py-3">作品</th>
+                <th className="text-left px-4 py-3">作者</th>
+                <th className="text-left px-4 py-3">数据</th>
+                <th className="text-left px-4 py-3">状态</th>
+                <th className="text-right px-4 py-3">操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.map((p) => (
+                <tr key={p.id} className="border-b border-white/5 hover:bg-white/5 transition-colors">
+                  <td className="px-4 py-3 text-[#f2f2f2]/60">#{p.id}</td>
+                  <td className="px-4 py-3">
+                    <div className="flex items-center gap-2 max-w-xs">
+                      <div className="w-8 h-8 rounded bg-white/5 overflow-hidden shrink-0">
+                        {p.coverUrl ? (
+                          <img src={assetUrl(p.coverUrl)} alt="" className="w-full h-full object-cover" />
+                        ) : null}
+                      </div>
+                      <Link
+                        href={`/community/post/${p.id}`}
+                        className="truncate hover:text-[#f9cf00] transition-colors"
+                        title={p.title}
+                      >
+                        {p.title}
+                      </Link>
+                    </div>
+                  </td>
+                  <td className="px-4 py-3 text-[#f2f2f2]/70">{p.username || '未知'}</td>
+                  <td className="px-4 py-3 text-xs text-[#f2f2f2]/50">
+                    👁{p.viewCount} ♡{p.likeCount} 💬{p.commentCount}
+                  </td>
+                  <td className="px-4 py-3">
+                    {p.status === 'normal' && <span className="text-green-400 text-xs">正常</span>}
+                    {p.status === 'hidden' && <span className="text-yellow-400 text-xs">隐藏</span>}
+                    {p.status === 'deleted' && <span className="text-red-400 text-xs">已删除</span>}
+                  </td>
+                  <td className="px-4 py-3 text-right">
+                    <div className="inline-flex items-center gap-1">
+                      {p.status === 'normal' ? (
+                        <button
+                          onClick={() => handleStatus(p.id, 'hidden')}
+                          className="p-1.5 rounded hover:bg-yellow-500/20 text-yellow-400 transition-colors"
+                          title="隐藏"
+                        >
+                          <EyeOff className="w-3.5 h-3.5" />
+                        </button>
+                      ) : p.status === 'hidden' ? (
+                        <button
+                          onClick={() => handleStatus(p.id, 'normal')}
+                          className="p-1.5 rounded hover:bg-green-500/20 text-green-400 transition-colors"
+                          title="恢复"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                        </button>
+                      ) : null}
+                      {p.status !== 'deleted' && (
+                        <button
+                          onClick={() => handleStatus(p.id, 'deleted')}
+                          className="p-1.5 rounded hover:bg-red-500/20 text-red-400 transition-colors"
+                          title="删除"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+
+          {list.length === 0 && (
+            <div className="py-16 text-center text-[#f2f2f2]/40 text-sm">没有匹配的作品</div>
+          )}
+        </div>
+      )}
+
+      {totalPages > 1 && (
+        <div className="mt-6 flex items-center justify-center gap-2">
+          <button
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            disabled={page <= 1}
+            className="w-9 h-9 rounded-lg bg-white/5 border border-white/10 hover:bg-white/10 flex items-center justify-center disabled:opacity-30"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+          <span className="px-3 text-sm text-[#f2f2f2]/60">第 {page} / {totalPages} 页</span>
+          <button
+            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+            disabled={page >= totalPages}
+            className="w-9 h-9 rounded-lg bg-white/5 border border-white/10 hover:bg-white/10 flex items-center justify-center disabled:opacity-30"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ==================== 评论 Tab ====================
+
+function CommentsTab() {
+  const [list, setList] = useState<AdminComment[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [size, setSize] = useState(20);
+  const [keyword, setKeyword] = useState('');
+  const [searchInput, setSearchInput] = useState('');
+  const [status, setStatus] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const load = useCallback(() => {
+    setLoading(true);
+    setError('');
+    adminListComments({ keyword, status, page, size })
+      .then((res) => {
+        setList(res.items);
+        setTotal(res.total);
+      })
+      .catch((err) => setError(err instanceof Error ? err.message : '加载失败'))
+      .finally(() => setLoading(false));
+  }, [keyword, status, page, size]);
+
+  useEffect(() => { load(); }, [load]);
+
+  const handleStatus = async (commentId: number, newStatus: string) => {
+    const labels: Record<string, string> = {
+      hidden: '隐藏', normal: '恢复', deleted: '删除',
+    };
+    if (!confirm(`确认${labels[newStatus]}这条评论？`)) return;
+    try {
+      if (newStatus === 'deleted') {
+        await adminDeleteComment(commentId);
+      } else {
+        await adminUpdateCommentStatus(commentId, newStatus);
+      }
+      load();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : '操作失败');
+    }
+  };
+
+  const totalPages = Math.max(1, Math.ceil(total / size));
+
+  return (
+    <div>
+      <div className="glass-card p-4 mb-4 flex flex-wrap items-center gap-3">
+        <div className="flex items-center gap-2 flex-1 min-w-[240px] px-3 py-2 rounded-lg bg-white/5 border border-white/10 focus-within:border-[#f9cf00]/50 transition-colors">
+          <Search className="w-4 h-4 text-white/40 shrink-0" />
+          <input
+            type="text"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') { setKeyword(searchInput.trim()); setPage(1); } }}
+            placeholder="搜索评论内容..."
+            className="flex-1 bg-transparent text-sm outline-none placeholder:text-white/30"
+          />
+          <button
+            onClick={() => { setKeyword(searchInput.trim()); setPage(1); }}
+            className="px-3 py-1 rounded bg-[#f9cf00] text-black text-xs font-medium hover:bg-[#e6bf00]"
+          >
+            搜索
+          </button>
+        </div>
+
+        <select
+          value={status}
+          onChange={(e) => { setStatus(e.target.value); setPage(1); }}
+          className="px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-sm outline-none focus:border-[#f9cf00]"
+        >
+          <option value="" className="bg-[#15161a]">全部状态</option>
+          <option value="normal" className="bg-[#15161a]">正常</option>
+          <option value="hidden" className="bg-[#15161a]">隐藏</option>
+          <option value="deleted" className="bg-[#15161a]">已删除</option>
+        </select>
+
+        <span className="text-xs text-[#f2f2f2]/50">共 {total} 条</span>
+      </div>
+
+      {error && (
+        <div className="px-4 py-3 rounded-lg bg-red-500/10 border border-red-500/20 text-sm text-red-400 mb-4">
+          {error}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="text-center py-20 text-[#f2f2f2]/50">
+          <Loader2 className="w-5 h-5 animate-spin inline mr-2" /> 加载中...
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {list.length === 0 ? (
+            <div className="glass-card py-16 text-center text-[#f2f2f2]/40 text-sm">没有匹配的评论</div>
+          ) : (
+            list.map((c) => (
+              <div key={c.id} className="glass-card p-4">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 mb-2 flex-wrap">
+                      <div className="w-6 h-6 rounded-full bg-gradient-to-br from-[#f9cf00] to-[#ff9500] flex items-center justify-center text-black text-[10px] font-bold overflow-hidden shrink-0">
+                        {c.userAvatar ? (
+                          <img src={assetUrl(c.userAvatar)} alt="" className="w-full h-full object-cover" />
+                        ) : (
+                          (c.username?.[0] || '?').toUpperCase()
+                        )}
+                      </div>
+                      <span className="text-sm font-medium">{c.username || '匿名'}</span>
+                      <span className="text-xs text-[#f2f2f2]/40">评论于</span>
+                      <Link
+                        href={`/community/post/${c.postId}`}
+                        className="text-xs text-[#f9cf00]/80 hover:text-[#f9cf00] transition-colors truncate max-w-xs"
+                      >
+                        《{c.postTitle || '已删除作品'}》
+                      </Link>
+                      <span className="text-xs text-[#f2f2f2]/40">
+                        {new Date(c.createdAt).toLocaleString('zh-CN')}
+                      </span>
+                      {c.status !== 'normal' && (
+                        <span className={`px-2 py-0.5 rounded text-[10px] ${
+                          c.status === 'hidden' ? 'bg-yellow-500/15 text-yellow-400' : 'bg-red-500/15 text-red-400'
+                        }`}>
+                          {c.status === 'hidden' ? '已隐藏' : '已删除'}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-sm text-[#f2f2f2]/80 whitespace-pre-wrap break-words">
+                      {c.content}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    {c.status === 'normal' ? (
+                      <button
+                        onClick={() => handleStatus(c.id, 'hidden')}
+                        className="p-1.5 rounded hover:bg-yellow-500/20 text-yellow-400 transition-colors"
+                        title="隐藏"
+                      >
+                        <EyeOff className="w-3.5 h-3.5" />
+                      </button>
+                    ) : c.status === 'hidden' ? (
+                      <button
+                        onClick={() => handleStatus(c.id, 'normal')}
+                        className="p-1.5 rounded hover:bg-green-500/20 text-green-400 transition-colors"
+                        title="恢复"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                      </button>
+                    ) : null}
+                    {c.status !== 'deleted' && (
+                      <button
+                        onClick={() => handleStatus(c.id, 'deleted')}
+                        className="p-1.5 rounded hover:bg-red-500/20 text-red-400 transition-colors"
+                        title="删除"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {totalPages > 1 && (
+        <div className="mt-6 flex items-center justify-center gap-2">
+          <button
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            disabled={page <= 1}
+            className="w-9 h-9 rounded-lg bg-white/5 border border-white/10 hover:bg-white/10 flex items-center justify-center disabled:opacity-30"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+          <span className="px-3 text-sm text-[#f2f2f2]/60">第 {page} / {totalPages} 页</span>
+          <button
+            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+            disabled={page >= totalPages}
+            className="w-9 h-9 rounded-lg bg-white/5 border border-white/10 hover:bg-white/10 flex items-center justify-center disabled:opacity-30"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ==================== 公告 Tab ====================
+
+function AnnouncementTab() {
+  const [data, setData] = useState<Announcement>({
+    title: '',
+    content: '',
+    bgColor: '#1a1c20',
+    textColor: '#ffffff',
+  });
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [toast, setToast] = useState('');
+
+  useEffect(() => {
+    getAnnouncement()
+      .then(setData)
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(''), 2000);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  const handleSave = async () => {
+    if (!data.title.trim()) {
+      alert('标题不能为空');
+      return;
+    }
+    setSaving(true);
+    try {
+      await adminUpdateAnnouncement(data);
+      setToast('✅ 公告已更新');
+    } catch (err) {
+      alert(err instanceof Error ? err.message : '保存失败');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="text-center py-20 text-[#f2f2f2]/50">
+        <Loader2 className="w-5 h-5 animate-spin inline mr-2" /> 加载中...
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <div className="glass-card p-6 mb-6">
+        <h3 className="text-base font-medium mb-4">编辑公告</h3>
+
+        <div className="space-y-4">
+          <div>
+            <label className="block text-xs text-[#f2f2f2]/60 mb-2">标题</label>
+            <input
+              type="text"
+              value={data.title}
+              onChange={(e) => setData({ ...data, title: e.target.value.slice(0, 100) })}
+              placeholder="例如：平台公告与更新日志"
+              className="w-full px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-sm outline-none focus:border-[#f9cf00] transition-colors"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs text-[#f2f2f2]/60 mb-2">内容</label>
+            <textarea
+              value={data.content}
+              onChange={(e) => setData({ ...data, content: e.target.value.slice(0, 1000) })}
+              placeholder="公告内容..."
+              rows={4}
+              className="w-full px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-sm outline-none focus:border-[#f9cf00] transition-colors resize-none"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs text-[#f2f2f2]/60 mb-2">背景色</label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="color"
+                  value={data.bgColor}
+                  onChange={(e) => setData({ ...data, bgColor: e.target.value })}
+                  className="w-10 h-10 rounded cursor-pointer border border-white/10"
+                />
+                <input
+                  type="text"
+                  value={data.bgColor}
+                  onChange={(e) => setData({ ...data, bgColor: e.target.value })}
+                  className="flex-1 px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-sm outline-none focus:border-[#f9cf00] transition-colors font-mono"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs text-[#f2f2f2]/60 mb-2">文字色</label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="color"
+                  value={data.textColor}
+                  onChange={(e) => setData({ ...data, textColor: e.target.value })}
+                  className="w-10 h-10 rounded cursor-pointer border border-white/10"
+                />
+                <input
+                  type="text"
+                  value={data.textColor}
+                  onChange={(e) => setData({ ...data, textColor: e.target.value })}
+                  className="flex-1 px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-sm outline-none focus:border-[#f9cf00] transition-colors font-mono"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* 预览 */}
+      <div className="glass-card p-6 mb-6">
+        <h3 className="text-base font-medium mb-4">实时预览</h3>
+        <div
+          className="relative overflow-hidden rounded-3xl border border-white/10 p-8 md:p-10"
+          style={{ backgroundColor: data.bgColor, color: data.textColor }}
+        >
+          <div className="inline-flex items-center gap-2 self-start px-3 py-1 rounded-full bg-white/10 border border-white/20 text-[10px] mb-4">
+            <span className="w-1.5 h-1.5 rounded-full bg-current animate-pulse" />
+            公告
+          </div>
+          <h2 className="text-xl md:text-2xl font-semibold mb-2">
+            {data.title || '公告标题'}
+          </h2>
+          <p className="text-sm leading-relaxed opacity-80">
+            {data.content || '公告内容'}
+          </p>
+        </div>
+      </div>
+
+      {/* 保存按钮 */}
+      <div className="flex justify-end">
+        <button
+          onClick={handleSave}
+          disabled={saving}
+          className="inline-flex items-center gap-2 px-6 py-2.5 rounded-lg bg-[#f9cf00] text-black font-medium hover:bg-[#e6bf00] disabled:opacity-60 transition-colors"
+        >
+          {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+          保存公告
+        </button>
+      </div>
+
+      {toast && (
+        <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[80] px-5 py-2.5 rounded-lg bg-[#f9cf00] text-black font-bold text-sm shadow-2xl">
+          {toast}
+        </div>
+      )}
+    </div>
+  );
+}
