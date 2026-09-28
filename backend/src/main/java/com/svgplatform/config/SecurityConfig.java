@@ -58,6 +58,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/community/posts/*/ratings/stats").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/community/search/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/site-config/announcement").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/stats/overview").permitAll()
 
                 // 浏览量上报：未登录也可调用
                 .requestMatchers(HttpMethod.POST, "/api/community/posts/*/view").permitAll()
@@ -82,7 +83,11 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOrigins(List.of("http://localhost:3000"));
+        String corsOrigins = System.getenv("CORS_ORIGINS");
+        if (corsOrigins == null || corsOrigins.isEmpty()) {
+            corsOrigins = "http://localhost:3000";
+        }
+        config.setAllowedOrigins(List.of(corsOrigins.split(",")));
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
         config.setAllowedHeaders(List.of("*"));
         config.setAllowCredentials(true);

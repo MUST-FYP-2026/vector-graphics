@@ -6,7 +6,8 @@ import Link from 'next/link';
 import { Header } from '@/components/layout/header';
 import { listPosts, getRandomPostId, getAnnouncement } from '@/lib/api/community';
 import { assetUrl } from '@/lib/api/client';
-import type { PostItem, PageResponse } from '@/types/api';
+
+import type { PostItem, PageResponse, Announcement } from '@/types/api';
 import {
   Heart, MessageCircle, Eye, Loader2, Plus,
   ImageOff, Flame, Sparkles, Search as SearchIcon, Star,
@@ -67,6 +68,10 @@ export default function CommunityPage() {
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[300px] bg-[#f9cf00]/5 blur-[120px] rounded-full pointer-events-none" />
 
         <div className="relative max-w-7xl mx-auto">
+                    {/* ==================== 平台统计 ==================== */}
+          <div className="mb-6">
+            {/* StatsBanner 已移到首页 */}
+          </div>
           {/* ==================== 顶部 Banner 区域（左右两列）==================== */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 mb-5">
             {/* 左列：欢迎卡 + 三个大按钮 */}
@@ -150,12 +155,20 @@ export default function CommunityPage() {
 
             {/* 右列：公告卡片（动态读取） */}
             <div
-              className="relative overflow-hidden rounded-3xl border border-white/5 p-8 md:p-10"
+              className="relative overflow-hidden rounded-3xl border border-white/5 p-8 md:p-10 backdrop-blur-xl"
               style={{
                 backgroundColor: announcement?.bgColor || '#1a1c20',
                 color: announcement?.textColor || '#ffffff',
               }}
             >
+              {announcement?.bgImageUrl && (
+                <img
+                  src={assetUrl(announcement.bgImageUrl)}
+                  alt=""
+                  className="absolute inset-0 w-full h-full object-cover"
+                  style={{ opacity: announcement.bgOpacity ?? 0.3 }}
+                />
+              )}
               <div className="absolute inset-0 opacity-40 bg-[radial-gradient(circle_at_top_right,rgba(249,207,0,0.15),transparent_60%)] pointer-events-none" />
 
               <div className="relative h-full flex flex-col justify-end">
@@ -225,7 +238,6 @@ export default function CommunityPage() {
   );
 }
 
-/** 作品卡片 */
 function PostCard({ post }: { post: PostItem }) {
   const cover = post.coverUrl ? assetUrl(post.coverUrl) : '';
   return (

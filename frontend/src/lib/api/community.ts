@@ -7,6 +7,13 @@ import type {
   CommentItem,
   CommentCreateRequest,
   PageResponse,
+  PostTag,
+  UserStats,
+  FavoriteFolder,
+  FavoriteFolderRequest,
+  Rating,
+  RatingStats,
+  Announcement,
 } from '@/types/api';
 
 // ==================== 作品 ====================

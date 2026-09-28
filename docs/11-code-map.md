@@ -321,3 +321,46 @@ docker exec vg-mysql mysql -uznyh -pZnyh617617 vector_graphics -e "SELECT versio
 | 作品隐藏/删除 | `AdminPostService.updateStatus` |
 | 评论隐藏/删除 | `AdminCommentService.updateStatus` |
 | 公告 | 数据库 `site_config` 表 `announcement` 键 |
+
+
+
+
+---
+
+## 附录：2026-09-28 统计 + 部署相关
+
+### 后端
+
+| 功能 | 文件 |
+|---|---|
+| 平台统计 | `modules/stats/controller/StatsController.java` + `service/StatsService.java` |
+| 统计 DTO | `modules/stats/dto/StatsOverview.java` + `DailyCount.java` |
+| SVG 清洗 | `common/util/SvgSanitizer.java` |
+
+### 前端
+
+| 功能 | 文件 |
+|---|---|
+| 统计 API | `lib/api/stats.ts` |
+| 统计组件 | `app/community/page.tsx` 的 `StatsBanner` |
+| 公告图片上传 | `app/admin/page.tsx` 的 `AnnouncementTab` |
+| 上传 API | `lib/api/admin.ts` 的 `adminUploadAnnouncementImage` |
+
+### 部署文件
+
+| 文件 | 用途 |
+|---|---|
+| `application-prod.yml` | 生产配置（环境变量驱动） |
+| `deploy/nginx.conf.example` | 基础反代 |
+| `deploy/nginx-https.conf.example` | HTTPS 反代 |
+| `deploy/backend.Dockerfile.example` | 后端镜像 |
+| `deploy/.env.example` | 环境变量模板 |
+
+### 快速定位
+
+| 想改什么 | 打开哪个文件 |
+|---|---|
+| 统计指标 | `StatsService.overview` |
+| SVG 清洗规则 | `SvgSanitizer` 的正则 Pattern |
+| CORS 域名 | `SecurityConfig.corsConfigurationSource`（读 `CORS_ORIGINS`） |
+| 公告上传限制 | `AdminSiteConfigController.uploadImage` |

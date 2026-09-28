@@ -76,3 +76,18 @@ export function adminUpdateAnnouncement(data: Announcement) {
     body: JSON.stringify(data),
   });
 }
+/** 上传公告背景图，返回 {url} */
+export async function adminUploadAnnouncementImage(file: File): Promise<{ url: string }> {
+  const formData = new FormData();
+  formData.append('file', file);
+  const BASE = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8080';
+  const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+  const res = await fetch(`${BASE}/api/admin/announcement/image`, {
+    method: 'POST',
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    body: formData,
+  });
+  const json = await res.json();
+  if (json.code !== 0) throw new Error(json.message || '上传失败');
+  return json.data;
+}

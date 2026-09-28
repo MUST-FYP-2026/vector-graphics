@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { Header } from '@/components/layout/header';
+import { StatsBanner } from '@/components/stats-banner';
 import { useAuthStore } from '@/stores/auth-store';
 import { Image as ImageIcon, Sparkles, FolderOpen, ArrowRight, Zap, Wand2 } from 'lucide-react';
 
@@ -66,6 +67,11 @@ export default function HomePage() {
             </span>
             了吗？
           </h1>
+          
+                    {/* ==================== 平台统计 ==================== */}
+          <div className="max-w-7xl mx-auto px-6 mb-12">
+            <StatsBanner />
+          </div>
 
           <p className="text-lg text-[#f2f2f2]/60 max-w-2xl mx-auto">
             图片转 SVG · AI 图片放大 · 一站式矢量图形创作平台

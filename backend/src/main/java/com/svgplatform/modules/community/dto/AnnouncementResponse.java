@@ -13,4 +13,6 @@ public class AnnouncementResponse implements Serializable {
     private String content;
     private String bgColor;
     private String textColor;
+    private String bgImageUrl;
+    private Double bgOpacity;
 }
