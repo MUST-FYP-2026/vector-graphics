@@ -15,3 +15,11 @@ export function batchDeleteFiles(ids: number[]) {
     body: JSON.stringify({ ids }),
   });
 }
+
+
+export function saveSvg(name: string, svgContent: string) {
+  return request<FileItem>('/api/files/save-svg', {
+    method: 'POST',
+    body: JSON.stringify({ name, svgContent }),
+  });
+}

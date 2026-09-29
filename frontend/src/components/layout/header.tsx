@@ -11,6 +11,7 @@ import { Sparkles, User, LogOut, ChevronDown, Search, Star, Palette, Shield } fr
 const NAV_ITEMS = [
   { href: '/tools/image-to-svg', label: '图片转 SVG' },
   { href: '/tools/image-upscale', label: 'AI 放大' },
+  { href: '/tools/svg-editor', label: 'SVG 编辑' },
   { href: '/community', label: '社区' },
   { href: '/my/files', label: '我的文件' },
 ];
