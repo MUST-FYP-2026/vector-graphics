@@ -1,12 +1,22 @@
 package com.svgplatform.modules.stats.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.svgplatform.modules.community.entity.Comment;
+import com.svgplatform.modules.community.entity.Favorite;
+import com.svgplatform.modules.community.entity.Like;
 import com.svgplatform.modules.community.entity.Post;
+import com.svgplatform.modules.community.entity.Rating;
+import com.svgplatform.modules.community.repository.CommentMapper;
+import com.svgplatform.modules.community.repository.FavoriteMapper;
+import com.svgplatform.modules.community.repository.LikeMapper;
 import com.svgplatform.modules.community.repository.PostMapper;
+import com.svgplatform.modules.community.repository.RatingMapper;
 import com.svgplatform.modules.conversion.entity.Conversion;
 import com.svgplatform.modules.conversion.repository.ConversionMapper;
 import com.svgplatform.modules.file.entity.FileEntity;
 import com.svgplatform.modules.file.repository.FileMapper;
+import com.svgplatform.modules.stats.entity.LoginLog;
+import com.svgplatform.modules.stats.repository.LoginLogMapper;
 import com.svgplatform.modules.stats.dto.DailyCount;
 import com.svgplatform.modules.stats.dto.StatsOverview;
 import com.svgplatform.modules.user.entity.User;
@@ -17,8 +27,8 @@ import org.springframework.stereotype.Service;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
-import java.util.List;
+import java.util.*;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -28,39 +38,107 @@ public class StatsService {
     private final PostMapper postMapper;
     private final ConversionMapper conversionMapper;
     private final FileMapper fileMapper;
+    private final CommentMapper commentMapper;
+    private final RatingMapper ratingMapper;
+    private final FavoriteMapper favoriteMapper;
+    private final LikeMapper likeMapper;
+    private final LoginLogMapper loginLogMapper;
 
     public StatsOverview overview() {
         StatsOverview r = new StatsOverview();
+        LocalDateTime todayStart = LocalDate.now().atStartOfDay();
+
         r.setTotalUsers(userMapper.selectCount(null));
         r.setTotalPosts(postMapper.selectCount(
                 new LambdaQueryWrapper<Post>().eq(Post::getStatus, "normal")));
         r.setTotalConversions(conversionMapper.selectCount(null));
         r.setTotalFiles(fileMapper.selectCount(
                 new LambdaQueryWrapper<FileEntity>().eq(FileEntity::getStatus, "normal")));
+        r.setTotalComments(commentMapper.selectCount(
+                new LambdaQueryWrapper<Comment>().eq(Comment::getStatus, "normal")));
+        r.setTotalRatings(ratingMapper.selectCount(null));
+        r.setTotalFavorites(favoriteMapper.selectCount(null));
+        r.setTotalLikes(likeMapper.selectCount(null));
 
-        LocalDateTime todayStart = LocalDate.now().atStartOfDay();
         r.setTodayUsers(userMapper.selectCount(
                 new LambdaQueryWrapper<User>().ge(User::getCreatedAt, todayStart)));
         r.setTodayPosts(postMapper.selectCount(
                 new LambdaQueryWrapper<Post>()
                         .eq(Post::getStatus, "normal")
                         .ge(Post::getCreatedAt, todayStart)));
+        r.setTodayConversions(conversionMapper.selectCount(
+                new LambdaQueryWrapper<Conversion>().ge(Conversion::getCreatedAt, todayStart)));
+        r.setTodayComments(commentMapper.selectCount(
+                new LambdaQueryWrapper<Comment>()
+                        .eq(Comment::getStatus, "normal")
+                        .ge(Comment::getCreatedAt, todayStart)));
 
-        // 近 7 天作品数
-        List<DailyCount> days = new ArrayList<>();
+        LocalDateTime weekAgo = LocalDate.now().minusDays(7).atStartOfDay();
+        List<Post> recentPosts = postMapper.selectList(
+                new LambdaQueryWrapper<Post>()
+                        .eq(Post::getStatus, "normal")
+                        .ge(Post::getCreatedAt, weekAgo));
+        r.setActiveUsers7d(recentPosts.stream().map(Post::getUserId).distinct().count());
+
         DateTimeFormatter fmt = DateTimeFormatter.ofPattern("MM-dd");
+        List<DailyCount> postsTrend = new ArrayList<>();
+        List<DailyCount> usersTrend = new ArrayList<>();
+        List<DailyCount> conversionsTrend = new ArrayList<>();
         for (int i = 6; i >= 0; i--) {
             LocalDate d = LocalDate.now().minusDays(i);
             LocalDateTime start = d.atStartOfDay();
             LocalDateTime end = d.plusDays(1).atStartOfDay();
-            Long c = postMapper.selectCount(
-                    new LambdaQueryWrapper<Post>()
+
+            postsTrend.add(new DailyCount(d.format(fmt),
+                    postMapper.selectCount(new LambdaQueryWrapper<Post>()
                             .eq(Post::getStatus, "normal")
                             .ge(Post::getCreatedAt, start)
-                            .lt(Post::getCreatedAt, end));
-            days.add(new DailyCount(d.format(fmt), c));
+                            .lt(Post::getCreatedAt, end))));
+            List<LoginLog> dayLogs = loginLogMapper.selectList(
+                    new LambdaQueryWrapper<LoginLog>()
+                            .ge(LoginLog::getLoginAt, start)
+                            .lt(LoginLog::getLoginAt, end));
+            long distinctLogin = dayLogs.stream().map(LoginLog::getUserId).distinct().count();
+            usersTrend.add(new DailyCount(d.format(fmt), distinctLogin));
+            conversionsTrend.add(new DailyCount(d.format(fmt),
+                    conversionMapper.selectCount(new LambdaQueryWrapper<Conversion>()
+                            .ge(Conversion::getCreatedAt, start)
+                            .lt(Conversion::getCreatedAt, end))));
         }
-        r.setLast7Days(days);
+        r.setLast7Days(postsTrend);
+        r.setLast7DaysUsers(usersTrend);
+        r.setLast7DaysConversions(conversionsTrend);
+
+        Map<String, Long> dist = new HashMap<>();
+        dist.put("convert", fileMapper.selectCount(
+                new LambdaQueryWrapper<FileEntity>().eq(FileEntity::getSource, "convert")));
+        dist.put("upscale", fileMapper.selectCount(
+                new LambdaQueryWrapper<FileEntity>().eq(FileEntity::getSource, "upscale")));
+        r.setPostSourceDist(dist);
+
+        List<Post> allPosts = postMapper.selectList(
+                new LambdaQueryWrapper<Post>().eq(Post::getStatus, "normal"));
+        Map<Long, Long> countByUser = allPosts.stream()
+                .collect(Collectors.groupingBy(Post::getUserId, Collectors.counting()));
+        List<Map.Entry<Long, Long>> top5 = countByUser.entrySet().stream()
+                .sorted((a, b) -> Long.compare(b.getValue(), a.getValue()))
+                .limit(5)
+                .toList();
+
+        List<StatsOverview.TopUser> topUsers = new ArrayList<>();
+        for (Map.Entry<Long, Long> e : top5) {
+            User u = userMapper.selectById(e.getKey());
+            if (u != null) {
+                StatsOverview.TopUser tu = new StatsOverview.TopUser();
+                tu.setId(u.getId());
+                tu.setUsername(u.getUsername());
+                tu.setAvatarUrl(u.getAvatarUrl());
+                tu.setPostCount(e.getValue());
+                topUsers.add(tu);
+            }
+        }
+        r.setTopCreators(topUsers);
+
         return r;
     }
 }

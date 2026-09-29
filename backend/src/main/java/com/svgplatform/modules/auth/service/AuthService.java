@@ -10,6 +10,8 @@ import com.svgplatform.modules.user.converter.UserConverter;
 import com.svgplatform.modules.user.dto.UserResponse;
 import com.svgplatform.modules.user.entity.User;
 import com.svgplatform.modules.user.repository.UserMapper;
+import com.svgplatform.modules.stats.entity.LoginLog;
+import com.svgplatform.modules.stats.repository.LoginLogMapper;
 import com.svgplatform.security.JwtTokenProvider;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -23,6 +25,7 @@ public class AuthService {
     private final UserMapper userMapper;
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider jwtTokenProvider;
+    private final LoginLogMapper loginLogMapper;
 
     @Transactional
     public LoginResponse register(RegisterRequest req) {
@@ -70,6 +73,13 @@ public class AuthService {
 
         String token = jwtTokenProvider.generateToken(user.getId(), user.getEmail(), user.getRole());
         UserResponse resp = UserConverter.toResponse(user);
+        // 记录登录日志
+        try {
+            LoginLog log = new LoginLog();
+            log.setUserId(user.getId());
+            loginLogMapper.insert(log);
+        } catch (Exception ignored) {}
+        
         return new LoginResponse(token, resp);
     }
 }
