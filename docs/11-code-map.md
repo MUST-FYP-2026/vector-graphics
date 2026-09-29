@@ -364,3 +364,71 @@ docker exec vg-mysql mysql -uznyh -pZnyh617617 vector_graphics -e "SELECT versio
 | SVG 清洗规则 | `SvgSanitizer` 的正则 Pattern |
 | CORS 域名 | `SecurityConfig.corsConfigurationSource`（读 `CORS_ORIGINS`） |
 | 公告上传限制 | `AdminSiteConfigController.uploadImage` |
+
+
+
+
+
+
+
+
+
+
+---
+
+## 附录：2026-09-29 新增定位
+
+### 一、管理员模块
+
+| 功能 | 后端文件 | 前端文件 |
+|---|---|---|
+| 用户管理 | `modules/admin/controller/AdminUserController.java` + `service/AdminUserService.java` | `app/admin/page.tsx` |
+| 作品管理 | `AdminPostController.java` + `AdminPostService.java` | 同上 |
+| 评论管理 | `AdminCommentController.java` + `AdminCommentService.java` | 同上 |
+| 标签管理 | `AdminTagController.java` + `AdminTagService.java` | 同上 |
+| 作品标签编辑 | `AdminPostTagController.java` | 同上 |
+| 公告管理 | `AdminSiteConfigController.java` | 同上 |
+| 管理员初始化 | `config/AdminInitializer.java` | — |
+| 管理员守卫 | — | `components/require-admin.tsx` |
+| 管理员 API | — | `lib/api/admin.ts` |
+
+### 二、统计模块
+
+| 功能 | 后端文件 | 前端文件 |
+|---|---|---|
+| 平台统计 | `modules/stats/controller/StatsController.java` + `service/StatsService.java` | `components/stats-banner.tsx` |
+| 统计 DTO | `modules/stats/dto/StatsOverview.java` + `DailyCount.java` | — |
+| 登录日志 | `modules/stats/entity/LoginLog.java` + `repository/LoginLogMapper.java` | — |
+| 统计 API | — | `lib/api/stats.ts` |
+
+### 三、SVG 安全
+
+| 功能 | 文件 |
+|---|---|
+| SVG 清洗 | `common/util/SvgSanitizer.java` |
+
+### 四、前端新增组件
+
+| 组件 | 作用 |
+|---|---|
+| `components/require-admin.tsx` | 管理员守卫 |
+| `components/community/tag-editor-modal.tsx` | 标签编辑弹窗 |
+| `components/favorite-folders-panel.tsx` | 收藏夹面板 |
+| `components/image-cropper.tsx` | 通用图片裁剪 |
+| `components/stats-banner.tsx` | 统计 Banner |
+| `components/feature-intro.tsx` | 首页功能卡片（已废弃，不再使用） |
+
+### 五、快速定位补充
+
+| 想改什么 | 打开哪个文件 |
+|---|---|
+| 管理员账号密码 | `config/AdminInitializer.java` |
+| 用户封禁逻辑 | `AdminUserService.updateStatus` |
+| 作品隐藏 / 删除 | `AdminPostService.updateStatus` |
+| 评论隐藏 / 删除 | `AdminCommentService.updateStatus` |
+| 公告 | 数据库 `site_config` 表 `announcement` 键 |
+| 统计指标 | `StatsService.overview` |
+| SVG 清洗规则 | `SvgSanitizer` 的正则 Pattern |
+| CORS 域名 | `SecurityConfig.corsConfigurationSource`（读 `CORS_ORIGINS`） |
+| 登录日志记录 | `AuthService.login` 成功后 |
+| 标签统计修复 | `V11__fix_tag_stats.sql` |
