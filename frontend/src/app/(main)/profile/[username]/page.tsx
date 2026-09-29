@@ -8,10 +8,12 @@ import { getUserByUsername } from '@/lib/api/users';
 import { assetUrl, request } from '@/lib/api/client';
 import { getUserStats } from '@/lib/api/community';
 import { useAuthStore } from '@/stores/auth-store';
+import { FavoriteFoldersPanel } from '@/components/favorite-folders-panel';
+import { adminUpdateUserStatus } from '@/lib/api/admin';
 import type { User, PostItem, UserCommentResponse, PageResponse, UserStats } from '@/types/api';
 import {
   Pencil, Image as ImageIcon, Heart, Star, MessageCircle,
-  Loader2, ImageOff, Eye, LayoutGrid, Activity,
+  Loader2, ImageOff, Eye, LayoutGrid, Activity, Ban,
   Calendar, Link2, Sparkles,
 } from 'lucide-react';
 
@@ -53,6 +55,7 @@ export default function ProfilePage() {
   const [tabLoading, setTabLoading] = useState(false);
 
   const isMe = currentUser?.username === username;
+  const isAdmin = currentUser?.role === 'admin';
 
   // 加载用户信息
   useEffect(() => {
@@ -203,6 +206,33 @@ export default function ProfilePage() {
                   </Link>
                 )}
 
+                {isAdmin && !isMe && (
+                  user.status === 'disabled' ? (
+                    <button
+                      disabled
+                      className="mt-5 w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-gray-500/10 border border-gray-500/30 text-gray-400 text-sm cursor-not-allowed"
+                    >
+                      <Ban className="w-4 h-4" /> 已封禁
+                    </button>
+                  ) : (
+                    <button
+                      onClick={async () => {
+                        if (!confirm(`确认封禁用户 ${user.username}？`)) return;
+                        try {
+                          await adminUpdateUserStatus(user.id, 'disabled');
+                          // 刷新页面
+                          window.location.reload();
+                        } catch (err) {
+                          alert(err instanceof Error ? err.message : '操作失败');
+                        }
+                      }}
+                      className="mt-5 w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-sm hover:bg-red-500/20 transition-colors"
+                    >
+                      <Ban className="w-4 h-4" /> 封禁该用户
+                    </button>
+                  )
+                )}
+
                 {isMe && (
                   <Link
                     href="/community/publish"
@@ -309,7 +339,11 @@ export default function ProfilePage() {
               )}
 
               {!tabLoading && mainTab === 'activity' && activityTab === 'favorited' && (
-                <PostGrid posts={favorited} emptyText="还没有收藏过任何作品" />
+                isMe ? (
+                  <FavoriteFoldersPanel />
+                ) : (
+                  <PostGrid posts={favorited} emptyText="还没有收藏过任何作品" />
+                )
               )}
 
               {!tabLoading && mainTab === 'activity' && activityTab === 'comments' && (

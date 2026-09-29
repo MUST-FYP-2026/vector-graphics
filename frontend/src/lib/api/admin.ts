@@ -1,6 +1,6 @@
 import { request } from './client';
 import type {
-  User, PostItem, AdminComment, Announcement, PageResponse,
+  User, PostItem, AdminComment, Announcement, PageResponse, PostTag,
 } from '@/types/api';
 
 // ==================== 用户管理 ====================
@@ -90,4 +90,37 @@ export async function adminUploadAnnouncementImage(file: File): Promise<{ url: s
   const json = await res.json();
   if (json.code !== 0) throw new Error(json.message || '上传失败');
   return json.data;
+}
+// ==================== 标签管理 ====================
+export function adminListTags() {
+  return request<PostTag[]>('/api/admin/tags');
+}
+
+export function adminCreateTag(name: string) {
+  return request<PostTag>('/api/admin/tags', {
+    method: 'POST',
+    body: JSON.stringify({ name }),
+  });
+}
+
+export function adminDeleteTag(tagId: number) {
+  return request<void>(`/api/admin/tags/${tagId}`, { method: 'DELETE' });
+}
+
+/** 某作品的所有标签 */
+export function adminListPostTags(postId: number) {
+  return request<PostTag[]>(`/api/admin/posts/${postId}/tags`);
+}
+
+/** 给作品加标签 */
+export function adminAddPostTag(postId: number, data: { tagId?: number; name?: string }) {
+  return request<PostTag>(`/api/admin/posts/${postId}/tags`, {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+/** 移除作品的标签 */
+export function adminRemovePostTag(postId: number, tagId: number) {
+  return request<void>(`/api/admin/posts/${postId}/tags/${tagId}`, { method: 'DELETE' });
 }

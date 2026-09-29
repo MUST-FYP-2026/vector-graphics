@@ -1,10 +1,14 @@
+# ============================================================
+# 注意：torch / torchvision 不在此文件中
+# 原因：需要按平台选择索引（CUDA 版 / CPU 版 / MPS 版）
+# 安装方式见 docs/13-新环境恢复.md
+# ============================================================
+
 fastapi==0.115.5
 uvicorn[standard]==0.32.1
 python-multipart==0.0.19
 pillow==11.0.0
 numpy
 opencv-python-headless
-torch
-torchvision
 basicsr-fixed
 realesrgan

@@ -4,23 +4,25 @@ import { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
 import { Header } from '@/components/layout/header';
 import { RequireAdmin } from '@/components/require-admin';
+import { ImageCropper } from '@/components/image-cropper';
 import { assetUrl } from '@/lib/api/client';
 import {
   adminListUsers, adminUpdateUserStatus,
   adminListPosts, adminUpdatePostStatus, adminDeletePost,
   adminListComments, adminUpdateCommentStatus, adminDeleteComment,
   adminUpdateAnnouncement,
+  adminListTags, adminCreateTag, adminDeleteTag,
   adminUploadAnnouncementImage,
 } from '@/lib/api/admin';
 import { getAnnouncement } from '@/lib/api/community';
-import type { User, PostItem, AdminComment, Announcement, PageResponse } from '@/types/api';
+import type { User, PostItem, AdminComment, Announcement, PageResponse, PostTag } from '@/types/api';
 import {
   Loader2, Shield, Users, ImageIcon, MessageCircle, Megaphone,
-  Search, ChevronLeft, ChevronRight, Ban, CheckCircle2, Eye,
+  Search, ChevronLeft, ChevronRight, Ban, CheckCircle2, Eye, Hash, X,
   EyeOff, Trash2, Save, AlertCircle,
 } from 'lucide-react';
 
-type TabKey = 'users' | 'posts' | 'comments' | 'announcement';
+type TabKey = 'users' | 'posts' | 'comments' | 'tags' | 'announcement';
 
 export default function AdminPage() {
   return (
@@ -58,6 +60,7 @@ function AdminContent() {
             { key: 'users' as TabKey,        label: '用户',   icon: Users },
             { key: 'posts' as TabKey,        label: '作品',   icon: ImageIcon },
             { key: 'comments' as TabKey,     label: '评论',   icon: MessageCircle },
+{ key: 'tags' as TabKey,         label: '标签',   icon: Hash },
             { key: 'announcement' as TabKey, label: '公告',   icon: Megaphone },
           ].map((t) => {
             const Icon = t.icon;
@@ -84,6 +87,7 @@ function AdminContent() {
         {tab === 'users' && <UsersTab />}
         {tab === 'posts' && <PostsTab />}
         {tab === 'comments' && <CommentsTab />}
+        {tab === 'tags' && <TagsTab />}
         {tab === 'announcement' && <AnnouncementTab />}
       </div>
     </main>
@@ -683,6 +687,8 @@ function CommentsTab() {
 // ==================== 公告 Tab ====================
 
 function AnnouncementTab() {
+  const [cropSrc, setCropSrc] = useState<string | null>(null);
+
   const [data, setData] = useState<Announcement>({
     title: '',
     content: '',
@@ -803,15 +809,13 @@ function AnnouncementTab() {
               <input
                 type="file"
                 accept="image/*"
-                onChange={async (e) => {
+                onChange={(e) => {
                   const f = e.target.files?.[0];
                   if (!f) return;
-                  try {
-                    const r = await adminUploadAnnouncementImage(f);
-                    setData({ ...data, bgImageUrl: r.url });
-                  } catch (err) {
-                    alert(err instanceof Error ? err.message : '上传失败');
-                  }
+                  const reader = new FileReader();
+                  reader.onload = () => setCropSrc(reader.result as string);
+                  reader.readAsDataURL(f);
+                  e.target.value = '';
                 }}
                 className="flex-1 text-xs text-white/60 file:mr-2 file:px-3 file:py-1.5 file:rounded file:border-0 file:bg-white/10 file:text-white/80 file:cursor-pointer"
               />
@@ -887,11 +891,116 @@ function AnnouncementTab() {
         </button>
       </div>
 
+      {cropSrc && (
+        <ImageCropper
+          imageSrc={cropSrc}
+          aspect={16 / 9}
+          onCancel={() => setCropSrc(null)}
+          onComplete={async (blob) => {
+            setCropSrc(null);
+            try {
+              const f = new File([blob], 'announcement.jpg', { type: 'image/jpeg' });
+              const r = await adminUploadAnnouncementImage(f);
+              setData({ ...data, bgImageUrl: r.url });
+            } catch (err) {
+              alert(err instanceof Error ? err.message : '上传失败');
+            }
+          }}
+        />
+      )}
+
       {toast && (
         <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[80] px-5 py-2.5 rounded-lg bg-[#f9cf00] text-black font-bold text-sm shadow-2xl">
           {toast}
         </div>
       )}
+    </div>
+  );
+}
+// ==================== 标签 Tab ====================
+
+function TagsTab() {
+  const [tags, setTags] = useState<PostTag[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [newName, setNewName] = useState('');
+
+  const load = useCallback(() => {
+    setLoading(true);
+    adminListTags()
+      .then(setTags)
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
+
+  const handleCreate = async () => {
+    const n = newName.trim();
+    if (!n) return;
+    try {
+      await adminCreateTag(n);
+      setNewName('');
+      load();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : '创建失败');
+    }
+  };
+
+  const handleDelete = async (tag: PostTag) => {
+    if (!confirm(`删除标签「${tag.name}」？作品本身不会被删，仅移除关联。`)) return;
+    try {
+      await adminDeleteTag(tag.id);
+      load();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : '删除失败');
+    }
+  };
+
+  if (loading) {
+    return <div className="text-center py-20 text-white/40"><Loader2 className="w-5 h-5 animate-spin inline mr-2" />加载中...</div>;
+  }
+
+  return (
+    <div>
+      <div className="glass-card p-4 mb-4 flex items-center gap-3">
+        <input
+          type="text"
+          value={newName}
+          onChange={(e) => setNewName(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter') handleCreate(); }}
+          placeholder="新标签名（1-20 字符）"
+          className="flex-1 px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-sm outline-none focus:border-[#f9cf00]"
+        />
+        <button
+          onClick={handleCreate}
+          disabled={!newName.trim()}
+          className="px-4 py-2 rounded-lg bg-[#f9cf00] text-black text-sm font-medium hover:bg-[#e6bf00] disabled:opacity-40"
+        >
+          新建标签
+        </button>
+      </div>
+
+      <div className="glass-card p-5">
+        <div className="text-sm text-white/50 mb-4">共 {tags.length} 个标签</div>
+        <div className="flex flex-wrap gap-2">
+          {tags.map((t) => (
+            <div
+              key={t.id}
+              className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/5 border border-white/10"
+            >
+              <span className="text-sm">#{t.name}</span>
+              <span className="text-xs text-white/40">{t.usageCount}</span>
+              <button
+                onClick={() => handleDelete(t)}
+                className="p-0.5 rounded hover:bg-red-500/20 text-white/40 hover:text-red-400 transition-colors"
+                title="删除"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }

@@ -258,12 +258,34 @@ export interface DailyCount {
   date: string;
   count: number;
 }
+export interface TopCreator {
+  id: number;
+  username: string;
+  avatarUrl: string | null;
+  postCount: number;
+}
+
 export interface StatsOverview {
   totalUsers: number;
   totalPosts: number;
   totalConversions: number;
   totalFiles: number;
+  totalComments: number;
+  totalRatings: number;
+  totalFavorites: number;
+  totalLikes: number;
+
   todayUsers: number;
   todayPosts: number;
+  todayConversions: number;
+  todayComments: number;
+
+  activeUsers7d: number;
+
   last7Days: DailyCount[];
+  last7DaysUsers: DailyCount[];
+  last7DaysConversions: DailyCount[];
+
+  postSourceDist: Record<string, number>;
+  topCreators: TopCreator[];
 }

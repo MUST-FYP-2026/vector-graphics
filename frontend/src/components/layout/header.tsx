@@ -130,14 +130,7 @@ export function Header() {
                       <User className="w-4 h-4" />
                       个人主页
                     </Link>
-                    <Link
-                      href="/my/favorites"
-                      onClick={() => setMenuOpen(false)}
-                      className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-white/80 hover:bg-white/5 hover:text-white transition-colors"
-                    >
-                      <Star className="w-4 h-4" />
-                      我的收藏
-                    </Link>
+
                     {user.role === 'admin' && (
                       <Link
                         href="/admin"
