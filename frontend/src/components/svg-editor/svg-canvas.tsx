@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 
 export type Transform = {
   tx: number;
@@ -166,6 +166,8 @@ export function SvgCanvasEditor({
   onCommit,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const rafRef = useRef<number | null>(null);
+  const lastEventRef = useRef<React.MouseEvent | null>(null);
   const [dragStart, setDragStart] = useState<{
     x: number;
     y: number;
@@ -250,6 +252,16 @@ export function SvgCanvasEditor({
   };
 
   const onMouseMove = (e: React.MouseEvent) => {
+    lastEventRef.current = e;
+    if (rafRef.current !== null) return;
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = null;
+      const evt = lastEventRef.current;
+      if (evt) processMouseMove(evt);
+    });
+  };
+
+  const processMouseMove = (e: React.MouseEvent) => {
     if (cropStart && activeHandle) {
       const p = getPoint(e);
       const dx = p.x - cropStart.x;
@@ -405,15 +417,11 @@ export function SvgCanvasEditor({
         <g clipPath={crop && cropMode ? 'url(#editor-crop-clip)' : undefined}>
           <g transform={transformStr}>
             {dataUrl && (
-              <image
-                href={dataUrl}
-                x={0}
-                y={0}
-                width={canvasW}
-                height={canvasH}
-                preserveAspectRatio="xMidYMid meet"
-                filter={applyFilter ? 'url(#editor-adjust)' : undefined}
-              />
+            <SvgContentImage
+              href={dataUrl}
+              width={canvasW}
+              height={canvasH}
+            />
             )}
           </g>
         </g>
@@ -507,3 +515,29 @@ export function SvgCanvasEditor({
     </div>
   );
 }
+
+/**
+ * SVG 内容图片，用 React.memo 包裹。
+ * 只有 href 变化时才重渲染，避免 transform 变化时重复渲染大 SVG。
+ */
+const SvgContentImage = React.memo(function SvgContentImage({
+  href,
+  width,
+  height,
+}: {
+  href: string;
+  width: number;
+  height: number;
+}) {
+  if (!href) return null;
+  return (
+    <image
+      href={href}
+      x={0}
+      y={0}
+      width={width}
+      height={height}
+      preserveAspectRatio="xMidYMid meet"
+    />
+  );
+});

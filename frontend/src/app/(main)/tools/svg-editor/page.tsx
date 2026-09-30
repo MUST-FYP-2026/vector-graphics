@@ -1,7 +1,7 @@
 'use client';
 
-import { useRef, useState, useCallback } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRef, useState, useCallback, useEffect } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useDropzone } from 'react-dropzone';
 import { Header } from '@/components/layout/header';
 import {
@@ -37,6 +37,8 @@ import {
   ArrowUpDown,
   Expand,
   Sliders,
+  ChevronDown,
+  RefreshCw,
 } from 'lucide-react';
 
 const MAX_CANVAS_W = 800;
@@ -80,6 +82,8 @@ type ScaleMode = 'all' | 'x' | 'y';
 
 export default function SvgEditorPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const fileIdParam = searchParams.get('fileId');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [svgContent, setSvgContent] = useState<string>('');
@@ -90,6 +94,8 @@ export default function SvgEditorPage() {
   const [crop, setCrop] = useState<CropRect | null>(null);
   const [cropMode, setCropMode] = useState(false);
   const [showOriginal, setShowOriginal] = useState(false);
+  const [showCompose, setShowCompose] = useState(false);
+  const [showColor, setShowColor] = useState(false);
   const [scaleMode, setScaleMode] = useState<ScaleMode>('all');
   const [adjust, setAdjust] = useState<AdjustParams>(DEFAULT_ADJUST);
 
@@ -100,6 +106,8 @@ export default function SvgEditorPage() {
   const [histIdx, setHistIdx] = useState(0);
 
   const [showPicker, setShowPicker] = useState(false);
+  const [reselectOpen, setReselectOpen] = useState(false);
+  const reselectRef = useRef<HTMLDivElement>(null);
   const [myFiles, setMyFiles] = useState<FileItem[]>([]);
   const [loadingPicker, setLoadingPicker] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -147,13 +155,48 @@ export default function SvgEditorPage() {
     await handleFile(file);
   };
 
+  // 需求 8：从 URL 的 fileId 加载 SVG
+  useEffect(() => {
+    if (!fileIdParam) return;
+    const id = Number(fileIdParam);
+    if (isNaN(id)) return;
+
+    (async () => {
+      try {
+        const allFiles = await getMyFiles();
+        const found = allFiles.find((x) => x.id === id);
+        if (!found || !found.svgUrl) {
+          setMsg({ type: 'err', text: '文件不存在或没有 SVG 内容' });
+          return;
+        }
+        const res = await fetch(assetUrl(found.svgUrl));
+        const text = await res.text();
+        resetEditState(found.name.replace(/\.svg$/i, ''), text);
+      } catch {
+        setMsg({ type: 'err', text: '加载文件失败' });
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fileIdParam]);
+
+  // 点击外部关闭"重新选择"下拉
+  useEffect(() => {
+    const handler = (e: MouseEvent) => {
+      if (reselectRef.current && !reselectRef.current.contains(e.target as Node)) {
+        setReselectOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, []);
+
   const handleOpenPicker = async () => {
     setShowPicker(true);
     if (myFiles.length > 0) return;
     setLoadingPicker(true);
     try {
       const files = await getMyFiles();
-      setMyFiles(files.filter((f) => f.svgUrl));
+      setMyFiles(files.filter((f) => f.name && f.name.toLowerCase().endsWith('.svg')));
     } catch {
       setMsg({ type: 'err', text: '加载我的文件失败' });
     } finally {
@@ -208,7 +251,11 @@ export default function SvgEditorPage() {
     pushHistory(INIT_TRANSFORM);
   };
 
-  const handleCommit = () => pushHistory(transform);
+  // 用 ref 追踪最新 transform，避免 handleCommit 拿到 stale 闭包
+  const transformRef = useRef(transform);
+  transformRef.current = transform;
+
+  const handleCommit = () => pushHistory(transformRef.current);
 
   const updateTransform = (patch: Partial<Transform>) => {
     setTransform((t) => ({ ...t, ...patch }));
@@ -324,10 +371,8 @@ export default function SvgEditorPage() {
           </div>
         </div>
 
-        {!svgContent ? (
-          <EmptyState onPick={handleOpenPicker} onFile={handleFile} />
-        ) : (
           <div className="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-6">
+            {svgContent ? (
             <SvgCanvasEditor
               svgContent={svgContent}
               transform={transform}
@@ -341,6 +386,9 @@ export default function SvgEditorPage() {
               onCropChange={setCrop}
               onCommit={handleCommit}
             />
+            ) : (
+              <EmptyState onFile={handleFile} onPickFromMine={handleOpenPicker} />
+            )}
 
             <div className="flex flex-col gap-4">
               <div className="glass-card p-4">
@@ -356,125 +404,144 @@ export default function SvgEditorPage() {
                 />
               </div>
 
-              <div className="glass-card p-4">
-                <h3 className="text-sm font-medium text-white/70 mb-3 flex items-center gap-2">
-                  <RotateCw className="w-3.5 h-3.5" /> 旋转
-                </h3>
-                <SliderRow
-                  label="角度"
-                  value={transform.rotate}
-                  min={-180}
-                  max={180}
-                  step={1}
-                  suffix="°"
-                  onChange={setRotate}
-                  onCommit={handleCommit}
-                />
-                <div className="grid grid-cols-4 gap-1.5 mt-3">
-                  {[-90, 0, 90, 180].map((deg) => (
-                    <button
-                      key={deg}
-                      onClick={() => {
-                        updateTransform({ rotate: deg });
-                        handleCommit();
-                      }}
-                      className="py-1.5 rounded-lg bg-white/5 border border-white/10 text-white/70 text-xs hover:bg-white/10 transition-colors"
-                    >
-                      {deg > 0 ? `+${deg}` : deg}°
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="glass-card p-4">
-                <h3 className="text-sm font-medium text-white/70 mb-3 flex items-center gap-2">
-                  <ArrowLeftRight className="w-3.5 h-3.5" /> 翻转
-                </h3>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    onClick={() => {
-                      updateTransform({ flipH: !transform.flipH });
-                      handleCommit();
-                    }}
-                    className={`py-2 rounded-lg border text-xs flex items-center justify-center gap-1.5 transition-colors ${
-                      transform.flipH
-                        ? 'bg-[#f9cf00]/15 border-[#f9cf00]/50 text-[#f9cf00]'
-                        : 'bg-white/5 border-white/10 text-white/70 hover:bg-white/10'
-                    }`}
-                  >
-                    <FlipHorizontal className="w-3.5 h-3.5" /> 左右
-                  </button>
-                  <button
-                    onClick={() => {
-                      updateTransform({ flipV: !transform.flipV });
-                      handleCommit();
-                    }}
-                    className={`py-2 rounded-lg border text-xs flex items-center justify-center gap-1.5 transition-colors ${
-                      transform.flipV
-                        ? 'bg-[#f9cf00]/15 border-[#f9cf00]/50 text-[#f9cf00]'
-                        : 'bg-white/5 border-white/10 text-white/70 hover:bg-white/10'
-                    }`}
-                  >
-                    <FlipVertical className="w-3.5 h-3.5" /> 上下
-                  </button>
-                </div>
-              </div>
-
-              <div className="glass-card p-4">
-                <h3 className="text-sm font-medium text-white/70 mb-3 flex items-center gap-2">
-                  <Maximize2 className="w-3.5 h-3.5" /> 缩放
-                </h3>
-                <div className="grid grid-cols-3 gap-1 mb-3 rounded-lg bg-white/5 border border-white/10 p-1">
-                  {(
-                    [
-                      { k: 'all', label: '整体', icon: Expand },
-                      { k: 'x', label: '横向', icon: ArrowLeftRight },
-                      { k: 'y', label: '纵向', icon: ArrowUpDown },
-                    ] as const
-                  ).map(({ k, label, icon: Icon }) => (
-                    <button
-                      key={k}
-                      onClick={() => setScaleMode(k)}
-                      className={`py-1.5 rounded-md text-xs flex items-center justify-center gap-1 transition-colors ${
-                        scaleMode === k
-                          ? 'bg-[#f9cf00]/15 text-[#f9cf00]'
-                          : 'text-white/60 hover:text-white'
-                      }`}
-                    >
-                      <Icon className="w-3 h-3" /> {label}
-                    </button>
-                  ))}
-                </div>
-                <SliderRow
-                  label="倍数"
-                  value={currentScale}
-                  min={0.1}
-                  max={3}
-                  step={0.01}
-                  suffix="x"
-                  onChange={setScale}
-                  onCommit={handleCommit}
-                />
-              </div>
-
-              <div className="glass-card p-4">
-                <h3 className="text-sm font-medium text-white/70 mb-3 flex items-center gap-2">
-                  <Move className="w-3.5 h-3.5" /> 平移
-                </h3>
-                <div className="flex items-center justify-between text-xs text-white/50 mb-2">
-                  <span>X: {Math.round(transform.tx)}</span>
-                  <span>Y: {Math.round(transform.ty)}</span>
-                </div>
-                <p className="text-xs text-white/40">直接拖拽画布移动内容</p>
+              <div className="glass-card overflow-hidden">
                 <button
-                  onClick={() => {
-                    updateTransform({ tx: 0, ty: 0 });
-                    handleCommit();
-                  }}
-                  className="mt-3 w-full py-1.5 rounded-lg bg-white/5 border border-white/10 text-white/70 text-xs hover:bg-white/10 transition-colors"
+                  onClick={() => setShowCompose((v) => !v)}
+                  className="w-full p-4 flex items-center justify-between hover:bg-white/5 transition-colors"
                 >
-                  重置平移
+                  <h3 className="text-sm font-medium text-white/70 flex items-center gap-2">
+                    <Move className="w-3.5 h-3.5" /> 构图调整
+                  </h3>
+                  <ChevronDown className={`w-4 h-4 text-white/40 transition-transform ${showCompose ? 'rotate-180' : ''}`} />
                 </button>
+                {showCompose && (
+                  <div className="px-4 pb-4 space-y-4">
+                    {/* 旋转 */}
+                    <div>
+                      <p className="text-xs text-white/50 mb-2 flex items-center gap-1.5">
+                        <RotateCw className="w-3 h-3" /> 旋转
+                      </p>
+                      <SliderRow
+                        label="角度"
+                        value={transform.rotate}
+                        min={-180}
+                        max={180}
+                        step={1}
+                        suffix="°"
+                        onChange={setRotate}
+                        onCommit={handleCommit}
+                      />
+                      <div className="grid grid-cols-4 gap-1.5 mt-3">
+                        {[-90, 0, 90, 180].map((deg) => (
+                          <button
+                            key={deg}
+                            onClick={() => {
+                              updateTransform({ rotate: deg });
+                              handleCommit();
+                            }}
+                            className="py-1.5 rounded-lg bg-white/5 border border-white/10 text-white/70 text-xs hover:bg-white/10 transition-colors"
+                          >
+                            {deg > 0 ? `+${deg}` : deg}°
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* 翻转 */}
+                    <div>
+                      <p className="text-xs text-white/50 mb-2 flex items-center gap-1.5">
+                        <ArrowLeftRight className="w-3 h-3" /> 翻转
+                      </p>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          onClick={() => {
+                            updateTransform({ flipH: !transform.flipH });
+                            handleCommit();
+                          }}
+                          className={`py-2 rounded-lg border text-xs flex items-center justify-center gap-1.5 transition-colors ${
+                            transform.flipH
+                              ? 'bg-[#f9cf00]/15 border-[#f9cf00]/50 text-[#f9cf00]'
+                              : 'bg-white/5 border-white/10 text-white/70 hover:bg-white/10'
+                          }`}
+                        >
+                          <FlipHorizontal className="w-3.5 h-3.5" /> 左右
+                        </button>
+                        <button
+                          onClick={() => {
+                            updateTransform({ flipV: !transform.flipV });
+                            handleCommit();
+                          }}
+                          className={`py-2 rounded-lg border text-xs flex items-center justify-center gap-1.5 transition-colors ${
+                            transform.flipV
+                              ? 'bg-[#f9cf00]/15 border-[#f9cf00]/50 text-[#f9cf00]'
+                              : 'bg-white/5 border-white/10 text-white/70 hover:bg-white/10'
+                          }`}
+                        >
+                          <FlipVertical className="w-3.5 h-3.5" /> 上下
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* 缩放 */}
+                    <div>
+                      <p className="text-xs text-white/50 mb-2 flex items-center gap-1.5">
+                        <Maximize2 className="w-3 h-3" /> 缩放
+                      </p>
+                      <div className="grid grid-cols-3 gap-1 mb-3 rounded-lg bg-white/5 border border-white/10 p-1">
+                        {(
+                          [
+                            { k: 'all', label: '整体', icon: Expand },
+                            { k: 'x', label: '横向', icon: ArrowLeftRight },
+                            { k: 'y', label: '纵向', icon: ArrowUpDown },
+                          ] as const
+                        ).map(({ k, label, icon: Icon }) => (
+                          <button
+                            key={k}
+                            onClick={() => setScaleMode(k)}
+                            className={`py-1.5 rounded-md text-xs flex items-center justify-center gap-1 transition-colors ${
+                              scaleMode === k
+                                ? 'bg-[#f9cf00]/15 text-[#f9cf00]'
+                                : 'text-white/60 hover:text-white'
+                            }`}
+                          >
+                            <Icon className="w-3 h-3" /> {label}
+                          </button>
+                        ))}
+                      </div>
+                      <SliderRow
+                        label="倍数"
+                        value={currentScale}
+                        min={0.1}
+                        max={3}
+                        step={0.01}
+                        suffix="x"
+                        onChange={setScale}
+                        onCommit={handleCommit}
+                      />
+                    </div>
+
+                    {/* 平移 */}
+                    <div>
+                      <p className="text-xs text-white/50 mb-2 flex items-center gap-1.5">
+                        <Move className="w-3 h-3" /> 平移
+                      </p>
+                      <div className="flex items-center justify-between text-xs text-white/50 mb-2">
+                        <span>X: {Math.round(transform.tx)}</span>
+                        <span>Y: {Math.round(transform.ty)}</span>
+                      </div>
+                      <p className="text-xs text-white/40">直接拖拽画布移动内容</p>
+                      <button
+                        onClick={() => {
+                          updateTransform({ tx: 0, ty: 0 });
+                          handleCommit();
+                        }}
+                        className="mt-3 w-full py-1.5 rounded-lg bg-white/5 border border-white/10 text-white/70 text-xs hover:bg-white/10 transition-colors"
+                      >
+                        重置平移
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="glass-card p-4">
@@ -519,92 +586,102 @@ export default function SvgEditorPage() {
                 )}
               </div>
 
-              <div className="glass-card p-4">
-                <div className="flex items-center justify-between mb-3">
+              <div className="glass-card overflow-hidden">
+                <button
+                  onClick={() => setShowColor((v) => !v)}
+                  className="w-full p-4 flex items-center justify-between hover:bg-white/5 transition-colors"
+                >
                   <h3 className="text-sm font-medium text-white/70 flex items-center gap-2">
-                    <Sliders className="w-3.5 h-3.5" /> 图像调整
+                    <Sliders className="w-3.5 h-3.5" /> 色彩调整
                   </h3>
-                  <button
-                    onClick={() => {
-                      setAdjust(DEFAULT_ADJUST);
-                      handleCommit();
-                    }}
-                    className="text-xs text-white/40 hover:text-white/70 transition-colors"
-                  >
-                    重置
-                  </button>
-                </div>
-
-                <SliderRow
-                  label="亮度"
-                  value={adjust.brightness}
-                  min={0}
-                  max={200}
-                  step={1}
-                  suffix="%"
-                  onChange={(v) => setAdjust((a) => ({ ...a, brightness: v }))}
-                  onCommit={handleCommit}
-                />
-                <div className="mt-3">
-                  <SliderRow
-                    label="对比度"
-                    value={adjust.contrast}
-                    min={0}
-                    max={200}
-                    step={1}
-                    suffix="%"
-                    onChange={(v) => setAdjust((a) => ({ ...a, contrast: v }))}
-                    onCommit={handleCommit}
-                  />
-                </div>
-                <div className="mt-3">
-                  <SliderRow
-                    label="饱和度"
-                    value={adjust.saturate}
-                    min={0}
-                    max={200}
-                    step={1}
-                    suffix="%"
-                    onChange={(v) => setAdjust((a) => ({ ...a, saturate: v }))}
-                    onCommit={handleCommit}
-                  />
-                </div>
-                <div className="mt-3">
-                  <SliderRow
-                    label="色温"
-                    value={adjust.temperature}
-                    min={-100}
-                    max={100}
-                    step={1}
-                    suffix=""
-                    onChange={(v) => setAdjust((a) => ({ ...a, temperature: v }))}
-                    onCommit={handleCommit}
-                  />
-                </div>
-                <div className="mt-3">
-                  <SliderRow
-                    label="清晰度"
-                    value={adjust.clarity}
-                    min={0}
-                    max={100}
-                    step={1}
-                    suffix="%"
-                    onChange={(v) => setAdjust((a) => ({ ...a, clarity: v }))}
-                    onCommit={handleCommit}
-                  />
-                </div>
-                <div className="mt-3">
-                  <SliderRow
-                    label="锐度"
-                    value={adjust.sharpness}
-                    min={0}
-                    max={100}
-                    step={1}
-                    suffix="%"
-                    onChange={(v) => setAdjust((a) => ({ ...a, sharpness: v }))}
-                    onCommit={handleCommit}
-                  />
-                </div>
+                  <div className="flex items-center gap-3">
+                    <span
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setAdjust(DEFAULT_ADJUST);
+                        handleCommit();
+                      }}
+                      className="text-xs text-white/40 hover:text-white/70 transition-colors"
+                    >
+                      重置
+                    </span>
+                    <ChevronDown className={`w-4 h-4 text-white/40 transition-transform ${showColor ? 'rotate-180' : ''}`} />
+                  </div>
+                </button>
+                {showColor && (
+                  <div className="px-4 pb-4">
+                    <SliderRow
+                      label="亮度"
+                      value={adjust.brightness}
+                      min={0}
+                      max={200}
+                      step={1}
+                      suffix="%"
+                      onChange={(v) => setAdjust((a) => ({ ...a, brightness: v }))}
+                      onCommit={handleCommit}
+                    />
+                    <div className="mt-3">
+                      <SliderRow
+                        label="对比度"
+                        value={adjust.contrast}
+                        min={0}
+                        max={200}
+                        step={1}
+                        suffix="%"
+                        onChange={(v) => setAdjust((a) => ({ ...a, contrast: v }))}
+                        onCommit={handleCommit}
+                      />
+                    </div>
+                    <div className="mt-3">
+                      <SliderRow
+                        label="饱和度"
+                        value={adjust.saturate}
+                        min={0}
+                        max={200}
+                        step={1}
+                        suffix="%"
+                        onChange={(v) => setAdjust((a) => ({ ...a, saturate: v }))}
+                        onCommit={handleCommit}
+                      />
+                    </div>
+                    <div className="mt-3">
+                      <SliderRow
+                        label="色温"
+                        value={adjust.temperature}
+                        min={-100}
+                        max={100}
+                        step={1}
+                        suffix=""
+                        onChange={(v) => setAdjust((a) => ({ ...a, temperature: v }))}
+                        onCommit={handleCommit}
+                      />
+                    </div>
+                    <div className="mt-3">
+                      <SliderRow
+                        label="清晰度"
+                        value={adjust.clarity}
+                        min={0}
+                        max={100}
+                        step={1}
+                        suffix="%"
+                        onChange={(v) => setAdjust((a) => ({ ...a, clarity: v }))}
+                        onCommit={handleCommit}
+                      />
+                    </div>
+                    <div className="mt-3">
+                      <SliderRow
+                        label="锐度"
+                        value={adjust.sharpness}
+                        min={0}
+                        max={100}
+                        step={1}
+                        suffix="%"
+                        onChange={(v) => setAdjust((a) => ({ ...a, sharpness: v }))}
+                        onCommit={handleCommit}
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="glass-card p-4">
@@ -664,23 +741,38 @@ export default function SvgEditorPage() {
                 )}
               </button>
 
-              <div className="grid grid-cols-2 gap-2">
+              <div className="relative" ref={reselectRef}>
                 <button
-                  onClick={handleUploadClick}
-                  className="py-2 rounded-lg bg-white/5 border border-white/10 text-white/70 text-xs hover:bg-white/10 transition-colors"
+                  onClick={() => setReselectOpen((v) => !v)}
+                  className="w-full py-2 rounded-lg bg-white/5 border border-white/10 text-white/70 text-xs hover:bg-white/10 transition-colors flex items-center justify-center gap-1"
                 >
-                  <Upload className="w-3.5 h-3.5 inline mr-1" /> 上传本地
+                  <RefreshCw className="w-3.5 h-3.5" /> 重新选择
                 </button>
-                <button
-                  onClick={handleOpenPicker}
-                  className="py-2 rounded-lg bg-white/5 border border-white/10 text-white/70 text-xs hover:bg-white/10 transition-colors"
-                >
-                  <FileImage className="w-3.5 h-3.5 inline mr-1" /> 我的文件
-                </button>
+                {reselectOpen && (
+                  <div className="absolute bottom-full left-0 mb-2 w-full rounded-xl bg-[#15161a] border border-white/10 shadow-2xl overflow-hidden z-50">
+                    <button
+                      onClick={() => {
+                        setReselectOpen(false);
+                        handleUploadClick();
+                      }}
+                      className="w-full flex items-center gap-2 px-3 py-2.5 text-xs text-white/80 hover:bg-white/5 transition-colors text-left"
+                    >
+                      <Upload className="w-3.5 h-3.5" /> 从本地选择
+                    </button>
+                    <button
+                      onClick={() => {
+                        setReselectOpen(false);
+                        handleOpenPicker();
+                      }}
+                      className="w-full flex items-center gap-2 px-3 py-2.5 text-xs text-white/80 hover:bg-white/5 transition-colors text-left"
+                    >
+                      <FileImage className="w-3.5 h-3.5" /> 从我的文件选
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           </div>
-        )}
       </main>
 
       <input
@@ -715,11 +807,11 @@ export default function SvgEditorPage() {
   );
 }
 function EmptyState({
-  onPick,
   onFile,
+  onPickFromMine,
 }: {
-  onPick: () => void;
   onFile: (f: File) => void;
+  onPickFromMine: () => void;
 }) {
   const onDrop = useCallback(
     (acceptedFiles: File[]) => {
@@ -735,48 +827,46 @@ function EmptyState({
   });
 
   return (
-    <div className="flex flex-col items-center gap-8 py-12">
-      <div
-        {...getRootProps()}
-        className={`w-full max-w-2xl p-16 rounded-2xl border-2 border-dashed transition-all cursor-pointer ${
-          isDragActive
-            ? 'border-[#f9cf00] bg-[#f9cf00]/5 scale-[1.01]'
-            : 'border-white/15 hover:border-white/30 bg-white/[0.03]'
-        }`}
-      >
-        <input {...getInputProps()} />
-        <div className="flex flex-col items-center gap-5">
-          <div
-            className={`w-20 h-20 rounded-2xl flex items-center justify-center transition-colors ${
-              isDragActive ? 'bg-[#f9cf00]/20' : 'bg-white/5'
+    <div
+      {...getRootProps()}
+      className={`w-full h-full min-h-[400px] flex items-center justify-center rounded-2xl border-2 border-dashed transition-all cursor-pointer ${
+        isDragActive
+          ? 'border-[#f9cf00] bg-[#f9cf00]/10 scale-[1.01]'
+          : 'border-white/20 hover:border-white/40'
+      }`}
+      style={{ backdropFilter: 'blur(12px)', background: 'rgba(255,255,255,0.04)' }}
+    >
+      <input {...getInputProps()} />
+      <div className="flex flex-col items-center gap-5">
+        <div
+          className={`w-20 h-20 rounded-2xl flex items-center justify-center transition-colors ${
+            isDragActive ? 'bg-[#f9cf00]/20' : 'bg-white/5'
+          }`}
+        >
+          <Upload
+            className={`w-10 h-10 ${
+              isDragActive ? 'text-[#f9cf00]' : 'text-white/50'
             }`}
-          >
-            <Upload
-              className={`w-10 h-10 ${
-                isDragActive ? 'text-[#f9cf00]' : 'text-white/50'
-              }`}
-            />
-          </div>
-          <div className="text-center">
-            <h2 className="text-xl font-semibold text-white mb-2">
-              {isDragActive ? '松开上传' : '拖拽 SVG 到这里'}
-            </h2>
-            <p className="text-sm text-white/50">
-              或点击选择文件，仅支持 .svg 格式
-            </p>
-          </div>
+          />
         </div>
+        <div className="text-center">
+          <h2 className="text-xl font-semibold text-white mb-2">
+            {isDragActive ? '松开上传' : '拖拽 SVG 到这里'}
+          </h2>
+          <p className="text-sm text-white/50">
+            或点击选择文件，仅支持 .svg 格式
+          </p>
+        </div>
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            onPickFromMine();
+          }}
+          className="mt-2 px-4 py-2 rounded-lg bg-white/5 border border-white/10 text-white/80 text-sm hover:bg-white/10 transition-colors flex items-center gap-2"
+        >
+          <FileImage className="w-4 h-4" /> 从我的文件选
+        </button>
       </div>
-
-      <div className="flex items-center gap-4 text-white/30 text-xs">
-        <div className="h-px w-16 bg-white/10" />
-        <span>或</span>
-        <div className="h-px w-16 bg-white/10" />
-      </div>
-
-      <button onClick={onPick} className="btn-secondary px-6 py-2.5">
-        <FileImage className="w-4 h-4 inline mr-2" /> 从我的文件选
-      </button>
     </div>
   );
 }
