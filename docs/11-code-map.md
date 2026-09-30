@@ -432,3 +432,82 @@ docker exec vg-mysql mysql -uznyh -pZnyh617617 vector_graphics -e "SELECT versio
 | CORS 域名 | `SecurityConfig.corsConfigurationSource`（读 `CORS_ORIGINS`） |
 | 登录日志记录 | `AuthService.login` 成功后 |
 | 标签统计修复 | `V11__fix_tag_stats.sql` |
+
+
+
+
+
+---
+
+## 附录：2026-10-01 新增定位
+
+### temp 文件机制
+
+| 层 | 文件 |
+|---|---|
+| 转换改 temp | `modules/conversion/service/ConversionService.java` |
+| commit 逻辑 | `modules/file/service/FileService.java#commit` |
+| commit 接口 | `modules/file/controller/FileController.java` |
+| 前端保存 | `app/(main)/tools/image-to-svg/page.tsx`、`image-upscale/page.tsx` |
+| 清理定时任务 | `FileService#cleanupExpiredTemp` |
+
+### 缩略图
+
+| 层 | 文件 |
+|---|---|
+| 生成服务 | `modules/file/service/ThumbnailService.java` |
+| 迁移 | `db/migration/V13__add_thumbnail_url.sql` |
+| 前端组件 | `components/thumbnail-image.tsx` |
+| 社区封面 | `PostService#pickCoverUrl` |
+
+### 标签实时统计
+
+| 层 | 文件 |
+|---|---|
+| 查询方法 | `modules/community/repository/TagMapper.java#listAllWithRealCount` |
+| 接口 | `modules/community/controller/TagController.java` |
+
+### 我的文件齿轮菜单
+
+| 功能 | 文件 |
+|---|---|
+| 卡片齿轮 + 菜单 | `app/(main)/my/files/page.tsx` |
+| 重命名接口 | `FileController#rename` + `RenameRequest.java` |
+| 下载路径选择 | `my/files/page.tsx#handleConfirmDownload`（用 `showSaveFilePicker`） |
+
+### SVG→PNG 面板
+
+| 层 | 文件 |
+|---|---|
+| 核心工具 | `lib/utils/svg-to-png.ts` |
+| 面板组件 | `components/svg-to-png-panel.tsx` |
+| 进度条常量 | `lib/constants.ts` |
+
+### 导航栏下拉 + 工作台介绍页
+
+| 功能 | 文件 |
+|---|---|
+| 下拉菜单 | `components/layout/header.tsx` |
+| 介绍页 | `app/(main)/tools/page.tsx` |
+
+### 保存命名对话框
+
+| 层 | 文件 |
+|---|---|
+| 组件 | `components/save-name-dialog.tsx` |
+| 使用处 | `image-to-svg/page.tsx`、`image-upscale/page.tsx`、`svg-to-png-panel.tsx` |
+
+### 通用确认弹窗
+
+| 层 | 文件 |
+|---|---|
+| 组件 | `components/confirm-dialog.tsx` |
+| 使用处 | `community/post/[id]/page.tsx`（删除作品） |
+
+### VTracer 参数优化
+
+| 层 | 文件 |
+|---|---|
+| 前端参数 | `app/(main)/tools/image-to-svg/page.tsx`（`MODES` 常量） |
+| 饱和度预处理 | `vectorizer/app/services/engines/vtracer_engine.py` |
+| 图片尺寸限制 | 同上（`MAX_IMAGE_SIZE`） |

@@ -625,3 +625,311 @@ Redis 缓存（可选）：
 ### 八、文档错误提示
 
 原正文"八、待开发功能"表格中"管理员后台 未开始"已过时；`06-数据库设计.md` 头部"当前版本 V2" 也过时。
+
+
+
+---
+
+## 附录：2026-10-01 大版本迭代
+
+### 一、新增/改造模块
+
+| 模块 | 后端 | 前端 | 状态 |
+|---|---|---|---|
+| **temp 文件机制** | ✅ | ✅ | 转换不落库，用户点保存才写入 |
+| **缩略图服务** | ✅ | ✅ | 200x200 PNG，SVG 用 Batik，位图用 ImageIO |
+| **社区封面用缩略图** | ✅ | — | `posts.cover_url` 优先缩略图 |
+| **标签实时统计** | ✅ | — | 改为 JOIN 实时计算，不依赖 `usage_count` |
+| **SVG→PNG 面板** | — | ✅ | 三段式：idle / generating / result |
+| **保存对话框** | — | ✅ | `SaveNameDialog` 组件，下载/保存前命名 |
+| **我的文件重命名** | ✅ | ✅ | `PATCH /api/files/{id}/rename` |
+| **我的文件齿轮菜单** | — | ✅ | 重命名 / 下载 / 删除 |
+| **导航栏下拉** | — | ✅ | `SVG 工作台` 下拉含两项 |
+| **工作台介绍页** | — | ✅ | `/tools` 左右对称介绍 |
+| **编辑器折叠面板** | — | ✅ | 构图调整 + 色彩调整，默认折叠 |
+| **编辑器重选文件** | — | ✅ | 底部"重新选择"下拉（本地/我的文件） |
+| **进度条多重判定** | — | ✅ | 保底 3.2s + 重组 3.5s |
+| **VTracer 参数优化** | ✅ | ✅ | 三档参数 + 饱和度预处理 |
+
+### 二、数据库迁移
+
+| 版本 | 内容 |
+|---|---|
+| **V13** | `files.thumbnail_url` 字段 |
+
+### 三、新增接口
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/api/files/{id}/commit` | 提交 temp 文件为 normal |
+| PATCH | `/api/files/{id}/rename` | 重命名文件 |
+
+### 四、新文件
+
+**后端**：
+
+| 文件 | 作用 |
+|---|---|
+| `modules/file/dto/CommitRequest.java` | 提交 temp 请求 |
+| `modules/file/dto/RenameRequest.java` | 重命名请求 |
+| `modules/file/service/ThumbnailService.java` | 缩略图生成 |
+| `db/migration/V13__add_thumbnail_url.sql` | 加字段 |
+
+**前端**：
+
+| 文件 | 作用 |
+|---|---|
+| `app/(main)/tools/page.tsx` | SVG 工作台介绍页 |
+| `components/svg-to-png-panel.tsx` | SVG→PNG 面板 |
+| `components/confirm-dialog.tsx` | 通用确认弹窗 |
+| `components/save-name-dialog.tsx` | 保存命名弹窗 |
+| `components/thumbnail-image.tsx` | 缩略图组件（骨架+淡入） |
+| `lib/constants.ts` | 全局常量（进度条时长） |
+| `lib/utils/svg-to-png.ts` | SVG 栅格化工具 |
+
+### 五、关键修复
+
+| 问题 | 解决方案 |
+|---|---|
+| VTracer `cutout` 模式产生大量黑点 | 恢复 `hierarchical: stacked` 默认值 |
+| 大图被 `MAX_IMAGE_SIZE=1500` 压糊 | 提到 2500 |
+| 转换后饱和度偏低 | 预处理 +15% `ImageEnhance.Color` |
+| 进度条半路切走 | `MIN_PROGRESS_MS=3200` + `PROGRESS_FINISH_BUFFER_MS=3500` |
+| 撤销/重做无效 | `handleCommit` 用 `transformRef.current` 拿最新值 |
+| 导航栏两个模块同时高亮 | `isActive` 对 `/tools` 用精确匹配 |
+| 社区裂图 | `cover_url` 优先缩略图 + SQL 修正旧数据 |
+| `files.format` 字段不准 | 筛选改用文件名 `.svg` 后缀判断 |
+
+### 六、Git 提交计划
+
+| # | Commit | 内容 |
+|---|---|---|
+| 1 | feat: temp 文件机制 + 缩略图服务 + 标签实时统计 | 后端为主 |
+| 2 | feat: 我的文件齿轮菜单 + 重命名 + SVG→PNG 面板 | 前端 |
+| 3 | fix: VTracer 参数恢复 + 饱和度预处理 | Python |
+| 4 | docs: 2026-10-01 文档更新 | md |
+
+
+
+
+---
+
+## 附录：2026-10-01 大版本迭代（详细版）
+
+> **给下一个 AI 会话的重要提示**：本附录信息量较大，覆盖了 2026-09-30 ~ 10-01 两天的大量改动。阅读本附录后，你应该对项目当前状态有完整理解。
+
+### 一、本轮改动总览
+
+**主题**：从"能用"到"好用"的一轮大迭代。**新增 5 个模块**，**修复 8 个 bug**，**调整 3 个技术方案**。
+
+### 二、新增/改造模块（10 个）
+
+| 模块 | 后端 | 前端 | 状态 |
+|---|---|---|---|
+| **temp 文件机制** | ✅ | ✅ | 转换不落库，用户点保存才写入 |
+| **缩略图服务** | ✅ | ✅ | SVG 用 Batik，位图用 ImageIO，200px PNG |
+| **社区封面用缩略图** | ✅ | — | `posts.cover_url` 优先缩略图 |
+| **标签实时统计** | ✅ | — | JOIN 实时计算，不依赖 `usage_count` |
+| **SVG→PNG 面板** | — | ✅ | 三段式：idle / generating / result |
+| **保存命名对话框** | — | ✅ | `SaveNameDialog` 组件 |
+| **我的文件齿轮菜单** | ✅ | ✅ | 重命名 / 下载 / 删除 |
+| **导航栏下拉 + 介绍页** | — | ✅ | `SVG 工作台` 下拉 + `/tools` 介绍 |
+| **编辑器折叠面板** | — | ✅ | 构图调整 + 色彩调整 |
+| **进度条多重判定** | — | ✅ | 保底 3.2s + 重组 3.5s |
+
+### 三、新增接口（2 个）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/api/files/{id}/commit` | 提交 temp 文件为 normal |
+| PATCH | `/api/files/{id}/rename` | 重命名文件 |
+
+### 四、数据库迁移
+
+| 版本 | 内容 |
+|---|---|
+| **V13** | `files.thumbnail_url` VARCHAR(512) |
+
+**当前最新迁移版本**：`V13__add_thumbnail_url.sql`
+
+### 五、新增文件清单
+
+**后端**：
+
+| 文件 | 作用 |
+|---|---|
+| `modules/file/dto/CommitRequest.java` | 提交 temp 请求 |
+| `modules/file/dto/RenameRequest.java` | 重命名请求 |
+| `modules/file/service/ThumbnailService.java` | 缩略图生成（异步 + `@Async`） |
+| `db/migration/V13__add_thumbnail_url.sql` | 加字段 |
+
+**前端**：
+
+| 文件 | 作用 |
+|---|---|
+| `app/(main)/tools/page.tsx` | SVG 工作台介绍页 |
+| `components/svg-to-png-panel.tsx` | SVG→PNG 面板（三段式） |
+| `components/confirm-dialog.tsx` | 通用确认弹窗 |
+| `components/save-name-dialog.tsx` | 保存命名弹窗 |
+| `components/thumbnail-image.tsx` | 缩略图组件（骨架 + 淡入） |
+| `lib/constants.ts` | 全局常量（进度条时长） |
+| `lib/utils/svg-to-png.ts` | SVG 栅格化工具 |
+
+### 六、关键修复（8 个）
+
+| # | 问题 | 解决方案 |
+|---|---|---|
+| 1 | VTracer `cutout` 模式产生大量黑点 | 恢复 `hierarchical: stacked` |
+| 2 | 大图被 `MAX_IMAGE_SIZE=1500` 压糊 | 提到 2500 |
+| 3 | 转换后饱和度偏低 | Python 预处理 +15% `ImageEnhance.Color` |
+| 4 | 进度条半路切走 | `MIN_PROGRESS_MS=3200` + `PROGRESS_FINISH_BUFFER_MS=3500` |
+| 5 | 撤销/重做无效 | `handleCommit` 用 `transformRef.current` |
+| 6 | 导航栏两个模块同时高亮 | `isActive` 对 `/tools` 精确匹配 |
+| 7 | 社区裂图 | `cover_url` 优先缩略图 + SQL 修正 |
+| 8 | `files.format` 字段不准 | 筛选改用文件名 `.svg` 后缀 |
+
+### 七、技术方案调整
+
+| 原方案 | 新方案 | 原因 |
+|---|---|---|
+| SVG→PNG 分栏布局 | 单卡片三段式 | 与图片转 SVG 统一 |
+| 转换直接写入 files | temp 机制 + 手动 commit | 用户不想自动保存 |
+| `tags.usage_count` 冗余 | 实时 JOIN 计算 | 冗余字段容易不一致 |
+| SVG 编辑器"上传本地 / 我的文件"双按钮 | "重新选择"下拉 | UI 简化 |
+
+### 八、VTracer 三档参数（最终版）
+
+| 参数 | 标准 | 高精度 | 超高清 |
+|---|---|---|---|
+| `color_precision` | 6 | 8 | 8 |
+| `layer_difference` | 16 | 6 | 4 |
+| `length_threshold` | 4.0 | 2.0 | 1.5 |
+| `filter_speckle` | 4 | 4 | 2 |
+| `max_iterations` | 10 | 20 | 30 |
+| `splice_threshold` | 45 | 30 | 20 |
+| `colormode` | color | color | color |
+| `hierarchical` | stacked | stacked | stacked |
+| `mode` | spline | spline | spline |
+| `corner_threshold` | 60 | 60 | 60 |
+| `path_precision` | 未传（默认 3） | 未传 | 未传 |
+
+**Python 侧预处理**：
+- `MAX_IMAGE_SIZE = 2500`
+- `ImageEnhance.Color(img).enhance(1.15)`（+15% 饱和度）
+
+### 九、进度条机制
+
+**常量**（`lib/constants.ts`）：
+```typescript
+export const MIN_PROGRESS_MS = 3200;             // 保底动画时长
+export const PROGRESS_FINISH_BUFFER_MS = 3500;   // 100% 后缓冲
+```
+
+**逻辑**：
+```
+后端返回 + 前端算完 → 等两图都 onload + 保底 3.2s
+  → setProgress(100) + 等 3.5s（粒子重组）
+  → setResult
+```
+
+### 十、temp 文件机制
+
+| 场景 | 行为 |
+|---|---|
+| 转换/超分完成 | 写 files 表，status='temp'，**不出现在列表** |
+| 用户点"保存到我的文件" | 调 `/commit` → status='normal' |
+| 定时清理 | 后端每 10 分钟扫一次，删除超 10 分钟的 temp |
+
+### 十一、缩略图机制
+
+| 项 | 值 |
+|---|---|
+| 尺寸 | 200px 最长边 |
+| 格式 | PNG（保留透明） |
+| 位置 | `/static/uploads/{年}/{月}/thumbs/{uuid}.png` |
+| SVG 处理 | Apache Batik `PNGTranscoder` |
+| 位图处理 | JDK `ImageIO` |
+| 生成时机 | `@Async` 异步，转换后立即触发 |
+| 失败降级 | 前端 `ThumbnailImage` 用 `fallbackSrc` 加载原图 |
+
+### 十二、Git 提交计划（本轮）
+
+| # | Commit | 内容 |
+|---|---|---|
+| 1 | `feat: temp + 缩略图 + 标签实时统计 + 重命名 + VTracer 优化` | 后端 + Python |
+| 2 | `feat: 我的文件齿轮 + SVG→PNG 面板 + 导航下拉 + 编辑器折叠 + 进度条` | 前端 |
+| 3 | `docs: 2026-10-01 文档更新` | md |
+
+### 十三、未完成事项（重要）
+
+**性能问题（用户反馈过，未修）**：
+
+| # | 问题 |
+|---|---|
+| A1 | 图片转 SVG 结果页原图显示比 SVG 慢 |
+| A2 | 图片查看器缩放/拖拽卡顿 |
+| A3 | 上传时本地文件夹弹窗响应慢 |
+| A4 | 粒子动画帧率低 |
+
+**功能未完成**：
+
+| # | 功能 |
+|---|---|
+| B1 | SVG 编辑器图层面板 |
+| B2 | 转换完跳回后图片延迟显示 |
+| B3 | 通知系统 |
+| B4 | 管理员后台举报处理 |
+| B5 | 敏感词过滤 |
+| B6 | Redis 缓存应用（已配置未使用） |
+| B7 | RabbitMQ 异步队列（已配置未使用） |
+| B8 | 生产存储（R2/OSS） |
+
+**数据问题**：
+
+| # | 问题 |
+|---|---|
+| C1 | `files.format` 字段被错标（`.svg` 标成 `JPEG`），前端规避，未修底层 |
+| C2 | 转换历史查询接口（conversions 表）未做 |
+
+**用户体验待优化**：
+
+| # | 项目 |
+|---|---|
+| D1 | 进度条显示"预计剩余秒数" |
+| D2 | 抽 `GenerationProgress` 组件（三处复用） |
+| D3 | 删除 toast 改用组件内浮层（代替 URL query） |
+| D4 | `/tools` 介绍页入场动画 |
+| D5 | `?tab=` URL 同步（切 tab 时更新 URL） |
+
+**上线前必做**：
+
+| # | 任务 | 风险 |
+|---|---|---|
+| E1 | JWT secret 换随机 32 字节 | 🔴 token 伪造 |
+| E2 | 文件存储换 R2/OSS | 🔴 容器重启丢文件 |
+| E3 | HTTPS 证书 | 🔴 明文传输 |
+| E4 | CORS 只允许生产域名 | 🟡 |
+| E5 | 关闭 / 保护 Swagger | 🟡 |
+| E6 | 数据库强密码 | 🟡 |
+
+### 十四、新会话开始时的必读清单
+
+**必读文档**：
+1. `00-project-status.md`（本文件）
+2. `07-ai开发规范.md`
+3. **本附录（2026-10-01）**
+
+**快速恢复上下文**：
+- 项目路径：`C:\Users\z1804\Desktop\vector-graphics`
+- 数据库账号：`znyh / Znyh617617`
+- 管理员：`admin / Znyh617617`
+- 测试用户：`111@qq.com / 111111`
+- 一键启动：`node scripts/start-dev.js`
+- 前端端口：3000，后端：8080，vectorizer：8000，esrgan：8001
+
+**核心原则**：
+1. 输出 md 用**四条反引号**包裹
+2. 写文件**不要用** `Set-Content -Encoding UTF8`（会加 BOM）
+3. 修文件前**先读原文件**
+4. 每步**先确认输出**，再进下一步
+5. 代码注释**写全**：Java 类头 Javadoc，Python 函数 docstring
