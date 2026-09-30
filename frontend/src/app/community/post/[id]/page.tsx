@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback, useRef } from 'react';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Header } from '@/components/layout/header';
@@ -44,6 +45,7 @@ export default function PostDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [viewerSrc, setViewerSrc] = useState<string | null>(null);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showTagInput, setShowTagInput] = useState(false);
   const [showTagEditor, setShowTagEditor] = useState(false);
   const [newTagName, setNewTagName] = useState('');
@@ -367,7 +369,7 @@ export default function PostDetailPage() {
   // ==================== 删除作品 ====================
   const handleDeletePost = async () => {
     if (!post) return;
-    if (!confirm('确认删除这个作品？此操作不可恢复。')) return;
+    setShowDeleteConfirm(false);
     try {
       await deletePost(post.id);
       router.push('/community?toast=' + encodeURIComponent('作品已删除'));
@@ -446,18 +448,18 @@ export default function PostDetailPage() {
               <span>/</span>
               <span className="text-[#f2f2f2]/80 truncate max-w-xs">{post.title}</span>
             </div>
+          </div>
+
+          {/* ==================== 头部：左封面 + 右信息 ==================== */}
+          <div className="glass-card p-6 mb-6 relative">
             {isMine && (
               <button
-                onClick={handleDeletePost}
-                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-xs hover:bg-red-500/20 transition-colors"
+                onClick={() => setShowDeleteConfirm(true)}
+                className="absolute top-4 right-4 z-10 inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-xs hover:bg-red-500/20 transition-colors"
               >
                 <Trash2 className="w-3.5 h-3.5" /> 删除作品
               </button>
             )}
-          </div>
-
-          {/* ==================== 头部：左封面 + 右信息 ==================== */}
-          <div className="glass-card p-6 mb-6">
             <div className="grid grid-cols-1 lg:grid-cols-[360px_1fr] gap-6 items-stretch">
               {/* 左：封面（只显示第一张） */}
               <div
@@ -660,7 +662,7 @@ export default function PostDetailPage() {
 
           {/* ==================== Tab: 作品信息 ==================== */}
           {tab === 'info' && (
-          <div className="glass-card p-6 mb-6">
+          <div className="glass-card p-6 mb-6 relative">
             <h2 className="text-lg font-semibold mb-4">作品信息</h2>
             {post.description ? (
               <p className="text-sm text-[#f2f2f2]/80 whitespace-pre-wrap leading-relaxed">
@@ -766,7 +768,7 @@ export default function PostDetailPage() {
 
           {/* ==================== Tab: 作品原图 ==================== */}
           {tab === 'images' && files.length > 0 && (
-            <div className="glass-card p-6 mb-6">
+            <div className="glass-card p-6 mb-6 relative">
               <h2 className="text-lg font-semibold mb-4">作品原图</h2>
 
               {/* 大图 */}
@@ -827,7 +829,7 @@ export default function PostDetailPage() {
 
           {/* ==================== Tab: 评论 ==================== */}
           {tab === 'comments' && (
-          <div className="glass-card p-6 mb-6">
+          <div className="glass-card p-6 mb-6 relative">
             <h2 className="text-lg font-semibold mb-4">
               评论
               <span className="text-sm text-[#f2f2f2]/40 ml-2 font-normal">{commentCount}</span>
@@ -1219,6 +1221,19 @@ export default function PostDetailPage() {
           onClose={() => setViewerSrc(null)}
         />
       )}
+
+      {/* ==================== 删除确认弹窗 ==================== */}
+      <ConfirmDialog
+        open={showDeleteConfirm}
+        title="确认删除"
+        message={`确认删除《${post.title}》？`}
+        hint="此操作不可恢复"
+        thumbnailUrl={coverUrl || undefined}
+        confirmText="删除"
+        danger
+        onConfirm={handleDeletePost}
+        onCancel={() => setShowDeleteConfirm(false)}
+      />
     </>
   );
 }

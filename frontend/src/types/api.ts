@@ -19,6 +19,7 @@ export interface FileItem {
   name: string;
   originalUrl: string;
   svgUrl: string | null;
+  thumbnailUrl: string | null;
   format: string;
   source: string;
   size: number;
