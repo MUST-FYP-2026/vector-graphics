@@ -71,8 +71,9 @@ public class ConversionService {
         fileEntity.setOriginalUrl(storageService.getPublicUrl(originalRelative));
         fileEntity.setFormat(format);
         fileEntity.setSource("convert");
+        // 转换完成后先标记为 temp，用户点"保存到我的文件"后再改 normal
         fileEntity.setSize((long) imageBytes.length);
-        fileEntity.setStatus("normal");
+        fileEntity.setStatus("temp");
         fileMapper.insert(fileEntity);
 
         Conversion conv = new Conversion();
@@ -217,7 +218,7 @@ public class ConversionService {
         fileEntity.setFormat(format);
         fileEntity.setSource("upscale");
         fileEntity.setSize((long) imageBytes.length);
-        fileEntity.setStatus("normal");
+        fileEntity.setStatus("temp");
         fileMapper.insert(fileEntity);
 
         Conversion conv = new Conversion();

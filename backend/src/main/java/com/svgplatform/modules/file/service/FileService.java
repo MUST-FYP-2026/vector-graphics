@@ -9,9 +9,12 @@ import com.svgplatform.modules.file.entity.FileEntity;
 import com.svgplatform.modules.file.repository.FileMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -26,6 +29,7 @@ import java.util.regex.Pattern;
 public class FileService {
 
     private static final String PUBLIC_PREFIX = "/static/uploads/";
+    private static final long MAX_PNG_SIZE = 20 * 1024 * 1024;
 
     private static final Pattern SVG_WIDTH = Pattern.compile("width\\s*=\\s*[\"'](\\d+(?:\\.\\d+)?)(?:px)?[\"']");
     private static final Pattern SVG_HEIGHT = Pattern.compile("height\\s*=\\s*[\"'](\\d+(?:\\.\\d+)?)(?:px)?[\"']");
@@ -33,11 +37,17 @@ public class FileService {
 
     private final FileMapper fileMapper;
     private final StorageService storageService;
+    private final ThumbnailService thumbnailService;
 
+    /**
+     * 我的文件列表。只返回 status='normal' 的文件。
+     * temp 状态是转换/超分完成但用户还没点保存的临时文件。
+     */
     public List<FileEntity> listMine(Long userId) {
         return fileMapper.selectList(
                 new LambdaQueryWrapper<FileEntity>()
                         .eq(FileEntity::getUserId, userId)
+                        .eq(FileEntity::getStatus, "normal")
                         .orderByDesc(FileEntity::getCreatedAt)
                         .last("LIMIT 200")
         );
@@ -72,16 +82,63 @@ public class FileService {
     }
 
     /**
-     * 保存编辑后的 SVG 为新文件。
-     * <p>
-     * 流程：清洗 SVG → 解析宽高 → 生成路径 → 存盘 → 写库。
-     * source 固定为 "edit"，格式固定为 "SVG"，originalUrl 与 svgUrl 相同。
-     *
-     * @param userId     当前用户 ID
-     * @param name       文件名（不含扩展名）
-     * @param svgContent SVG 完整字符串
-     * @return 新创建的文件记录
+     * 把 temp 文件"提交"为正式文件（用户点了"保存到我的文件"）。
      */
+    @Transactional
+    public FileEntity commit(Long userId, Long fileId, String newName) {
+        FileEntity file = fileMapper.selectById(fileId);
+        if (file == null || !file.getUserId().equals(userId)) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "文件不存在");
+        }
+        if (newName != null && !newName.isBlank()) {
+            file.setName(sanitizeName(newName));
+        }
+        file.setStatus("normal");
+        fileMapper.updateById(file);
+        log.info("提交临时文件: userId={}, fileId={}, name={}", userId, fileId, file.getName());
+        thumbnailService.generateAsync(file);
+        return file;
+    }
+
+    /**
+     * 重命名文件（只改数据库 name 字段，不动物理文件）。
+     */
+    @Transactional
+    public FileEntity rename(Long userId, Long fileId, String newName) {
+        FileEntity file = fileMapper.selectById(fileId);
+        if (file == null || !file.getUserId().equals(userId)) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "文件不存在");
+        }
+        if (newName == null || newName.isBlank()) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "文件名不能为空");
+        }
+        file.setName(sanitizeName(newName));
+        fileMapper.updateById(file);
+        log.info("重命名文件: userId={}, fileId={}, newName={}", userId, fileId, newName);
+        return file;
+    }
+
+    /**
+     * 定时清理超过 1 小时的 temp 文件（DB + 物理文件）。
+     * 每 30 分钟跑一次。
+     */
+    @Scheduled(fixedDelay = 10 * 60 * 1000L, initialDelay = 2 * 60 * 1000L)
+    @Transactional
+    public void cleanupExpiredTemp() {
+        LocalDateTime cutoff = LocalDateTime.now().minusMinutes(10);
+        List<FileEntity> temps = fileMapper.selectList(
+                new LambdaQueryWrapper<FileEntity>()
+                        .eq(FileEntity::getStatus, "temp")
+                        .lt(FileEntity::getCreatedAt, cutoff)
+        );
+        if (temps.isEmpty()) return;
+        for (FileEntity f : temps) {
+            removePhysicalFiles(f);
+            fileMapper.deleteById(f.getId());
+        }
+        log.info("清理过期 temp 文件 {} 个", temps.size());
+    }
+
     @Transactional
     public FileEntity saveSvg(Long userId, String name, String svgContent) {
         String cleaned = SvgSanitizer.sanitize(svgContent);
@@ -93,7 +150,7 @@ public class FileService {
 
         String baseName = sanitizeName(name);
         String filename = baseName + ".svg";
-        String relative = buildRelativePath(baseName);
+        String relative = buildRelativePath(baseName, "svg");
 
         byte[] bytes = cleaned.getBytes(StandardCharsets.UTF_8);
         storageService.store(bytes, relative);
@@ -114,21 +171,67 @@ public class FileService {
         fileMapper.insert(file);
 
         log.info("保存编辑 SVG: userId={}, fileId={}, size={}B", userId, file.getId(), bytes.length);
+        thumbnailService.generateAsync(file);
         return file;
     }
 
-    private String sanitizeName(String name) {
-        if (name == null || name.isBlank()) return "edited";
-        String s = name.replaceAll("[\\\\/:*?\"<>|]", "_").trim();
-        if (s.length() > 100) s = s.substring(0, 100);
-        return s.isEmpty() ? "edited" : s;
+    @Transactional
+    public FileEntity savePng(Long userId, String name, MultipartFile file,
+                              Integer width, Integer height) {
+        if (file == null || file.isEmpty()) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "文件不能为空");
+        }
+        if (file.getSize() > MAX_PNG_SIZE) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "PNG 文件超过 20MB");
+        }
+
+        String baseName = sanitizeName(name);
+        String filename = baseName + ".png";
+        String relative = buildRelativePath(baseName, "png");
+
+        byte[] bytes;
+        try {
+            bytes = file.getBytes();
+        } catch (IOException e) {
+            log.error("读取上传 PNG 失败", e);
+            throw new BusinessException(ErrorCode.INTERNAL_ERROR, "读取文件失败");
+        }
+
+        storageService.store(bytes, relative);
+        String url = storageService.getPublicUrl(relative);
+
+        FileEntity entity = new FileEntity();
+        entity.setUserId(userId);
+        entity.setName(filename);
+        entity.setOriginalUrl(url);
+        entity.setSvgUrl(url);
+        entity.setFormat("PNG");
+        entity.setSource("svg2png");
+        entity.setSize((long) bytes.length);
+        entity.setWidth(width);
+        entity.setHeight(height);
+        entity.setStatus("normal");
+        entity.setCreatedAt(LocalDateTime.now());
+        fileMapper.insert(entity);
+
+        log.info("保存栅格化 PNG: userId={}, fileId={}, size={}B, {}x{}",
+                userId, entity.getId(), bytes.length, width, height);
+        thumbnailService.generateAsync(entity);
+        return entity;
     }
 
-    private String buildRelativePath(String baseName) {
+    private String sanitizeName(String name) {
+        if (name == null || name.isBlank()) return "export";
+        String s = name.replaceAll("[\\\\/:*?\"<>|]", "_").trim();
+        if (s.length() > 100) s = s.substring(0, 100);
+        return s.isEmpty() ? "export" : s;
+    }
+
+    private String buildRelativePath(String baseName, String ext) {
         LocalDate now = LocalDate.now();
         String uuid = UUID.randomUUID().toString().replace("-", "").substring(0, 12);
-        return String.format("%d/%02d/%s_%s.svg",
-                now.getYear(), now.getMonthValue(), baseName, uuid);
+        return String.format("%d/%02d/%s_%s.%s",
+                now.getYear(), now.getMonthValue(), baseName, uuid, ext);
     }
 
     private int[] parseSvgSize(String svg) {
@@ -162,6 +265,7 @@ public class FileService {
     private void removePhysicalFiles(FileEntity file) {
         deleteByUrl(file.getOriginalUrl());
         deleteByUrl(file.getSvgUrl());
+        deleteByUrl(file.getThumbnailUrl());
     }
 
     private void deleteByUrl(String url) {
