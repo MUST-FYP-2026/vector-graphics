@@ -28,8 +28,8 @@ public class TagController {
      */
     @GetMapping
     public ApiResponse<List<TagResponse>> listAll() {
-        List<Tag> tags = tagMapper.selectList(
-                new LambdaQueryWrapper<Tag>().orderByDesc(Tag::getUsageCount));
+        // 实时 JOIN 统计，不依赖 tags.usage_count 冗余字段
+        List<Tag> tags = tagMapper.listAllWithRealCount();
         return ApiResponse.success(tags.stream().map(PostConverter::toTagResponse).toList());
     }
 }

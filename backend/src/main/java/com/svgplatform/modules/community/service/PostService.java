@@ -311,6 +311,10 @@ public class PostService {
     private String pickCoverUrl(List<FileEntity> files) {
         if (files.isEmpty()) return null;
         FileEntity f = files.get(0);
+        // 优先缩略图（小、快），降级 SVG，再降级原图
+        if (f.getThumbnailUrl() != null && !f.getThumbnailUrl().isBlank()) {
+            return f.getThumbnailUrl();
+        }
         return f.getSvgUrl() != null ? f.getSvgUrl() : f.getOriginalUrl();
     }
 

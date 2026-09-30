@@ -1,6 +1,6 @@
 import io
 import vtracer
-from PIL import Image
+from PIL import Image, ImageEnhance
 
 from app.services.engines.base import VectorizerEngine, VectorizeOptions
 
@@ -9,7 +9,7 @@ class VTracerEngine(VectorizerEngine):
 
     # 最大输入图片尺寸（长边），超过则自动缩小
     # 大图会显著拖慢 VTracer，限制尺寸保证响应时间
-    MAX_IMAGE_SIZE = 1500
+    MAX_IMAGE_SIZE = 2500
 
     @property
     def name(self) -> str:
@@ -28,6 +28,10 @@ class VTracerEngine(VectorizerEngine):
             new_w = int(w * ratio)
             new_h = int(h * ratio)
             img = img.resize((new_w, new_h), Image.LANCZOS)
+
+        # 饱和度预处理：+15% 增强，对抗 VTracer 的颜色平均化
+        enhancer = ImageEnhance.Color(img)
+        img = enhancer.enhance(1.15)
 
         buf = io.BytesIO()
         img.save(buf, format="PNG")
