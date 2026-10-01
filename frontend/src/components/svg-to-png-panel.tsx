@@ -589,7 +589,6 @@ export function SvgToPngPanel({ initialSvgContent, initialName }: Props = {}) {
                   <img
                     src={svgPreviewUrl}
                     alt="原 SVG"
-                    loading="lazy"
                     decoding="async"
                     className="relative max-w-full max-h-full object-contain"
                   />
@@ -616,7 +615,6 @@ export function SvgToPngPanel({ initialSvgContent, initialName }: Props = {}) {
                 <img
                   src={pngUrl}
                   alt="导出 PNG"
-                  loading="lazy"
                   decoding="async"
                   className="relative max-w-full max-h-full object-contain"
                 />
