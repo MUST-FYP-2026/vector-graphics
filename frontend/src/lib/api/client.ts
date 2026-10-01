@@ -1,6 +1,17 @@
+import { mapErrorMessage } from '@/lib/constants';
+
 const BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8080';
 
+/**
+ * 统一的 API 错误类。
+ *
+ * code 约定：
+ * - 4xx/5xx：与后端返回的 code 一致
+ * - 499：前端主动取消（AbortError）
+ * - 504：请求超时（TimeoutError）
+ * - 500：网络异常（连接失败、DNS 失败等）
+ */
 export class ApiError extends Error {
   code: number;
   constructor(code: number, message: string) {
@@ -26,6 +37,14 @@ function clearAuthAndRedirect() {
   }
 }
 
+/**
+ * 发起 HTTP 请求，自动附加 JWT、统一处理响应格式。
+ *
+ * @param path    相对路径，如 `/api/files/my`
+ * @param options fetch 配置
+ * @returns       业务数据（`data` 字段）
+ * @throws ApiError 失败时抛出，message 已映射为友好文案
+ */
 export async function request<T>(
   path: string,
   options: RequestInit = {}
@@ -46,13 +65,12 @@ export async function request<T>(
   // 默认 5 分钟超时（大图/超高清转换可能很慢）
   const TIMEOUT_MS = 5 * 60 * 1000;
 
-  let externalSignal = options.signal;
+  const externalSignal = options.signal;
   let timeoutController: AbortController | null = null;
   let finalSignal: AbortSignal | undefined = externalSignal || undefined;
 
-  // 如果外部传了 signal，合并超时逻辑
   if (externalSignal) {
-    // 使用外部的 signal，不重复加超时
+    // 用户传了 signal，尊重用户控制，不加内部超时
     finalSignal = externalSignal;
   } else {
     timeoutController = new AbortController();
@@ -70,25 +88,45 @@ export async function request<T>(
       signal: finalSignal,
     });
   } catch (err) {
+    // 用户主动取消：AbortError（fetch 规范）
     if (err instanceof Error && err.name === 'AbortError') {
-      throw new ApiError(499, '请求已取消');
+      throw new ApiError(499, mapErrorMessage('请求已取消'));
     }
-    throw new ApiError(500, '网络请求失败');
+    // 超时：我们主动 abort 时传入的 reason.name === 'TimeoutError'
+    if (err instanceof Error && err.name === 'TimeoutError') {
+      throw new ApiError(504, mapErrorMessage('请求超时'));
+    }
+    // 其他网络层失败（连接拒绝、DNS、CORS 等）
+    throw new ApiError(500, mapErrorMessage('网络请求失败'));
   }
 
-  const json = await res.json();
+  // 响应体解析
+  let json: { code?: number; message?: string; data?: unknown };
+  try {
+    json = await res.json();
+  } catch {
+    throw new ApiError(500, mapErrorMessage('服务返回错误'));
+  }
 
   if (json.code === 401) {
     clearAuthAndRedirect();
-    throw new ApiError(401, json.message || '登录已过期');
+    throw new ApiError(401, json.message || mapErrorMessage('登录已过期'));
   }
 
   if (json.code !== 0) {
-    throw new ApiError(json.code, json.message || '请求失败');
+    // 业务错误：后端 message 可能是分类前缀（如"服务繁忙：xxx"），
+    // 交给 mapErrorMessage 做关键词匹配。
+    throw new ApiError(json.code ?? 500, mapErrorMessage(json.message));
   }
   return json.data as T;
 }
 
+/**
+ * 拼接后端静态资源完整 URL。
+ *
+ * @param p 相对路径（如 `/static/uploads/xxx.png`）或完整 URL
+ * @returns 可直接用于 `<img src>` 的 URL
+ */
 export function assetUrl(p: string | null | undefined): string {
   if (!p) return '';
   if (p.startsWith('http')) return p;
