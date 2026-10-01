@@ -69,7 +69,8 @@ public class ConversionService {
         fileEntity.setUserId(userId);
         fileEntity.setName(originalName);
         fileEntity.setOriginalUrl(storageService.getPublicUrl(originalRelative));
-        fileEntity.setFormat(format);
+        // 转换后文件为 SVG（原图格式记录在 conversions.source_format）
+        fileEntity.setFormat("SVG");
         fileEntity.setSource("convert");
         // 转换完成后先标记为 temp，用户点"保存到我的文件"后再改 normal
         fileEntity.setSize((long) imageBytes.length);
@@ -215,7 +216,8 @@ public class ConversionService {
         fileEntity.setUserId(userId);
         fileEntity.setName(originalName);
         fileEntity.setOriginalUrl(storageService.getPublicUrl(originalRelative));
-        fileEntity.setFormat(format);
+        // 超分后文件为 PNG（原图格式记录在 conversions.source_format）
+        fileEntity.setFormat("PNG");
         fileEntity.setSource("upscale");
         fileEntity.setSize((long) imageBytes.length);
         fileEntity.setStatus("temp");
