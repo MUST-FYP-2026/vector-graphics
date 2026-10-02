@@ -36,7 +36,7 @@ public class ThumbnailService {
     private static final int MAX_DIM = 200;
 
     /** 原文件小于此大小不生成缩略图（直接加载原图即可） */
-    private static final long MIN_SIZE = 100 * 1024L;
+    private static final long MIN_SIZE = 5 * 1024L;   // 5KB：小于此大小的图没必要生成缩略图
 
     private static final Pattern SVG_WIDTH = Pattern.compile(
             "width\\s*=\\s*[\"'](\\d+(?:\\.\\d+)?)(?:px)?[\"']");
@@ -51,7 +51,7 @@ public class ThumbnailService {
     /**
      * 异步生成缩略图。
      * <p>
-     * 如果文件不是 SVG、或小于 100KB、或已经有缩略图，直接跳过。
+     * 如果文件已经有缩略图，或源文件小于 5KB，直接跳过。
      *
      * @param file 已经 insert 的文件实体（必须有 id 和 svgUrl / originalUrl）
      */
@@ -59,10 +59,6 @@ public class ThumbnailService {
     public void generateAsync(FileEntity file) {
         if (file == null || file.getId() == null) return;
         if (file.getThumbnailUrl() != null && !file.getThumbnailUrl().isBlank()) return;
-        if (file.getSize() != null && file.getSize() < MIN_SIZE) {
-            log.debug("文件过小，跳过缩略图: fileId={}, size={}", file.getId(), file.getSize());
-            return;
-        }
 
         // 优先用 svgUrl，其次 originalUrl
         String srcUrl = file.getSvgUrl() != null && !file.getSvgUrl().isBlank()
@@ -77,6 +73,11 @@ public class ThumbnailService {
         try {
             byte[] srcBytes = readFromStorage(srcUrl);
             if (srcBytes == null || srcBytes.length == 0) return;
+            // 只跳过真正的极小文件（缩略图没意义）；其余一律生成
+            if (srcBytes.length < MIN_SIZE) {
+                log.debug("源文件过小，跳过缩略图: fileId={}, srcSize={}", file.getId(), srcBytes.length);
+                return;
+            }
 
             byte[] pngBytes;
             if (isSvg) {
