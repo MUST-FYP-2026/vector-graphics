@@ -511,3 +511,158 @@ docker exec vg-mysql mysql -uznyh -pZnyh617617 vector_graphics -e "SELECT versio
 | 前端参数 | `app/(main)/tools/image-to-svg/page.tsx`（`MODES` 常量） |
 | 饱和度预处理 | `vectorizer/app/services/engines/vtracer_engine.py` |
 | 图片尺寸限制 | 同上（`MAX_IMAGE_SIZE`） |
+
+
+
+---
+
+## 附录：2026-10-02 T25 曲线编辑模块定位
+
+### 一、功能 → 文件定位
+
+| 想改什么 | 打开哪个文件 |
+|---|---|
+| **路径解析逻辑**（d 属性解析） | `frontend/src/lib/svg-path-parser.ts` |
+| **支持更多 path 命令**（S/T/A） | 同上，`parsePath` 函数 |
+| **控制点渲染**（大小/颜色） | `path-edit-canvas.tsx` 的 overlay useEffect |
+| **拖动逻辑**（坐标转换） | 同上，`screenToPathLocal` + `handlePointerMove` |
+| **撤销/重做栈结构** | `path-edit-canvas.tsx` 的 `HistoryEntry` + `useImperativeHandle` |
+| **元素删除逻辑** | 同上，`deleteById` / `deleteSelected` |
+| **保存导出** | 同上，`getCurrentSvg` |
+| **图层列表 UI** | `layer-panel.tsx` |
+| **图层分页数量** | 同上，`INITIAL_VISIBLE` / `LOAD_MORE_STEP` |
+| **元素过多阈值** | `path-edit-canvas.tsx` 的 `MAX_POINTS_FOR_EDIT`（5000） / `page.tsx` 的 `showElementWarning`（2000） |
+| **控制点大小** | 同上，`POINT_SCREEN_RADIUS`（4px） |
+| **模式切换 Tab** | `page.tsx` 的右列顶部 |
+| **恢复原图逻辑** | `page.tsx` 的 `handleResetPathEdit` |
+| **保存到我的文件** | `page.tsx` 的 `handleSavePathEdit` |
+
+### 二、模块文件清单
+
+```
+frontend/src/
+├── lib/
+│   └── svg-path-parser.ts              ← 路径解析（纯函数）
+├── components/
+│   └── svg-editor/
+│       ├── layer-panel.tsx              ← 图层列表
+│       ├── path-edit-canvas.tsx         ← 曲线编辑画布
+│       └── svg-canvas.tsx               ← 原有（图像变换画布）
+└── app/(main)/tools/svg-editor/
+    └── page.tsx                         ← 页面（模式切换 + 状态）
+```
+
+### 三、关键函数快速定位
+
+| 函数 | 文件 | 作用 |
+|---|---|---|
+| `parsePath(d)` | `svg-path-parser.ts` | d → 命令数组 |
+| `serializePath(cmds)` | 同上 | 命令数组 → d |
+| `extractEditPoints(cmds)` | 同上 | 提取锚点 + 控制柄 |
+| `updateEditPoint(cmds, id, x, y)` | 同上 | 改一个点 |
+| `rebuildLayersFromElements(elements)` | `path-edit-canvas.tsx` | 从元素数组重建图层列表 |
+| `screenToPathLocal(clientX, clientY, pathEl)` | 同上 | 屏幕坐标 → path 本地坐标 |
+| `getCurrentSvg()` | 同上 | 导出当前 SVG |
+| `deleteById(id)` | 同上 | 按 id 删除 |
+| `deleteSelected()` | 同上 | 删除选中 |
+| `handleResetPathEdit()` | `page.tsx` | 恢复原图 |
+| `handleSavePathEdit()` | `page.tsx` | 保存 |
+| `toggleLayerHidden(id)` | `page.tsx` | 切换显隐 |
+| `setLayersVisibleBatch(ids, visible)` | `page.tsx` | 批量显隐 |
+
+### 四、关键常量
+
+| 常量 | 值 | 位置 | 说明 |
+|---|---|---|---|
+| `MAX_POINTS_FOR_EDIT` | 5000 | `path-edit-canvas.tsx` | 超过此值不显示控制点 |
+| `POINT_SCREEN_RADIUS` | 4 | 同上 | 控制点屏幕半径（px） |
+| `MAX_HISTORY` | 50 | 同上 | 历史栈最大步数 |
+| `HIGHLIGHT_COLOR` | `#f9cf00` | 同上 | 选中高亮色 |
+| `INITIAL_VISIBLE` | 100 | `layer-panel.tsx` | 图层首屏数量 |
+| `LOAD_MORE_STEP` | 200 | 同上 | 每次"加载更多"数量 |
+| 元素警告阈值 | 2000 | `page.tsx` | `layers.length > 2000` |
+
+### 五、DOM 结构
+
+**画布容器**（`path-edit-canvas.tsx`）：
+
+```html
+<div class="glass-card p-4 flex flex-col">
+  <div class="flex items-center justify-between mb-3">
+    <h3>曲线编辑</h3>
+    <p>白色方块 = 锚点 · 黄色圆点 = 控制柄 · 拖动调整曲线</p>
+  </div>
+  <div class="flex-1 min-h-[500px] ... overflow-hidden">
+    <!-- 运行时注入 -->
+    <svg>
+      <!-- 原始 SVG 内容（含所有元素） -->
+      <g id="edit-points-overlay">
+        <!-- 控制点 overlay（动态生成） -->
+        <line /> <!-- 控制柄连线 -->
+        <circle data-edit-point="..." /> <!-- 控制柄 -->
+        <rect data-edit-point="..." /> <!-- 锚点 -->
+      </g>
+    </svg>
+  </div>
+</div>
+```
+
+**图层行**（`layer-panel.tsx`）：
+
+```html
+<li class="group">
+  <div class="flex items-center gap-1 pr-2 ...">
+    <button> <!-- 序号 + 图标 + label + hint --> </button>
+    <button> <!-- 眼睛（显隐） --> </button>
+    <button> <!-- 垃圾桶（删除） --> </button>
+  </div>
+</li>
+```
+
+### 六、数据流
+
+```
+用户点击画布元素
+   ↓
+PathEditCanvas 里 handleClick
+   ├─ closest(selector) 找到 DOM 元素
+   ├─ elems.indexOf(hit) 得到索引
+   └─ onSelectRef.current(`layer-${idx}`)
+   ↓
+page.tsx 更新 selectedLayerId
+   ↓ props
+PathEditCanvas 的 useEffect([selectedId])
+   ├─ 高亮：改 stroke
+   └─ 显示控制点：解析 d → 画 overlay
+   ↓
+LayerPanel 高亮对应行
+```
+
+**拖动控制点**：
+
+```
+pointerdown on [data-edit-point]
+   ↓
+记录 dragStateRef { pointId, cmds, pathEl, overlayPointEl }
+   ↓
+pointermove
+   ├─ screenToPathLocal() 坐标转换
+   ├─ updateEditPoint(cmds, id, x, y)
+   ├─ serializePath(newCmds)
+   ├─ pathEl.setAttribute('d', ...)
+   └─ overlay 元素同步更新坐标
+   ↓
+pointerup
+   ├─ 记录历史 { kind: 'd', elementIdx, prevD, nextD }
+   └─ setOverlayVersion 触发重绘
+```
+
+### 七、下一步改哪里
+
+| 任务 | 起点 |
+|---|---|
+| **圆/矩形属性编辑** | `path-edit-canvas.tsx` 的 overlay useEffect，加"非 path 元素也画属性手柄"分支 |
+| **快捷键** | `page.tsx` 加 `useEffect` 监听 `keydown` |
+| **多选** | `page.tsx` 的 `selectedLayerId` 改成 `Set<string>` |
+| **图层上下移动** | `layer-panel.tsx` 加按钮 + `path-edit-canvas.tsx` 加 `moveLayer(id, dir)` |
+| **SVG 画板** | 新建 `app/(main)/tools/svg-canvas/page.tsx` |
