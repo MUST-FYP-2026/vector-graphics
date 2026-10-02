@@ -13,6 +13,9 @@ import {
   type CropRect,
   type AdjustParams,
 } from '@/components/svg-editor/svg-canvas';
+import { LayerPanel, type LayerItem } from '@/components/svg-editor/layer-panel';
+import { PathEditCanvas, type PathEditCanvasHandle } from '@/components/svg-editor/path-edit-canvas';
+import { ThumbnailImage } from '@/components/thumbnail-image';
 import { getMyFiles, saveSvg } from '@/lib/api/files';
 import { assetUrl } from '@/lib/api/client';
 import type { FileItem } from '@/types/api';
@@ -25,6 +28,7 @@ import {
   RotateCcw,
   Undo2,
   Redo2,
+  Trash2,
   FileImage,
   Loader2,
   ArrowLeft,
@@ -106,6 +110,76 @@ export default function SvgEditorPage() {
   const [histIdx, setHistIdx] = useState(0);
 
   const [showPicker, setShowPicker] = useState(false);
+  // 编辑模式：'transform' = 变换/裁剪/调整（现有）；'path-edit' = 曲线编辑（新）
+  const [mode, setMode] = useState<'transform' | 'path-edit'>('transform');
+  // 曲线编辑模式下的图层列表和选中项
+  const [layers, setLayers] = useState<LayerItem[]>([]);
+  const [selectedLayerId, setSelectedLayerId] = useState<string | null>(null);
+    const [hiddenIds, setHiddenIds] = useState<Set<string>>(new Set());
+  const pathEditCanvasRef = useRef<PathEditCanvasHandle>(null);
+  const [canUndoPath, setCanUndoPath] = useState(false);
+  const [canRedoPath, setCanRedoPath] = useState(false);
+  /** 强制重挂载 PathEditCanvas（用于"恢复原图"） */
+  const [pathCanvasKey, setPathCanvasKey] = useState(0);
+  /** 是否显示"元素过多"提示卡片 */
+  const [showElementWarning, setShowElementWarning] = useState(false);
+  const toggleLayerHidden = (id: string) => {
+    setHiddenIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+    const setLayersVisibleBatch = (ids: string[], visible: boolean) => {
+    setHiddenIds((prev) => {
+      const next = new Set(prev);
+      for (const id of ids) {
+        if (visible) next.delete(id);
+        else next.add(id);
+      }
+      return next;
+    });
+  };
+
+  // 监听图层数量，超过阈值时弹提示
+  useEffect(() => {
+    setShowElementWarning(layers.length > 2000);
+  }, [layers]);
+
+  /** 恢复原图：清空所有编辑和隐藏状态 */
+  const handleResetPathEdit = () => {
+    setHiddenIds(new Set());
+    setSelectedLayerId(null);
+    setCanUndoPath(false);
+    setCanRedoPath(false);
+    setPathCanvasKey((k) => k + 1);
+  };
+
+  /** 保存曲线编辑结果 */
+  const handleSavePathEdit = async () => {
+    if (!pathEditCanvasRef.current) return;
+    const svg = pathEditCanvasRef.current.getCurrentSvg();
+    if (!svg) {
+      setMsg({ type: 'err', text: '没有可保存的内容' });
+      return;
+    }
+    setSaving(true);
+    setMsg(null);
+    try {
+      const finalName = (customName || baseName || 'edited').trim();
+      const result = await saveSvg(finalName, svg);
+      setMsg({ type: 'ok', text: '已保存：' + result.name });
+      setTimeout(() => router.push('/my/files'), 1200);
+    } catch (e) {
+      setMsg({
+        type: 'err',
+        text: e instanceof Error ? e.message : '保存失败',
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
   const [reselectOpen, setReselectOpen] = useState(false);
   const reselectRef = useRef<HTMLDivElement>(null);
   const [myFiles, setMyFiles] = useState<FileItem[]>([]);
@@ -373,24 +447,142 @@ export default function SvgEditorPage() {
 
           <div className="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-6">
             {svgContent ? (
-            <SvgCanvasEditor
-              svgContent={svgContent}
-              transform={transform}
-              crop={crop}
-              cropMode={cropMode}
-              canvasW={canvasW}
-              canvasH={canvasH}
-              showOriginal={showOriginal}
-              adjust={adjust}
-              onTransformChange={setTransform}
-              onCropChange={setCrop}
-              onCommit={handleCommit}
-            />
+              mode === 'path-edit' ? (
+                <PathEditCanvas
+                  key={pathCanvasKey}
+                  ref={pathEditCanvasRef}
+                  svgContent={svgContent}
+                  selectedId={selectedLayerId}
+                  hiddenIds={hiddenIds}
+                  onLayersChange={setLayers}
+                  onSelect={setSelectedLayerId}
+                  onHistoryChange={(u, r) => {
+                    setCanUndoPath(u);
+                    setCanRedoPath(r);
+                  }}
+                />
+              ) : (
+                <SvgCanvasEditor
+                  svgContent={svgContent}
+                  transform={transform}
+                  crop={crop}
+                  cropMode={cropMode}
+                  canvasW={canvasW}
+                  canvasH={canvasH}
+                  showOriginal={showOriginal}
+                  adjust={adjust}
+                  onTransformChange={setTransform}
+                  onCropChange={setCrop}
+                  onCommit={handleCommit}
+                />
+              )
             ) : (
               <EmptyState onFile={handleFile} onPickFromMine={handleOpenPicker} />
             )}
 
             <div className="flex flex-col gap-4">
+              {svgContent && (
+                <div className="glass-card p-1">
+                  <div className="flex items-center gap-1">
+                    {(
+                      [
+                        { k: 'transform', label: '图像变换' },
+                        { k: 'path-edit', label: '曲线编辑' },
+                      ] as const
+                    ).map(({ k, label }) => (
+                      <button
+                        key={k}
+                        onClick={() => setMode(k)}
+                        className={`flex-1 px-3 py-2 rounded-lg text-xs font-medium transition-colors ${
+                          mode === k
+                            ? 'bg-[#f9cf00]/15 text-[#f9cf00]'
+                            : 'text-white/60 hover:text-white'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {showElementWarning && (
+                <div className="rounded-xl bg-amber-500/10 border border-amber-500/30 px-3 py-2.5 text-xs text-amber-200/90">
+                  <p className="font-medium mb-0.5">⚠️ 元素过多</p>
+                  <p className="text-[11px] text-amber-200/70">
+                    当前 SVG 有 {layers.length} 个元素，编辑可能卡顿。
+                    建议先在图像变换模式处理，或使用简单图形。
+                  </p>
+                </div>
+              )}
+              {mode === 'path-edit' ? (
+                <>
+                  <LayerPanel
+                    layers={layers}
+                    selectedId={selectedLayerId}
+                    onSelect={setSelectedLayerId}
+                    hiddenIds={hiddenIds}
+                    onToggleVisible={toggleLayerHidden}
+                    onSetVisibleBatch={setLayersVisibleBatch}
+                    onDelete={(id) => pathEditCanvasRef.current?.deleteById(id)}
+                  />
+                  <div className="glass-card p-2">
+                    <div className="flex gap-1.5">
+                      <button
+                        onClick={() => pathEditCanvasRef.current?.undo()}
+                        disabled={!canUndoPath}
+                        className="flex-1 py-1.5 rounded-lg bg-white/5 border border-white/10 text-white/70 text-xs hover:bg-white/10 disabled:opacity-30 disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-1"
+                      >
+                        <Undo2 className="w-3.5 h-3.5" /> 撤销
+                      </button>
+                      <button
+                        onClick={() => pathEditCanvasRef.current?.redo()}
+                        disabled={!canRedoPath}
+                        className="flex-1 py-1.5 rounded-lg bg-white/5 border border-white/10 text-white/70 text-xs hover:bg-white/10 disabled:opacity-30 disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-1"
+                      >
+                        <Redo2 className="w-3.5 h-3.5" /> 重做
+                      </button>
+                      <button
+                        onClick={handleResetPathEdit}
+                        className="flex-1 py-1.5 rounded-lg bg-white/5 border border-white/10 text-white/70 text-xs hover:bg-white/10 transition-colors flex items-center justify-center gap-1"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" /> 恢复原图
+                      </button>
+                    </div>
+                  </div>
+                  <div className="relative" ref={reselectRef}>
+                    <button
+                      onClick={() => setReselectOpen((v) => !v)}
+                      className="w-full py-2 rounded-lg bg-white/5 border border-white/10 text-white/70 text-xs hover:bg-white/10 transition-colors flex items-center justify-center gap-1"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" /> 重新选择
+                    </button>
+                    {reselectOpen && (
+                      <div className="absolute bottom-full left-0 mb-2 w-full rounded-xl bg-[#15161a] border border-white/10 shadow-2xl overflow-hidden z-50">
+                        <button
+                          onClick={() => {
+                            setReselectOpen(false);
+                            handleUploadClick();
+                          }}
+                          className="w-full flex items-center gap-2 px-3 py-2.5 text-xs text-white/80 hover:bg-white/5 transition-colors text-left"
+                        >
+                          <Upload className="w-3.5 h-3.5" /> 从本地选择
+                        </button>
+                        <button
+                          onClick={() => {
+                            setReselectOpen(false);
+                            handleOpenPicker();
+                          }}
+                          className="w-full flex items-center gap-2 px-3 py-2.5 text-xs text-white/80 hover:bg-white/5 transition-colors text-left"
+                        >
+                          <FileImage className="w-3.5 h-3.5" /> 从我的文件选
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <>
               <div className="glass-card p-4">
                 <h3 className="text-sm font-medium text-white/70 mb-3">
                   文件
@@ -771,6 +963,8 @@ export default function SvgEditorPage() {
                   </div>
                 )}
               </div>
+                </>
+              )}
             </div>
           </div>
       </main>
@@ -961,11 +1155,12 @@ function FilePickerModal({
                   className="group p-3 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 hover:border-[#f9cf00]/50 transition-all text-left"
                 >
                   <div className="aspect-square rounded-lg bg-black/40 mb-2 overflow-hidden flex items-center justify-center">
-                    {f.svgUrl ? (
-                      <img
-                        src={assetUrl(f.svgUrl)}
+                    {(f.thumbnailUrl || f.svgUrl) ? (
+                      <ThumbnailImage
+                        src={assetUrl(f.thumbnailUrl || f.svgUrl)}
                         alt={f.name}
                         className="w-full h-full object-contain p-2"
+                        fallbackSrc={f.svgUrl ? assetUrl(f.svgUrl) : undefined}
                       />
                     ) : (
                       <FileImage className="w-8 h-8 text-white/20" />
