@@ -432,7 +432,7 @@ export default function SvgEditorPage() {
     <div className="min-h-screen relative">
       <Header />
 
-      <main className="relative z-10 max-w-7xl mx-auto px-6 pt-8 pb-24">
+      <main className="relative z-10 max-w-[1600px] mx-auto px-6 pt-8 pb-24">
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-center gap-3">
             <button
@@ -445,7 +445,7 @@ export default function SvgEditorPage() {
           </div>
         </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-6">
+          <div className="grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-6">
             {svgContent ? (
               mode === 'path-edit' ? (
                 <PathEditCanvas
