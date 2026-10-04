@@ -96,3 +96,4 @@ setup-*.js
 *.bak3
 *.bak4
 *.bak5
+*.broken
