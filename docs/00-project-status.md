@@ -70,6 +70,25 @@ docker compose up -d
 docker exec vg-mysql mysql -uznyh -pZnyh617617 vector_graphics -e "SHOW TABLES;"
 ```
 
+### 首次安装必做：创建应用账号
+
+Docker 容器默认只创建 `vg` 账号，**而应用连接的是 `znyh`**。
+全新 clone 后如果不执行下面这条，后端启动时会报
+`Access denied for user 'znyh'`：
+
+```powershell
+docker exec vg-mysql mysql -uroot -proot -e "CREATE USER IF NOT EXISTS 'znyh'@'%' IDENTIFIED BY 'Znyh617617'; GRANT ALL PRIVILEGES ON vector_graphics.* TO 'znyh'@'%'; FLUSH PRIVILEGES;"
+```
+
+验证（输出 `OK` 即成功）：
+
+```powershell
+docker exec vg-mysql mysql -uznyh -pZnyh617617 vector_graphics -e "SELECT 'OK' AS result;"
+```
+
+> 前置条件：已执行过 `docker compose up -d`（容器不存在时 `docker exec` 无从下手）。
+> 命令写成 `CREATE USER IF NOT EXISTS`，重复执行不会报错。
+
 ---
 
 ## 六、测试账号
