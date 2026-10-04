@@ -14,6 +14,7 @@ public final class FileConverter {
         resp.setName(file.getName());
         resp.setOriginalUrl(file.getOriginalUrl());
         resp.setSvgUrl(file.getSvgUrl());
+        resp.setThumbnailUrl(file.getThumbnailUrl());
         resp.setFormat(file.getFormat());
         resp.setSource(file.getSource());
         resp.setSize(file.getSize());

@@ -1,18 +1,21 @@
-﻿'use client';
+'use client';
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useDropzone } from 'react-dropzone';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Header } from '@/components/layout/header';
 import { ImageViewer } from '@/components/image-viewer';
 import { ParticleProgress } from '@/components/particle-progress';
+import { SaveNameDialog } from '@/components/save-name-dialog';
+import { commitFile, getMyFiles } from '@/lib/api/files';
 import { upscaleImage } from '@/lib/api/upscale';
 import { assetUrl } from '@/lib/api/client';
 import { downloadFile } from '@/lib/utils';
 import { preloadImage } from '@/lib/utils/preload';
+import { MIN_PROGRESS_MS, PROGRESS_FINISH_BUFFER_MS } from '@/lib/constants';
 import { useAuthStore } from '@/stores/auth-store';
 import type { UpscaleResponse } from '@/types/api';
-import { ImagePlus, FolderUp, Download, X, ArrowRight, Loader2, ZoomIn, RefreshCw, Sparkles, Clock, StopCircle } from 'lucide-react';
+import { ImagePlus, FolderUp, Download, X, ArrowRight, Loader2, ZoomIn, RefreshCw, Sparkles, Clock, StopCircle , Check } from 'lucide-react';
 
 const MODES = {
   x2: {
@@ -77,6 +80,12 @@ function ModeSelector({ value, onChange }: { value: ModeKey; onChange: (v: ModeK
 
 export default function ImageUpscalePage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const fileIdParam = searchParams.get('fileId');
+  const [dialogMode, setDialogMode] = useState<'download' | 'save' | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [savedMsg, setSavedMsg] = useState<string>('');
+  const [saved, setSaved] = useState(false);
   const token = useAuthStore((s) => s.token);
   const [mode, setMode] = useState<ModeKey>('anime');
   const [file, setFile] = useState<File | null>(null);
@@ -89,6 +98,32 @@ export default function ImageUpscalePage() {
   const [downloading, setDownloading] = useState(false);
 
   const [progress, setProgress] = useState(0);
+
+  // 需求 8：从 URL 的 fileId 加载文件
+  useEffect(() => {
+    if (!fileIdParam || !token) return;
+    const id = Number(fileIdParam);
+    if (isNaN(id)) return;
+
+    (async () => {
+      try {
+        const allFiles = await getMyFiles();
+        const found = allFiles.find((x) => x.id === id);
+        if (!found) {
+          setError('文件不存在');
+          return;
+        }
+        const res = await fetch(assetUrl(found.originalUrl));
+        const blob = await res.blob();
+        const fileObj = new File([blob], found.name, { type: blob.type });
+        setFile(fileObj);
+        setPreview(URL.createObjectURL(blob));
+      } catch (err) {
+        setError('加载文件失败');
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fileIdParam, token]);
   const [showProgress, setShowProgress] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const pendingResultRef = useRef<UpscaleResponse | null>(null);
@@ -145,8 +180,16 @@ export default function ImageUpscalePage() {
         try {
           await Promise.all([preloadImage(assetUrl(res.originalUrl)), preloadImage(assetUrl(res.resultUrl))]);
         } catch (err) { console.warn('预加载失败', err); }
+        // 保底补差：等进度条动画至少播完 MIN_PROGRESS_MS
+        const elapsed = Date.now() - startTime;
+        const remaining = Math.max(0, MIN_PROGRESS_MS - elapsed);
+        if (remaining > 0) {
+          await new Promise((r) => setTimeout(r, remaining));
+        }
+        // 进度到 100%，粒子开始重组
         setProgress(100);
-        await new Promise((r) => setTimeout(r, 4000));
+        // 缓冲，让用户看到 100%
+        await new Promise((r) => setTimeout(r, PROGRESS_FINISH_BUFFER_MS));
         setResult(res);
         setShowProgress(false);
         setLoading(false);
@@ -210,16 +253,53 @@ export default function ImageUpscalePage() {
     setLoading(false);
   };
 
-  const handleDownload = async (e: React.MouseEvent) => {
+  const handleDownload = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!result?.resultUrl) return;
-    setDownloading(true);
-    try { await downloadFile(assetUrl(result.resultUrl), 'upscaled.png'); }
-    catch (err) { alert(err instanceof Error ? err.message : '下载失败'); }
-    finally { setDownloading(false); }
+    setDialogMode('download');
   };
 
-  const clearAll = () => { setFile(null); setPreview(''); setResult(null); setError(''); };
+  const handleSaveClick = () => {
+    if (!result?.fileId) return;
+    setDialogMode('save');
+  };
+
+  const handleDialogConfirm = async (finalName: string) => {
+    if (!result) return;
+    const mode = dialogMode;
+    setDialogMode(null);
+
+    if (mode === 'download') {
+      setDownloading(true);
+      try {
+        const name = finalName.endsWith('.png') ? finalName : `${finalName}.png`;
+        await downloadFile(assetUrl(result.resultUrl!), name);
+      } catch (err) {
+        alert(err instanceof Error ? err.message : '下载失败');
+      } finally {
+        setDownloading(false);
+      }
+      return;
+    }
+
+    if (mode === 'save') {
+      setSaving(true);
+      try {
+        const name = finalName.endsWith('.png') ? finalName : `${finalName}.png`;
+        await commitFile(result.fileId, name);
+        setSavedMsg('已保存到我的文件');
+        setSaved(true);
+      } catch (err) {
+        alert(err instanceof Error ? err.message : '保存失败');
+      } finally {
+        setSaving(false);
+      }
+    }
+  };
+
+  const handleDialogCancel = () => setDialogMode(null);
+
+  const clearAll = () => { setFile(null); setPreview(''); setResult(null); setError(''); setSaved(false); setSavedMsg(''); };
   const openViewer = (src: string, download?: string) => { setViewerSrc(src); setViewerDownload(download); };
 
   return (
@@ -244,8 +324,23 @@ export default function ImageUpscalePage() {
                 <div className="py-16 px-6">
                   {preview ? (
                     <div className="relative">
-                      <img src={preview} alt="预览" className="max-h-96 mx-auto rounded-xl" />
-                      <button onClick={(e) => { e.stopPropagation(); clearAll(); }} className="absolute top-2 right-2 w-8 h-8 rounded-full bg-black/60 backdrop-blur flex items-center justify-center hover:bg-black/80 transition-colors"><X className="w-4 h-4" /></button>
+                      <img
+                        src={preview}
+                        alt="预览"
+                        className={`max-h-96 mx-auto rounded-xl transition-all ${error ? 'opacity-40' : ''}`}
+                      />
+                      <button onClick={(e) => { e.stopPropagation(); clearAll(); }} className="absolute top-2 right-2 w-8 h-8 rounded-full bg-black/60 backdrop-blur flex items-center justify-center hover:bg-black/80 transition-colors z-10"><X className="w-4 h-4" /></button>
+                      {error && (
+                        <button
+                          onClick={(e) => { e.stopPropagation(); handleUpscale(e); }}
+                          className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/50 rounded-xl group/retry z-[5]"
+                        >
+                          <div className="w-16 h-16 rounded-full bg-[#f9cf00]/20 border-2 border-[#f9cf00] flex items-center justify-center group-hover/retry:bg-[#f9cf00]/30 transition-colors">
+                            <RefreshCw className="w-7 h-7 text-[#f9cf00]" />
+                          </div>
+                          <span className="text-white font-medium">点击重试</span>
+                        </button>
+                      )}
                     </div>
                   ) : (
                     <div className="text-center">
@@ -268,7 +363,7 @@ export default function ImageUpscalePage() {
                   <ModeSelector value={mode} onChange={setMode} />
                   <div className="flex items-center gap-4 ml-auto">
                     {file && <span className="text-xs text-[#f2f2f2]/50 truncate max-w-[240px]">{file.name} · {(file.size / 1024).toFixed(1)} KB</span>}
-                    <button onClick={handleUpscale} disabled={loading || !file} className="btn-primary">
+                    <button onClick={handleUpscale} disabled={loading || !file || !!error} className="btn-primary">
                       {loading ? <><Loader2 className="w-4 h-4 animate-spin" /> 超分中</> : <>开始超分 <ArrowRight className="w-4 h-4" /></>}
                     </button>
                   </div>
@@ -292,14 +387,14 @@ export default function ImageUpscalePage() {
                 <div className="flex flex-col">
                   <p className="text-sm text-[#f2f2f2]/50 mb-3">原图</p>
                   <div className="relative rounded-xl overflow-hidden border border-white/10 bg-white/5 cursor-zoom-in group" style={{ aspectRatio: '1 / 1' }} onClick={() => openViewer(assetUrl(result.originalUrl)!)}>
-                    <img src={assetUrl(result.originalUrl)} alt="原图" loading="lazy" decoding="async" className="absolute inset-0 w-full h-full object-contain p-2" />
+                    <img src={assetUrl(result.originalUrl)} alt="原图" decoding="async" className="absolute inset-0 w-full h-full object-contain p-2" />
                     <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100"><ZoomIn className="w-6 h-6" /></div>
                   </div>
                 </div>
                 <div className="flex flex-col">
                   <p className="text-sm text-[#f2f2f2]/50 mb-3">超分后</p>
                   <div className="relative rounded-xl overflow-hidden border border-white/10 bg-white/5 cursor-zoom-in group" style={{ aspectRatio: '1 / 1' }} onClick={() => openViewer(assetUrl(result.resultUrl)!, assetUrl(result.resultUrl)!)}>
-                    <img src={assetUrl(result.resultUrl)} alt="超分后" loading="lazy" decoding="async" className="absolute inset-0 w-full h-full object-contain p-2" />
+                    <img src={assetUrl(result.resultUrl)} alt="超分后" decoding="async" className="absolute inset-0 w-full h-full object-contain p-2" />
                     <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100"><ZoomIn className="w-6 h-6" /></div>
                   </div>
                 </div>
@@ -311,8 +406,26 @@ export default function ImageUpscalePage() {
                 <button onClick={handleDownload} disabled={downloading} className="btn-primary">
                   {downloading ? <><Loader2 className="w-4 h-4 animate-spin" /> 下载中</> : <><Download className="w-4 h-4" /> 下载图片</>}
                 </button>
-                <button onClick={() => router.push('/my/files')} className="btn-secondary">查看我的文件</button>
+                <button
+                  onClick={handleSaveClick}
+                  disabled={saving || saved}
+                  className="btn-secondary disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {saving ? (
+                    <><Loader2 className="w-4 h-4 animate-spin" /> 保存中</>
+                  ) : saved ? (
+                    <><Check className="w-4 h-4" /> 已保存</>
+                  ) : (
+                    <><Sparkles className="w-4 h-4" /> 保存到我的文件</>
+                  )}
+                </button>
               </div>
+
+              {savedMsg && (
+                <div className="mt-3 px-4 py-2 rounded-lg bg-[#f9cf00]/10 border border-[#f9cf00]/30 text-[#f9cf00] text-sm text-center">
+                  {savedMsg}
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -334,6 +447,31 @@ export default function ImageUpscalePage() {
       )}
 
       {viewerSrc && <ImageViewer src={viewerSrc} alt="预览" downloadUrl={viewerDownload} onClose={() => setViewerSrc(null)} />}
+
+      
+<SaveNameDialog
+      
+  open={dialogMode !== null}
+      
+  defaultName={
+      
+    result
+      
+      ? (result.originalUrl?.split('/').pop()?.replace(/\.[^.]+$/, '') || 'upscaled') + '.png'
+      
+      : 'upscaled.png'
+      
+  }
+      
+  title={dialogMode === 'save' ? '保存到我的文件' : '下载图片'}
+      
+  confirmText={dialogMode === 'save' ? '保存' : '下载'}
+      
+  onConfirm={handleDialogConfirm}
+      
+  onCancel={handleDialogCancel}
+      
+/>
     </>
   );
 }

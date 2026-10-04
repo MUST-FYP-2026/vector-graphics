@@ -2,6 +2,7 @@ package com.svgplatform.modules.conversion.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.svgplatform.common.constant.ErrorCode;
+import com.svgplatform.common.util.SvgSanitizer;
 import com.svgplatform.common.exception.BusinessException;
 import com.svgplatform.infrastructure.storage.StorageService;
 import com.svgplatform.infrastructure.vectorizer.VectorizerClient;
@@ -68,10 +69,12 @@ public class ConversionService {
         fileEntity.setUserId(userId);
         fileEntity.setName(originalName);
         fileEntity.setOriginalUrl(storageService.getPublicUrl(originalRelative));
-        fileEntity.setFormat(format);
+        // 转换后文件为 SVG（原图格式记录在 conversions.source_format）
+        fileEntity.setFormat("SVG");
         fileEntity.setSource("convert");
+        // 转换完成后先标记为 temp，用户点"保存到我的文件"后再改 normal
         fileEntity.setSize((long) imageBytes.length);
-        fileEntity.setStatus("normal");
+        fileEntity.setStatus("temp");
         fileMapper.insert(fileEntity);
 
         Conversion conv = new Conversion();
@@ -86,6 +89,8 @@ public class ConversionService {
         String svg;
         try {
             svg = vectorizerClient.vectorize(imageBytes, originalName, params);
+        // 安全清洗：移除潜在 XSS 载体
+        svg = SvgSanitizer.sanitize(svg);
         } catch (BusinessException e) {
             conv.setStatus("failed");
             conv.setErrorMessage(e.getMessage());
@@ -211,10 +216,11 @@ public class ConversionService {
         fileEntity.setUserId(userId);
         fileEntity.setName(originalName);
         fileEntity.setOriginalUrl(storageService.getPublicUrl(originalRelative));
-        fileEntity.setFormat(format);
+        // 超分后文件为 PNG（原图格式记录在 conversions.source_format）
+        fileEntity.setFormat("PNG");
         fileEntity.setSource("upscale");
         fileEntity.setSize((long) imageBytes.length);
-        fileEntity.setStatus("normal");
+        fileEntity.setStatus("temp");
         fileMapper.insert(fileEntity);
 
         Conversion conv = new Conversion();
