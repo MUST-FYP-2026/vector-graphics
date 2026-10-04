@@ -4,12 +4,34 @@ import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { useAuthStore } from '@/stores/auth-store';
+import { useBackgroundStore } from '@/stores/background-store';
 import { assetUrl } from '@/lib/api/client';
-import { Sparkles, User, LogOut, ChevronDown } from 'lucide-react';
+import { Sparkles, User, LogOut, ChevronDown, Search, Star, Palette, Shield } from 'lucide-react';
 
-const NAV_ITEMS = [
-  { href: '/tools/image-to-svg', label: '图片转 SVG' },
+type NavChild = { href: string; label: string; desc: string };
+type NavItem = { href: string; label: string; children?: NavChild[] };
+
+const NAV_ITEMS: NavItem[] = [
+  {
+    href: '/tools',
+    label: 'SVG 工作台',
+    children: [
+      {
+        href: '/tools/image-to-svg?tab=img2svg',
+        label: '图片转 SVG',
+        desc: '上传图片，一键生成矢量图形',
+      },
+      {
+        href: '/tools/image-to-svg?tab=svg2png',
+        label: 'SVG 转 PNG',
+        desc: '导出为位图，支持多倍分辨率',
+      },
+    ],
+  },
   { href: '/tools/image-upscale', label: 'AI 放大' },
+  { href: '/tools/svg-editor', label: 'SVG 编辑' },
+  { href: '/tools/svg-canvas', label: 'SVG 画板' },
+  { href: '/community', label: '社区' },
   { href: '/my/files', label: '我的文件' },
 ];
 
@@ -18,8 +40,8 @@ export function Header() {
   const pathname = usePathname();
   const { user, logout, hydrated } = useAuthStore();
   const [menuOpen, setMenuOpen] = useState(false);
+  const openBgDrawer = useBackgroundStore((s) => s.openDrawer);
   const menuRef = useRef<HTMLDivElement>(null);
-  const hydratedRef = useRef(false);
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
@@ -37,12 +59,16 @@ export function Header() {
     router.push('/');
   };
 
-  const isActive = (href: string) => pathname.startsWith(href);
+  const isActive = (href: string) => {
+    // 工作台只在恰好 /tools 时高亮（避免子页面同时高亮多个）
+    if (href === '/tools') return pathname === '/tools';
+    return pathname.startsWith(href);
+  };
 
   return (
     <header className="sticky top-0 z-50 backdrop-blur-xl bg-black/70 border-b border-white/5">
       <div className="w-full px-4 h-16 flex items-center justify-between">
-        {/* 左侧：Logo + 导航卡片 */}
+        {/* 左侧：Logo + 导航 */}
         <div className="flex items-center gap-6">
           <Link href="/" className="flex items-center gap-2 text-base font-semibold shrink-0 text-white">
             <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#f9cf00] to-[#ff9500] flex items-center justify-center">
@@ -54,28 +80,59 @@ export function Header() {
           <nav className="flex items-center gap-1">
             {NAV_ITEMS.map((item) => {
               const active = isActive(item.href);
+              const hasChildren = item.children && item.children.length > 0;
               return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={`relative px-4 py-2 rounded-lg text-sm font-medium transition-all ${
-                    active
-                      ? 'bg-white/10 text-white'
-                      : 'text-white/90 hover:text-white hover:bg-white/5'
-                  }`}
-                >
-                  {item.label}
-                  {active && (
-                    <span className="absolute bottom-0.5 left-1/2 -translate-x-1/2 w-6 h-0.5 rounded-full bg-[#f9cf00]" />
+                <div key={item.href} className="relative group/nav">
+                  <Link
+                    href={item.href}
+                    className={`relative flex items-center gap-1 px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+                      active
+                        ? 'bg-white/10 text-white'
+                        : 'text-white/90 hover:text-white hover:bg-white/5'
+                    }`}
+                  >
+                    {item.label}
+                    {hasChildren && (
+                      <ChevronDown className="w-3 h-3 opacity-60 group-hover/nav:rotate-180 transition-transform" />
+                    )}
+                    {active && (
+                      <span className="absolute bottom-0.5 left-1/2 -translate-x-1/2 w-6 h-0.5 rounded-full bg-[#f9cf00]" />
+                    )}
+                  </Link>
+
+                  {hasChildren && (
+                    <div className="absolute top-full left-1/2 -translate-x-1/2 pt-2 opacity-0 invisible group-hover/nav:opacity-100 group-hover/nav:visible transition-all duration-150 z-50">
+                      <div className="bg-[#15161a] border border-white/10 rounded-xl shadow-2xl p-1.5 min-w-[140px]">
+                        {item.children!.map((child) => (
+                          <Link
+                            key={child.href}
+                            href={child.href}
+                            className="flex items-center justify-center px-4 py-2.5 rounded-lg hover:bg-white/5 transition-colors text-center"
+                          >
+                            <span className="text-sm text-white font-medium">
+                              {child.label}
+                            </span>
+                          </Link>
+                        ))}
+                      </div>
+                    </div>
                   )}
-                </Link>
+                </div>
               );
             })}
           </nav>
         </div>
 
-        {/* 右侧：用户区 */}
+        {/* 右侧：搜索图标 + 用户区 */}
         <div className="flex items-center gap-3 text-sm">
+          <Link
+            href="/community/search"
+            className="p-2 rounded-lg text-white/70 hover:text-white hover:bg-white/5 transition-colors"
+            title="搜索社区"
+          >
+            <Search className="w-4 h-4" />
+          </Link>
+
           {hydrated && user ? (
             <div className="relative" ref={menuRef}>
               <button
@@ -120,6 +177,27 @@ export function Header() {
                       <User className="w-4 h-4" />
                       个人主页
                     </Link>
+
+                    {user.role === 'admin' && (
+                      <Link
+                        href="/admin"
+                        onClick={() => setMenuOpen(false)}
+                        className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-[#f9cf00] hover:bg-[#f9cf00]/10 transition-colors"
+                      >
+                        <Shield className="w-4 h-4" />
+                        管理后台
+                      </Link>
+                    )}
+                    <button
+                      onClick={() => {
+                        setMenuOpen(false);
+                        openBgDrawer();
+                      }}
+                      className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-white/80 hover:bg-white/5 hover:text-white transition-colors"
+                    >
+                      <Palette className="w-4 h-4" />
+                      背景设置
+                    </button>
                     <button
                       onClick={handleLogout}
                       className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-white/80 hover:bg-white/5 hover:text-white transition-colors"

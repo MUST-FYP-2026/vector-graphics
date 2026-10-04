@@ -19,6 +19,7 @@ public class FileEntity implements Serializable {
     private String name;
     private String originalUrl;
     private String svgUrl;
+    private String thumbnailUrl;
     private String format;
     private String source;
     private Long size;

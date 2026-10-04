@@ -1,0 +1,1358 @@
+'use client';
+
+import { useEffect, useState, useCallback, useRef } from 'react';
+import { ConfirmDialog } from '@/components/confirm-dialog';
+import { useParams, useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { Header } from '@/components/layout/header';
+import { ImageViewer } from '@/components/image-viewer';
+import { RatingModal } from '@/components/community/rating-modal';
+import { RatingDistributionModal } from '@/components/community/rating-distribution-modal';
+import { TagEditorModal } from '@/components/community/tag-editor-modal';
+import {
+  getPostDetail, deletePost, viewPost,
+  likePost, unlikePost, favoritePost, unfavoritePost,
+  listComments, createComment, deleteComment,
+  listFavoriteFolders, createFavoriteFolder,
+  listRatings, getRatingStats, submitRating, deleteMyRating, downloadPost,
+} from '@/lib/api/community';
+import { assetUrl } from '@/lib/api/client';
+import { adminUpdateCommentStatus, adminDeleteComment, adminUpdateUserStatus, adminAddPostTag, adminRemovePostTag } from '@/lib/api/admin';
+import { useAuthStore } from '@/stores/auth-store';
+import type {
+  PostDetail, CommentItem, FavoriteFolder,
+  Rating, RatingStats,
+} from '@/types/api';
+import {
+  Loader2, ArrowLeft, Eye, Heart, Star, MessageCircle,
+  Trash2, ImageOff, AlertCircle, ChevronLeft, ChevronRight,
+  Send, CornerDownRight, X, FolderPlus, Download, Share2,
+  ThumbsUp, CheckCircle2, XCircle, MinusCircle, Info, Images, Plus,
+} from 'lucide-react';
+import { getStatsOverview } from '@/lib/api/stats';
+import type { StatsOverview } from '@/types/api';
+
+export default function PostDetailPage() {
+  const params = useParams();
+  const router = useRouter();
+  const postId = Number(params?.id);
+
+  const token = useAuthStore((s) => s.token);
+  const isAdmin = useAuthStore((s) => s.user?.role === 'admin');
+
+  // ==================== 基本状态 ====================
+  const [post, setPost] = useState<PostDetail | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [viewerSrc, setViewerSrc] = useState<string | null>(null);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [showTagInput, setShowTagInput] = useState(false);
+  const [showTagEditor, setShowTagEditor] = useState(false);
+  const [newTagName, setNewTagName] = useState('');
+
+  // ==================== 作品原图切换 ====================
+  const [imageIndex, setImageIndex] = useState(0);
+
+  // Tab 状态
+  const [tab, setTab] = useState<'info' | 'images' | 'comments' | 'ratings'>('info');
+
+  // ==================== 互动 ====================
+  const [liked, setLiked] = useState(false);
+  const [favorited, setFavorited] = useState(false);
+  const [likeCount, setLikeCount] = useState(0);
+  const [favoriteCount, setFavoriteCount] = useState(0);
+  const [commentCount, setCommentCount] = useState(0);
+  const [interacting, setInteracting] = useState(false);
+  const viewReportedRef = useRef(false);
+
+  // ==================== 收藏夹 ====================
+  const [folders, setFolders] = useState<FavoriteFolder[]>([]);
+  const [showFolderPicker, setShowFolderPicker] = useState(false);
+  const [folderLoading, setFolderLoading] = useState(false);
+  const [creatingFolder, setCreatingFolder] = useState(false);
+  const [newFolderName, setNewFolderName] = useState('');
+
+  // ==================== 评论 ====================
+  const [comments, setComments] = useState<CommentItem[]>([]);
+  const [commentLoading, setCommentLoading] = useState(false);
+  const [commentText, setCommentText] = useState('');
+  const [replyTo, setReplyTo] = useState<CommentItem | null>(null);
+  const [submittingComment, setSubmittingComment] = useState(false);
+
+  // ==================== 评分 ====================
+  const [ratings, setRatings] = useState<Rating[]>([]);
+  const [ratingStats, setRatingStats] = useState<RatingStats | null>(null);
+  const [showRatingModal, setShowRatingModal] = useState(false);
+  const [showDistribution, setShowDistribution] = useState(false);
+
+  // ==================== 加载详情 ====================
+  const loadDetail = useCallback(() => {
+    if (!postId || isNaN(postId)) {
+      setError('无效的作品 ID');
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    getPostDetail(postId)
+      .then((res) => {
+        setPost(res);
+        setLiked(res.liked);
+        setFavorited(res.favorited);
+        setLikeCount(res.likeCount);
+        setFavoriteCount(res.favoriteCount);
+        setCommentCount(res.commentCount);
+        setImageIndex(0);
+      })
+      .catch((err) => setError(err instanceof Error ? err.message : '加载失败'))
+      .finally(() => setLoading(false));
+  }, [postId]);
+
+  useEffect(() => {
+    loadDetail();
+  }, [loadDetail, token]);
+
+  // 浏览量上报（仅一次）
+  useEffect(() => {
+    if (!postId || isNaN(postId)) return;
+    if (viewReportedRef.current) return;
+    viewReportedRef.current = true;
+    viewPost(postId).catch(() => {});
+  }, [postId]);
+
+  // 加载评论
+  const loadComments = useCallback(() => {
+    if (!postId || isNaN(postId)) return;
+    setCommentLoading(true);
+    listComments(postId)
+      .then(setComments)
+      .catch(() => {})
+      .finally(() => setCommentLoading(false));
+  }, [postId]);
+
+  useEffect(() => {
+    loadComments();
+  }, [loadComments]);
+
+  // 加载评分
+  const loadRatings = useCallback(() => {
+    if (!postId || isNaN(postId)) return;
+    Promise.all([listRatings(postId), getRatingStats(postId)])
+      .then(([list, stats]) => {
+        setRatings(list);
+        setRatingStats(stats);
+      })
+      .catch(() => {});
+  }, [postId]);
+
+  useEffect(() => {
+    loadRatings();
+  }, [loadRatings, token]);
+
+  // ==================== 点赞 ====================
+  const handleToggleLike = async () => {
+    if (!token) {
+      router.push(`/login?redirect=/community/post/${postId}`);
+      return;
+    }
+    if (interacting) return;
+    setInteracting(true);
+    const nextLiked = !liked;
+    const nextCount = nextLiked ? likeCount + 1 : Math.max(0, likeCount - 1);
+    setLiked(nextLiked);
+    setLikeCount(nextCount);
+    try {
+      if (nextLiked) await likePost(postId);
+      else await unlikePost(postId);
+    } catch {
+      setLiked(!nextLiked);
+      setLikeCount(likeCount);
+    } finally {
+      setInteracting(false);
+    }
+  };
+
+  // ==================== 收藏 ====================
+  const handleToggleFavorite = () => {
+    if (!token) {
+      router.push(`/login?redirect=/community/post/${postId}`);
+      return;
+    }
+    if (interacting) return;
+
+    if (favorited) {
+      (async () => {
+        setInteracting(true);
+        setFavorited(false);
+        setFavoriteCount((c) => Math.max(0, c - 1));
+        try {
+          await unfavoritePost(postId);
+        } catch {
+          setFavorited(true);
+          setFavoriteCount((c) => c + 1);
+        } finally {
+          setInteracting(false);
+        }
+      })();
+    } else {
+      openFolderPicker();
+    }
+  };
+
+  const openFolderPicker = async () => {
+    setShowFolderPicker(true);
+    setFolderLoading(true);
+    try {
+      const list = await listFavoriteFolders();
+      setFolders(list);
+    } catch {
+      setFolders([]);
+    } finally {
+      setFolderLoading(false);
+    }
+  };
+
+  const handleSelectFolder = async (folderId: number | null) => {
+    setInteracting(true);
+    setFavorited(true);
+    setFavoriteCount((c) => c + 1);
+    setShowFolderPicker(false);
+    try {
+      await favoritePost(postId, folderId ?? undefined);
+    } catch {
+      setFavorited(false);
+      setFavoriteCount((c) => Math.max(0, c - 1));
+    } finally {
+      setInteracting(false);
+    }
+  };
+
+  const handleCreateAndFavorite = async () => {
+    const name = newFolderName.trim();
+    if (!name) return;
+    try {
+      const folder = await createFavoriteFolder({ name, isPublic: false });
+      setNewFolderName('');
+      setCreatingFolder(false);
+      await handleSelectFolder(folder.id);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : '创建失败');
+    }
+  };
+
+  // ==================== 分享 ====================
+  const handleShare = async () => {
+    const url = window.location.href;
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(url);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = url;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      alert('链接已复制到剪贴板');
+    } catch {
+      alert('复制失败，请手动复制：' + url);
+    }
+  };
+
+  // ==================== 下载 ====================
+  const handleDownload = (url: string, filename: string) => {
+    // 下载次数 +1（异步，不阻塞）
+    downloadPost(postId).catch(() => {});
+    const fullUrl = assetUrl(url);
+    fetch(fullUrl, { credentials: 'omit' })
+      .then((res) => {
+        if (!res.ok) throw new Error('下载失败');
+        return res.blob();
+      })
+      .then((blob) => {
+        const blobUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = blobUrl;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+      })
+      .catch(() => alert('下载失败'));
+  };
+
+  // ==================== 提交评分 ====================
+  const handleSubmitRating = async (data: {
+    score: number;
+    recommend: string;
+    content?: string;
+  }) => {
+    await submitRating(postId, data);
+    setShowRatingModal(false);
+    loadRatings();
+  };
+
+  const handleDeleteRating = async () => {
+    await deleteMyRating(postId);
+    setShowRatingModal(false);
+    loadRatings();
+  };
+
+  // ==================== 评论 ====================
+  const handleSubmitComment = async () => {
+    if (!token) {
+      router.push(`/login?redirect=/community/post/${postId}`);
+      return;
+    }
+    if (!commentText.trim() || submittingComment) return;
+    setSubmittingComment(true);
+    try {
+      await createComment(postId, {
+        content: commentText.trim(),
+        parentId: replyTo?.id,
+      });
+      setCommentText('');
+      setReplyTo(null);
+      setCommentCount((c) => c + 1);
+      loadComments();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : '发表失败');
+    } finally {
+      setSubmittingComment(false);
+    }
+  };
+
+  const handleDeleteComment = async (id: number) => {
+    if (!confirm('确认删除这条评论？')) return;
+    try {
+      await deleteComment(id);
+      setCommentCount((c) => Math.max(0, c - 1));
+      loadComments();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : '删除失败');
+    }
+  };
+
+  // ==================== 管理员评论操作 ====================
+  const handleAdminHideComment = async (commentId: number) => {
+    if (!confirm('确认隐藏这条评论？')) return;
+    try {
+      await adminUpdateCommentStatus(commentId, 'hidden');
+      loadComments();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : '操作失败');
+    }
+  };
+
+  const handleAdminDeleteComment = async (commentId: number) => {
+    if (!confirm('确认删除这条评论？')) return;
+    try {
+      await adminDeleteComment(commentId);
+      setCommentCount((c) => Math.max(0, c - 1));
+      loadComments();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : '操作失败');
+    }
+  };
+
+  const handleAdminBanUser = async (userId: number) => {
+    if (!confirm('确认封禁该用户？')) return;
+    try {
+      await adminUpdateUserStatus(userId, 'disabled');
+      alert('已封禁');
+    } catch (err) {
+      alert(err instanceof Error ? err.message : '操作失败');
+    }
+  };
+
+  // ==================== 删除作品 ====================
+  const handleDeletePost = async () => {
+    if (!post) return;
+    setShowDeleteConfirm(false);
+    try {
+      await deletePost(post.id);
+      router.push('/community?toast=' + encodeURIComponent('作品已删除'));
+    } catch (err) {
+      alert(err instanceof Error ? err.message : '删除失败');
+    }
+  };
+
+  // ==================== 时间格式化 ====================
+  const formatDate = (iso: string) => {
+    const d = new Date(iso);
+    const now = new Date();
+    const diff = (now.getTime() - d.getTime()) / 1000;
+    if (diff < 60) return '刚刚';
+    if (diff < 3600) return `${Math.floor(diff / 60)} 分钟前`;
+    if (diff < 86400) return `${Math.floor(diff / 3600)} 小时前`;
+    if (diff < 604800) return `${Math.floor(diff / 86400)} 天前`;
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+
+  // ==================== 加载中 ====================
+  if (loading) {
+    return (
+      <>
+        <Header />
+        <main className="min-h-screen flex items-center justify-center text-[#f2f2f2]/50">
+          <Loader2 className="w-5 h-5 animate-spin mr-2" /> 加载中...
+        </main>
+      </>
+    );
+  }
+
+  if (error || !post) {
+    return (
+      <>
+        <Header />
+        <main className="min-h-screen flex flex-col items-center justify-center gap-4 text-[#f2f2f2]/60">
+          <AlertCircle className="w-10 h-10 text-red-400" />
+          <p>{error || '作品不存在'}</p>
+          <Link href="/community" className="btn-secondary">
+            <ArrowLeft className="w-4 h-4" /> 返回广场
+          </Link>
+        </main>
+      </>
+    );
+  }
+
+  const files = post.files || [];
+  const cover = files[0];
+  const coverUrl = cover ? assetUrl(cover.url) : null;
+  const currentImg = files[imageIndex];
+  const currentImgUrl = currentImg ? assetUrl(currentImg.url) : null;
+  const isMine = post.mine;
+
+  const avgScore = ratingStats?.averageScore ?? 0;
+  const filledStars = Math.round(avgScore / 2);
+
+  // 分布图最大高度基准
+  const maxDistCount = ratingStats
+    ? Math.max(1, ...Object.values(ratingStats.distribution))
+    : 1;
+
+  return (
+    <>
+      <Header />
+      <main className="min-h-screen py-8 px-6 relative">
+        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[300px] bg-[#f9cf00]/5 blur-[120px] rounded-full pointer-events-none" />
+
+        <div className="relative max-w-7xl mx-auto">
+          {/* 面包屑 + 删除按钮 */}
+          <div className="flex items-center justify-between mb-6">
+            <div className="flex items-center gap-2 text-xs text-[#f2f2f2]/50">
+              <Link href="/community" className="hover:text-white transition-colors">社区</Link>
+              <span>/</span>
+              <Link href="/community/posts" className="hover:text-white transition-colors">公开作品</Link>
+              <span>/</span>
+              <span className="text-[#f2f2f2]/80 truncate max-w-xs">{post.title}</span>
+            </div>
+          </div>
+
+          {/* ==================== 头部：左封面 + 右信息 ==================== */}
+          <div className="glass-card p-6 mb-6 relative">
+            {isMine && (
+              <button
+                onClick={() => setShowDeleteConfirm(true)}
+                className="absolute top-4 right-4 z-10 inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-xs hover:bg-red-500/20 transition-colors"
+              >
+                <Trash2 className="w-3.5 h-3.5" /> 删除作品
+              </button>
+            )}
+            <div className="grid grid-cols-1 lg:grid-cols-[360px_1fr] gap-6 items-stretch">
+              {/* 左：封面（只显示第一张） */}
+              <div
+                className="relative rounded-xl bg-black/30 overflow-hidden cursor-zoom-in self-start"
+                onClick={() => coverUrl && setViewerSrc(coverUrl)}
+              >
+                {coverUrl ? (
+                  <img
+                    src={coverUrl}
+                    alt={post.title}
+                    className="w-full h-auto max-h-[520px] object-contain block"
+                  />
+                ) : (
+                  <div className="w-full aspect-[3/4] flex items-center justify-center text-[#f2f2f2]/20">
+                    <ImageOff className="w-16 h-16" />
+                  </div>
+                )}
+              </div>
+
+              {/* 右：信息区（用 flex 撑满高度，底部对齐） */}
+              <div className="flex flex-col min-w-0">
+                {/* 标题 + 标签 */}
+                <h1 className="text-2xl md:text-3xl font-bold mb-3">{post.title}</h1>
+
+                {post.tags && post.tags.length > 0 && (
+                  <div className="flex flex-wrap gap-2 mb-4">
+                    {post.tags.map((tag) => (
+                      <Link
+                        key={tag.id}
+                        href={`/community/posts?tagId=${tag.id}`}
+                        className="flex items-center gap-1 px-3 py-1 rounded-full bg-white/5 border border-white/10 hover:border-[#f9cf00]/50 text-xs text-[#f2f2f2]/70 hover:text-[#f9cf00] transition-all"
+                      >
+                        #{tag.name}
+                      </Link>
+                    ))}
+                  </div>
+                )}
+
+                {/* 星级 + 查看评分分布 */}
+                <div className="flex items-center gap-3 mb-4">
+                  <div className="flex items-center gap-0.5">
+                    {[1,2,3,4,5].map((n) => (
+                      <Star
+                        key={n}
+                        className={`w-4 h-4 ${
+                          n <= filledStars ? 'fill-[#f9cf00] text-[#f9cf00]' : 'text-white/20'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                  <span className="text-sm text-[#f9cf00] font-medium">{avgScore.toFixed(1)}</span>
+                  <span className="text-xs text-white/40">|</span>
+                  <button
+                    onClick={() => ratingStats && setShowDistribution(true)}
+                    className="text-xs text-white/60 hover:text-[#f9cf00] transition-colors"
+                  >
+                    查看评分分布
+                  </button>
+                </div>
+
+                {/* 信息胶囊 */}
+                <div className="flex flex-wrap gap-2 mb-6">
+                  <span className="px-3 py-1 rounded-full bg-blue-500/10 border border-blue-500/30 text-blue-300 text-xs">
+                    {files[0]?.format || 'PNG'}
+                  </span>
+                  {files[0]?.source === 'convert' && (
+                    <span className="px-3 py-1 rounded-full bg-purple-500/10 border border-purple-500/30 text-purple-300 text-xs">
+                      SVG
+                    </span>
+                  )}
+                  {files[0]?.source === 'upscale' && (
+                    <span className="px-3 py-1 rounded-full bg-[#f9cf00]/10 border border-[#f9cf00]/30 text-[#f9cf00] text-xs">
+                      AI 放大
+                    </span>
+                  )}
+                  <span className="px-3 py-1 rounded-full bg-white/5 border border-white/10 text-white/60 text-xs">
+                    {post.viewCount} 浏览
+                  </span>
+                </div>
+
+                {/* 操作按钮 */}
+                <div className="flex flex-wrap items-center gap-2 mb-6">
+                  <button
+                    onClick={() => currentImg && handleDownload(currentImg.url, currentImg.name || 'image.png')}
+                    disabled={!currentImg}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#f9cf00] text-black font-medium text-sm hover:bg-[#e6bf00] disabled:opacity-50 transition-colors"
+                  >
+                    <Download className="w-4 h-4" /> 下载
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      if (!token) {
+                        router.push(`/login?redirect=/community/post/${postId}`);
+                        return;
+                      }
+                      if (isMine) {
+                        alert('不能给自己的作品评分');
+                        return;
+                      }
+                      setShowRatingModal(true);
+                    }}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-white/5 border border-white/10 hover:bg-white/10 text-sm transition-colors"
+                  >
+                    <Star className="w-4 h-4" />
+                    {ratingStats?.myRating ? '修改评分' : '评分'}
+                  </button>
+
+                  <button
+                    onClick={handleToggleFavorite}
+                    className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg border text-sm transition-colors ${
+                      favorited
+                        ? 'bg-red-500/10 border-red-500/40 text-red-400'
+                        : 'bg-white/5 border-white/10 hover:bg-white/10'
+                    }`}
+                  >
+                    <Heart className={`w-4 h-4 ${favorited ? 'fill-current' : ''}`} />
+                    收藏
+                  </button>
+
+                  <button
+                    onClick={handleShare}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-white/5 border border-white/10 hover:bg-white/10 text-sm transition-colors"
+                    title="复制链接"
+                  >
+                    <Share2 className="w-4 h-4" />
+                  </button>
+                </div>
+
+                {/* 作者信息 + 统计（底部对齐） */}
+                <div className="mt-auto pt-4 border-t border-white/5 flex items-center justify-between gap-4 flex-wrap">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#f9cf00] to-[#ff9500] flex items-center justify-center text-black text-sm font-bold overflow-hidden">
+                      {post.userAvatar ? (
+                        <img src={assetUrl(post.userAvatar)} alt="" className="w-full h-full object-cover" />
+                      ) : (
+                        (post.username?.[0] || '?').toUpperCase()
+                      )}
+                    </div>
+                    <div>
+                      <Link
+                        href={`/profile/${post.username}`}
+                        className="text-sm font-medium text-white/90 hover:text-[#f9cf00] transition-colors"
+                      >
+                        {post.username || '匿名'}
+                      </Link>
+                      <p className="text-xs text-white/40">{formatDate(post.createdAt)}</p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-4 text-sm text-white/60">
+                    <button onClick={handleToggleLike} disabled={interacting} className={`flex items-center gap-1 transition-colors ${liked ? 'text-[#f9cf00]' : 'hover:text-[#f9cf00]'}`}>
+                      <ThumbsUp className={`w-4 h-4 ${liked ? 'fill-current' : ''}`} /> {likeCount}
+                    </button>
+                    <span className="flex items-center gap-1">
+                      <Eye className="w-4 h-4" /> {post.viewCount}
+                    </span>
+                    <span className="flex items-center gap-1">
+                      <Heart className="w-4 h-4" /> {favoriteCount}
+                    </span>
+                    <span className="flex items-center gap-1">
+                      <MessageCircle className="w-4 h-4" /> {commentCount}
+                    </span>
+                    <span className="flex items-center gap-1">
+                      <Download className="w-4 h-4" /> {post.downloadCount ?? 0}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* ==================== Tab 栏 ==================== */}
+          <div className="glass-card mb-6 overflow-hidden">
+            <div className="flex border-b border-white/5">
+              {[
+                { key: 'info' as const,     label: '作品信息', icon: Info },
+                { key: 'images' as const,   label: '作品原图', icon: Images },
+                { key: 'comments' as const, label: '评论',     icon: MessageCircle },
+                { key: 'ratings' as const,  label: '作品评价', icon: Star },
+              ].map((t) => {
+                const Icon = t.icon;
+                const active = tab === t.key;
+                return (
+                  <button
+                    key={t.key}
+                    onClick={() => setTab(t.key)}
+                    className={`flex-1 flex items-center justify-center gap-2 px-4 py-4 text-sm font-medium transition-colors relative ${
+                      active ? 'text-[#f9cf00]' : 'text-white/60 hover:text-white'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4" />
+                    {t.label}
+                    {active && <span className="absolute bottom-0 left-1/4 right-1/4 h-0.5 bg-[#f9cf00] rounded-full" />}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* ==================== Tab: 作品信息 ==================== */}
+          {tab === 'info' && (
+          <div className="glass-card p-6 mb-6 relative">
+            <h2 className="text-lg font-semibold mb-4">作品信息</h2>
+            {post.description ? (
+              <p className="text-sm text-[#f2f2f2]/80 whitespace-pre-wrap leading-relaxed">
+                {post.description}
+              </p>
+            ) : (
+              <p className="text-sm text-[#f2f2f2]/40 italic">作者还没有填写作品介绍</p>
+            )}
+
+            {/* 作品标签 */}
+            <div className="mt-6 pt-6 border-t border-white/5">
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-sm text-[#f2f2f2]/60">作品标签</h3>
+                {(isAdmin || isMine) && (
+                  <button
+                    onClick={() => setShowTagEditor(true)}
+                    className="text-xs text-[#f9cf00] hover:text-[#e6bf00] transition-colors flex items-center gap-1"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    编辑标签
+                  </button>
+                )}
+              </div>
+
+              {post.tags && post.tags.length > 0 ? (
+                <div className="flex flex-wrap gap-2">
+                  {post.tags.map((tag) => (
+                    <div
+                      key={tag.id}
+                      className="flex items-center gap-1 px-3 py-1 rounded-full bg-[#f9cf00]/10 border border-[#f9cf00]/30 text-[#f9cf00] text-sm"
+                    >
+                      <Link href={`/community/posts?tagId=${tag.id}`} className="hover:underline">
+                        #{tag.name}
+                      </Link>
+                      {(isAdmin || isMine) && (
+                        <button
+                          onClick={async () => {
+                            if (!confirm(`移除标签「${tag.name}」？`)) return;
+                            try {
+                              await adminRemovePostTag(post.id, tag.id);
+                              loadDetail();
+                            } catch (e) { alert('操作失败'); }
+                          }}
+                          className="ml-0.5 hover:text-red-400 transition-colors"
+                          title="移除"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-white/30 italic">暂无标签</p>
+              )}
+
+              {isAdmin && showTagInput && (
+                <div className="flex gap-2 mt-3">
+                  <input
+                    type="text"
+                    value={newTagName}
+                    onChange={(e) => setNewTagName(e.target.value.slice(0, 20))}
+                    onKeyDown={async (e) => {
+                      if (e.key === 'Enter' && newTagName.trim()) {
+                        try {
+                          await adminAddPostTag(post.id, { name: newTagName.trim() });
+                          setNewTagName('');
+                          setShowTagInput(false);
+                          loadDetail();
+                        } catch (err) { alert('添加失败'); }
+                      }
+                    }}
+                    placeholder="输入标签名，回车添加"
+                    autoFocus
+                    className="flex-1 px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-sm outline-none focus:border-[#f9cf00] transition-colors"
+                  />
+                  <button
+                    onClick={async () => {
+                      if (!newTagName.trim()) return;
+                      try {
+                        await adminAddPostTag(post.id, { name: newTagName.trim() });
+                        setNewTagName('');
+                        setShowTagInput(false);
+                        loadDetail();
+                      } catch (err) { alert('添加失败'); }
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-[#f9cf00] text-black text-xs font-medium hover:bg-[#e6bf00]"
+                  >
+                    添加
+                  </button>
+                  <button
+                    onClick={() => { setShowTagInput(false); setNewTagName(''); }}
+                    className="px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-xs hover:bg-white/10"
+                  >
+                    取消
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+
+          )}
+
+          {/* ==================== Tab: 作品原图 ==================== */}
+          {tab === 'images' && files.length > 0 && (
+            <div className="glass-card p-6 mb-6 relative">
+              <h2 className="text-lg font-semibold mb-4">作品原图</h2>
+
+              {/* 大图 */}
+              <div className="relative rounded-xl bg-black/30 overflow-hidden mb-4">
+                <div className="relative aspect-[16/9] flex items-center justify-center">
+                  {currentImgUrl && (
+                    <img
+                      src={currentImgUrl}
+                      alt={currentImg?.name || post.title}
+                      className="max-w-full max-h-full object-contain cursor-zoom-in"
+                      onClick={() => setViewerSrc(currentImgUrl)}
+                    />
+                  )}
+                </div>
+
+                {/* 左右切换按钮（多图时显示） */}
+                {files.length > 1 && (
+                  <>
+                    <button
+                      onClick={() => setImageIndex((i) => (i - 1 + files.length) % files.length)}
+                      className="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/60 backdrop-blur flex items-center justify-center hover:bg-black/80 transition-colors"
+                    >
+                      <ChevronLeft className="w-5 h-5" />
+                    </button>
+                    <button
+                      onClick={() => setImageIndex((i) => (i + 1) % files.length)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/60 backdrop-blur flex items-center justify-center hover:bg-black/80 transition-colors"
+                    >
+                      <ChevronRight className="w-5 h-5" />
+                    </button>
+                    <div className="absolute bottom-3 right-3 px-3 py-1 rounded-full bg-black/60 backdrop-blur text-xs text-white/80">
+                      {imageIndex + 1} / {files.length}
+                    </div>
+                  </>
+                )}
+              </div>
+
+              {/* 缩略图 */}
+              {files.length > 1 && (
+                <div className="flex gap-2 overflow-x-auto pb-1">
+                  {files.map((f, i) => (
+                    <button
+                      key={f.id}
+                      onClick={() => setImageIndex(i)}
+                      className={`shrink-0 w-20 h-20 rounded-lg overflow-hidden border-2 transition-all ${
+                        i === imageIndex
+                          ? 'border-[#f9cf00] ring-2 ring-[#f9cf00]/30'
+                          : 'border-white/10 hover:border-white/30 opacity-70 hover:opacity-100'
+                      }`}
+                    >
+                      <img src={assetUrl(f.url)} alt="" className="w-full h-full object-cover" loading="lazy" />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ==================== Tab: 评论 ==================== */}
+          {tab === 'comments' && (
+          <div className="glass-card p-6 mb-6 relative">
+            <h2 className="text-lg font-semibold mb-4">
+              评论
+              <span className="text-sm text-[#f2f2f2]/40 ml-2 font-normal">{commentCount}</span>
+            </h2>
+
+            {token ? (
+              <div className="mb-6">
+                {replyTo && (
+                  <div className="flex items-center justify-between px-3 py-2 mb-2 rounded-lg bg-white/5 border border-white/10 text-xs text-[#f2f2f2]/60">
+                    <span className="flex items-center gap-1.5">
+                      <CornerDownRight className="w-3.5 h-3.5" />
+                      回复 @{replyTo.username || '匿名'}：{replyTo.content.slice(0, 30)}
+                      {replyTo.content.length > 30 && '...'}
+                    </span>
+                    <button onClick={() => setReplyTo(null)} className="hover:text-white transition-colors">
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+                <div className="flex gap-2">
+                  <textarea
+                    value={commentText}
+                    onChange={(e) => setCommentText(e.target.value.slice(0, 500))}
+                    placeholder={replyTo ? '写下你的回复...' : '说点什么吧...'}
+                    rows={2}
+                    maxLength={500}
+                    className="flex-1 px-4 py-2.5 rounded-lg bg-white/5 border border-white/10 text-white placeholder:text-white/30 outline-none focus:border-[#f9cf00] transition-colors resize-none text-sm"
+                  />
+                  <button
+                    onClick={handleSubmitComment}
+                    disabled={!commentText.trim() || submittingComment}
+                    className="px-4 rounded-lg bg-[#f9cf00] text-black font-medium text-sm hover:bg-[#e6bf00] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                  >
+                    {submittingComment ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+                  </button>
+                </div>
+                <p className="text-xs text-[#f2f2f2]/40 mt-2 text-right">
+                  {commentText.length} / 500
+                </p>
+              </div>
+            ) : (
+              <div className="mb-6 px-4 py-3 rounded-lg bg-white/5 border border-white/10 text-center text-sm text-[#f2f2f2]/60">
+                <Link href={`/login?redirect=/community/post/${postId}`} className="text-[#f9cf00] hover:underline">
+                  登录
+                </Link>
+                {' '}后可以发表评论
+              </div>
+            )}
+
+            {commentLoading && comments.length === 0 ? (
+              <div className="text-center py-8 text-[#f2f2f2]/40 text-sm">
+                <Loader2 className="w-4 h-4 animate-spin inline mr-2" /> 加载评论...
+              </div>
+            ) : comments.length === 0 ? (
+              <div className="text-center py-8 text-[#f2f2f2]/40 text-sm">
+                还没有评论，来抢沙发吧
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {comments.map((c) => (
+                  <CommentNode
+                    key={c.id}
+                    comment={c}
+                    onReply={(target) => {
+                      setReplyTo(target);
+                      document.querySelector('textarea')?.focus();
+                    }}
+                    onDelete={handleDeleteComment}
+                    isAdmin={isAdmin}
+                    onAdminHide={handleAdminHideComment}
+                    onAdminDelete={handleAdminDeleteComment}
+                    onAdminBan={handleAdminBanUser}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+
+          )}
+
+          {/* ==================== Tab: 作品评价 ==================== */}
+          {tab === 'ratings' && (
+          <div className="glass-card p-6">
+            <h2 className="text-lg font-semibold mb-6">作品评价</h2>
+
+            {ratingStats ? (
+              <>
+                {/* 图二布局：左综合分 + 中分布图 + 右推荐统计 */}
+                <div className="grid grid-cols-1 md:grid-cols-[240px_1fr_240px] gap-8 mb-8 pb-8 border-b border-white/5">
+                  {/* 左：综合分 */}
+                  <div>
+                    <div className="flex items-baseline gap-2 mb-2">
+                      <span className="text-5xl font-bold text-[#f9cf00] leading-none">
+                        {ratingStats.averageScore.toFixed(1)}
+                      </span>
+                      <span className="text-sm text-white/40">/ 10</span>
+                    </div>
+                    <div className="flex items-center gap-0.5 mb-3">
+                      {[1,2,3,4,5].map((n) => (
+                        <Star
+                          key={n}
+                          className={`w-4 h-4 ${
+                            n <= filledStars ? 'fill-[#f9cf00] text-[#f9cf00]' : 'text-white/15'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                    <p className="text-xs text-white/60">
+                      {ratingStats.totalCount} 人评分
+                      {ratingStats.commentCount > 0 && ` · ${ratingStats.commentCount} 人留了简评`}
+                    </p>
+                  </div>
+
+                  {/* 中：分数分布（竖条） */}
+                  <div>
+                    <p className="text-xs text-white/60 mb-4">分数分布</p>
+                    <div className="flex items-end justify-around gap-2 h-56">
+                      {[1,2,3,4,5,6,7,8,9,10].map((n) => {
+                        const count = ratingStats.distribution[String(n)] ?? 0;
+                        const h = (count / maxDistCount) * 100;
+                        return (
+                          <div key={n} className="flex flex-col items-center justify-end h-full">
+                            {count > 0 && (
+                              <span className="text-[10px] text-[#f9cf00] font-medium mb-1">{count}</span>
+                            )}
+                            <div
+                              className="w-3 max-w-[18px] rounded-t bg-gradient-to-t from-[#f9cf00]/60 to-[#f9cf00] transition-all"
+                              style={{
+                                height: count > 0 ? `${Math.max(h, 6)}%` : '3px',
+                                minHeight: count > 0 ? '6px' : '3px',
+                                background: count > 0 ? undefined : 'rgba(255,255,255,0.08)',
+                              }}
+                            />
+                            <span className="text-[10px] text-white/40 mt-1">{n}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* 右：推荐统计（进度条） */}
+                  <div>
+                    <p className="text-xs text-white/60 mb-4">评价分布</p>
+                    <div className="space-y-4">
+                      {[
+                        { key: 'recommend',     label: '推荐',   icon: CheckCircle2, color: 'text-green-400',   barColor: 'bg-green-400' },
+                        { key: 'neutral',       label: '一般',   icon: MinusCircle,  color: 'text-white/60',    barColor: 'bg-white/40' },
+                        { key: 'not_recommend', label: '不推荐', icon: XCircle,      color: 'text-red-400',     barColor: 'bg-red-400' },
+                      ].map((item) => {
+                        const count = ratingStats.recommendStats?.[item.key] ?? 0;
+                        const total = ratingStats.totalCount || 1;
+                        const pct = Math.round((count / total) * 100);
+                        const Icon = item.icon;
+                        return (
+                          <div key={item.key}>
+                            <div className="flex items-center justify-between mb-1.5 text-xs">
+                              <span className={`flex items-center gap-1.5 ${item.color}`}>
+                                <Icon className="w-3.5 h-3.5" />
+                                {item.label}
+                              </span>
+                              <span className="text-white/60">
+                                {count}/{ratingStats.totalCount} · {pct}%
+                              </span>
+                            </div>
+                            <div className="h-1.5 rounded-full bg-white/5 overflow-hidden">
+                              <div
+                                className={`h-full ${item.barColor} transition-all`}
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                {/* 我的评分 */}
+                {ratingStats.myRating && (
+                  <div className="mb-6 px-4 py-3 rounded-lg bg-[#f9cf00]/10 border border-[#f9cf00]/30">
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="text-xs text-[#f9cf00] font-medium">我的评分</span>
+                      <button
+                        onClick={() => setShowRatingModal(true)}
+                        className="text-xs text-[#f9cf00]/80 hover:text-[#f9cf00] transition-colors"
+                      >
+                        修改
+                      </button>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Star className="w-3.5 h-3.5 fill-[#f9cf00] text-[#f9cf00]" />
+                      <span className="text-sm font-bold text-[#f9cf00]">{ratingStats.myRating.score}</span>
+                      {ratingStats.myRating.content && (
+                        <span className="text-xs text-white/70 truncate">· {ratingStats.myRating.content}</span>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* 评分列表 */}
+                <h3 className="text-base font-medium mb-4">
+                  全部评分
+                  <span className="text-xs text-white/40 ml-2">({ratings.length})</span>
+                </h3>
+
+                {ratings.length === 0 ? (
+                  <div className="py-12 text-center text-[#f2f2f2]/40">
+                    <Star className="w-12 h-12 mx-auto mb-3 opacity-30" />
+                    <p className="text-sm mb-4">还没有人评分</p>
+                    {token && (
+                      <button
+                        onClick={() => {
+                          if (isMine) { alert('不能给自己的作品评分'); return; }
+                          setShowRatingModal(true);
+                        }}
+                        className="btn-primary"
+                      >
+                        <Star className="w-4 h-4" /> 写第一个评分
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {ratings.map((r) => (
+                      <div key={r.id} className="glass-card p-4">
+                        <div className="flex items-center justify-between mb-3">
+                          <div className="flex items-center gap-3">
+                            <div className="w-9 h-9 rounded-full bg-gradient-to-br from-[#f9cf00] to-[#ff9500] flex items-center justify-center text-black text-xs font-bold overflow-hidden">
+                              {r.userAvatar ? (
+                                <img src={assetUrl(r.userAvatar)} alt="" className="w-full h-full object-cover" />
+                              ) : (
+                                (r.username?.[0] || '?').toUpperCase()
+                              )}
+                            </div>
+                            <div>
+                              <p className="text-sm font-medium">{r.username || '匿名'}</p>
+                              <p className="text-xs text-white/40">{formatDate(r.createdAt)}</p>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <Star className="w-4 h-4 fill-[#f9cf00] text-[#f9cf00]" />
+                            <span className="text-lg font-bold text-[#f9cf00]">{r.score}</span>
+                          </div>
+                        </div>
+                        {r.content && (
+                          <p className="text-sm text-white/70 whitespace-pre-wrap break-words">
+                            {r.content}
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="py-12 text-center text-[#f2f2f2]/40 text-sm">加载中...</div>
+            )}
+          </div>
+          )}
+        </div>
+      </main>
+
+      {/* ==================== 收藏夹弹窗 ==================== */}
+      {showFolderPicker && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm px-4"
+          onClick={() => setShowFolderPicker(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-[#15161a] border border-white/10 shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-5 py-4 border-b border-white/5">
+              <h3 className="font-medium">收藏到...</h3>
+              <button onClick={() => setShowFolderPicker(false)} className="p-1 rounded hover:bg-white/10 text-white/50 hover:text-white transition-colors">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="max-h-80 overflow-y-auto p-2">
+              <button
+                onClick={() => handleSelectFolder(null)}
+                className="w-full flex items-center gap-3 px-3 py-3 rounded-lg hover:bg-white/5 text-left transition-colors"
+              >
+                <div className="w-10 h-10 rounded-lg bg-red-500/10 flex items-center justify-center shrink-0">
+                  <Heart className="w-5 h-5 text-red-400" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium">默认收藏夹</p>
+                  <p className="text-xs text-white/40">未分类的收藏</p>
+                </div>
+              </button>
+
+              {folderLoading ? (
+                <div className="text-center py-8 text-white/40 text-sm">
+                  <Loader2 className="w-4 h-4 animate-spin inline mr-2" /> 加载中...
+                </div>
+              ) : (
+                folders.map((f) => (
+                  <button
+                    key={f.id}
+                    onClick={() => handleSelectFolder(f.id)}
+                    className="w-full flex items-center gap-3 px-3 py-3 rounded-lg hover:bg-white/5 text-left transition-colors"
+                  >
+                    <div className="w-10 h-10 rounded-lg bg-white/5 flex items-center justify-center shrink-0">
+                      <Heart className="w-5 h-5 text-white/60" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium truncate">{f.name}</p>
+                      <p className="text-xs text-white/40">
+                        {f.itemCount} 个作品{f.isPublic ? ' · 公开' : ''}
+                      </p>
+                    </div>
+                  </button>
+                ))
+              )}
+            </div>
+
+            <div className="border-t border-white/5 p-4">
+              {creatingFolder ? (
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={newFolderName}
+                    onChange={(e) => setNewFolderName(e.target.value.slice(0, 64))}
+                    onKeyDown={(e) => { if (e.key === 'Enter') handleCreateAndFavorite(); }}
+                    placeholder="输入收藏夹名称"
+                    autoFocus
+                    className="flex-1 px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-sm outline-none focus:border-[#f9cf00] transition-colors"
+                  />
+                  <button
+                    onClick={handleCreateAndFavorite}
+                    disabled={!newFolderName.trim()}
+                    className="px-4 rounded-lg bg-[#f9cf00] text-black text-sm font-medium hover:bg-[#e6bf00] disabled:opacity-40 transition-colors"
+                  >
+                    创建并收藏
+                  </button>
+                </div>
+              ) : (
+                <button
+                  onClick={() => setCreatingFolder(true)}
+                  className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-white/5 border border-white/10 hover:bg-white/10 text-sm transition-colors"
+                >
+                  <FolderPlus className="w-4 h-4" />
+                  新建收藏夹
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== 评分弹窗 ==================== */}
+      {showRatingModal && (
+        <RatingModal
+          existing={ratingStats?.myRating ?? null}
+          onSubmit={handleSubmitRating}
+          onDelete={ratingStats?.myRating ? handleDeleteRating : undefined}
+          onClose={() => setShowRatingModal(false)}
+        />
+      )}
+
+      {/* ==================== 评分分布弹窗 ==================== */}
+            {showTagEditor && post && (
+        <TagEditorModal
+          postId={post.id}
+          currentTags={post.tags || []}
+          onClose={() => setShowTagEditor(false)}
+          onUpdated={() => {
+            getPostDetail(post.id).then((res) => {
+              setPost(res);
+              setRatingStats((s) => s);
+            }).catch(() => {});
+          }}
+        />
+      )}
+{showDistribution && ratingStats && (
+        <RatingDistributionModal
+          stats={ratingStats}
+          onClose={() => setShowDistribution(false)}
+        />
+      )}
+
+      {/* ==================== 图片查看器 ==================== */}
+      {viewerSrc && (
+        <ImageViewer
+          src={viewerSrc}
+          alt={post.title}
+          onClose={() => setViewerSrc(null)}
+        />
+      )}
+
+      {/* ==================== 删除确认弹窗 ==================== */}
+      <ConfirmDialog
+        open={showDeleteConfirm}
+        title="确认删除"
+        message={`确认删除《${post.title}》？`}
+        hint="此操作不可恢复"
+        thumbnailUrl={coverUrl || undefined}
+        confirmText="删除"
+        danger
+        onConfirm={handleDeletePost}
+        onCancel={() => setShowDeleteConfirm(false)}
+      />
+    </>
+  );
+}
+
+// ==================== 评论节点 ====================
+
+function CommentNode({
+  comment,
+  onReply,
+  onDelete,
+  isAdmin = false,
+  onAdminHide,
+  onAdminDelete,
+  onAdminBan,
+  isReply = false,
+}: {
+  comment: CommentItem;
+  onReply: (c: CommentItem) => void;
+  onDelete: (id: number) => void;
+  isAdmin?: boolean;
+  onAdminHide?: (id: number) => void;
+  onAdminDelete?: (id: number) => void;
+  onAdminBan?: (userId: number) => void;
+  isReply?: boolean;
+}) {
+
+  const formatTime = (iso: string) => {
+    const d = new Date(iso);
+    const now = new Date();
+    const diff = (now.getTime() - d.getTime()) / 1000;
+    if (diff < 60) return '刚刚';
+    if (diff < 3600) return `${Math.floor(diff / 60)} 分钟前`;
+    if (diff < 86400) return `${Math.floor(diff / 3600)} 小时前`;
+    if (diff < 604800) return `${Math.floor(diff / 86400)} 天前`;
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+  return (
+    <div className={isReply ? 'ml-10 mt-3' : ''}>
+      <div className="flex gap-3">
+        <div className="w-8 h-8 rounded-full bg-gradient-to-br from-[#f9cf00] to-[#ff9500] flex items-center justify-center text-black text-xs font-bold overflow-hidden shrink-0">
+          {comment.userAvatar ? (
+            <img src={assetUrl(comment.userAvatar)} alt="" className="w-full h-full object-cover" />
+          ) : (
+            (comment.username?.[0] || '?').toUpperCase()
+          )}
+        </div>
+
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2 mb-1">
+            <Link href={`/profile/${comment.username}`} className="text-sm font-medium text-white/90 hover:text-[#f9cf00] transition-colors">
+              {comment.username || '匿名'}
+            </Link>
+            <span className="text-xs text-[#f2f2f2]/40">{formatTime(comment.createdAt)}</span>
+          </div>
+          <p className="text-sm text-[#f2f2f2]/80 whitespace-pre-wrap break-words mb-2">
+            {comment.content}
+          </p>
+          <div className="flex items-center gap-3 text-xs">
+            {!isReply && (
+              <button
+                onClick={() => onReply(comment)}
+                className="text-[#f2f2f2]/50 hover:text-[#f9cf00] transition-colors"
+              >
+                回复
+              </button>
+            )}
+            {comment.mine && (
+              <button
+                onClick={() => onDelete(comment.id)}
+                className="text-[#f2f2f2]/50 hover:text-red-400 transition-colors"
+              >
+                删除
+              </button>
+            )}
+            {isAdmin && onAdminHide && (
+              <button
+                onClick={() => onAdminHide(comment.id)}
+                className="text-yellow-400/70 hover:text-yellow-400 transition-colors"
+              >
+                隐藏
+              </button>
+            )}
+            {isAdmin && onAdminDelete && (
+              <button
+                onClick={() => onAdminDelete(comment.id)}
+                className="text-red-400/70 hover:text-red-400 transition-colors"
+              >
+                删除
+              </button>
+            )}
+            {isAdmin && onAdminBan && (
+              <button
+                onClick={() => onAdminBan(comment.userId)}
+                className="text-red-400/70 hover:text-red-400 transition-colors"
+              >
+                封禁该用户
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {comment.replies && comment.replies.length > 0 && (
+        <div className="border-l border-white/5">
+          {comment.replies.map((r) => (
+            <CommentNode
+              key={r.id}
+              comment={r}
+              onReply={onReply}
+              onDelete={onDelete}
+              isAdmin={isAdmin}
+              onAdminHide={onAdminHide}
+              onAdminDelete={onAdminDelete}
+              onAdminBan={onAdminBan}
+              isReply
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -6,6 +6,7 @@ import com.svgplatform.security.RestAuthenticationEntryPoint;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -38,6 +39,7 @@ public class SecurityConfig {
                 .accessDeniedHandler(restAccessDeniedHandler)
             )
             .authorizeHttpRequests(auth -> auth
+                // 基础白名单
                 .requestMatchers(
                     "/api/health",
                     "/api/auth/register",
@@ -48,6 +50,24 @@ public class SecurityConfig {
                     "/static/**",
                     "/error"
                 ).permitAll()
+
+                // 社区读接口（广场、详情、排行、某用户作品、评论列表）公开
+                .requestMatchers(HttpMethod.GET, "/api/community/posts", "/api/community/posts/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/community/tags/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/community/posts/*/ratings").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/community/posts/*/ratings/stats").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/community/search/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/site-config/announcement").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/stats/overview").permitAll()
+
+                // 浏览量上报：未登录也可调用
+                .requestMatchers(HttpMethod.POST, "/api/community/posts/*/view").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/community/posts/*/download").permitAll()
+
+                // 管理员专用接口
+                .requestMatchers("/api/admin/**").hasRole("ADMIN")
+
+                // 其余全部需要登录
                 .anyRequest().authenticated()
             )
             .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
@@ -63,7 +83,11 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOrigins(List.of("http://localhost:3000"));
+        String corsOrigins = System.getenv("CORS_ORIGINS");
+        if (corsOrigins == null || corsOrigins.isEmpty()) {
+            corsOrigins = "http://localhost:3000";
+        }
+        config.setAllowedOrigins(List.of(corsOrigins.split(",")));
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
         config.setAllowedHeaders(List.of("*"));
         config.setAllowCredentials(true);

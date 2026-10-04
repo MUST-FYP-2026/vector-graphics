@@ -141,3 +141,22 @@ html, body {
   border-color: var(--primary);
   background: rgba(255, 255, 255, 0.06);
 }
+
+/* ==================== 背景动画 ==================== */
+
+/**
+ * 让页面内容浮在背景之上。
+ * 不设置 body 背景色，让 attractor-background 的 canvas 透出来。
+ */
+body {
+  background: transparent !important;
+}
+
+/* 抽屉滑入动画 */
+@keyframes slideInRight {
+  from { transform: translateX(100%); opacity: 0; }
+  to   { transform: translateX(0);    opacity: 1; }
+}
+.bg-drawer-enter {
+  animation: slideInRight 0.25s ease-out;
+}

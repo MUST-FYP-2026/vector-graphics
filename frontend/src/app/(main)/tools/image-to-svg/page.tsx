@@ -1,18 +1,23 @@
-﻿'use client';
+'use client';
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useDropzone } from 'react-dropzone';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Header } from '@/components/layout/header';
 import { ImageViewer } from '@/components/image-viewer';
 import { ParticleProgress } from '@/components/particle-progress';
 import { convertImage } from '@/lib/api/conversion';
+import { getMyFiles } from '@/lib/api/files';
 import { assetUrl } from '@/lib/api/client';
 import { downloadFile } from '@/lib/utils';
 import { preloadImage } from '@/lib/utils/preload';
+import { MIN_PROGRESS_MS, PROGRESS_FINISH_BUFFER_MS } from '@/lib/constants';
 import { useAuthStore } from '@/stores/auth-store';
 import type { ConvertResponse } from '@/types/api';
-import { ImagePlus, FolderUp, Download, X, ArrowRight, Loader2, ZoomIn, RefreshCw, Sparkles, Clock, StopCircle } from 'lucide-react';
+import { ImagePlus, FolderUp, Download, X, ArrowRight, Loader2, ZoomIn, RefreshCw, Sparkles, Clock, StopCircle, Check, FileImage } from 'lucide-react';
+import { SvgToPngPanel } from '@/components/svg-to-png-panel';
+import { SaveNameDialog } from '@/components/save-name-dialog';
+import { commitFile } from '@/lib/api/files';
 
 const MODES = {
   standard: {
@@ -39,12 +44,12 @@ const MODES = {
     output: '文件中等，细节丰富',
     estimate: '约 5-30 秒',
     params: {
-      color_precision: 7,
-      layer_difference: 10,
-      length_threshold: 3.0,
-      filter_speckle: 2,
+      color_precision: 8,
+      layer_difference: 6,
+      length_threshold: 2.0,
+      filter_speckle: 4,
       max_iterations: 20,
-      splice_threshold: 35,
+      splice_threshold: 30,
     },
   },
   ultra: {
@@ -56,9 +61,9 @@ const MODES = {
     estimate: '约 1-3 分钟',
     params: {
       color_precision: 8,
-      layer_difference: 2,
-      length_threshold: 1.2,
-      filter_speckle: 0,
+      layer_difference: 4,
+      length_threshold: 1.5,
+      filter_speckle: 2,
       max_iterations: 30,
       splice_threshold: 20,
     },
@@ -117,6 +122,19 @@ function ModeSelector({ value, onChange }: { value: ModeKey; onChange: (v: ModeK
 
 export default function ImageToSvgPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const tabParam = searchParams.get('tab');
+  const fileIdParam = searchParams.get('fileId');
+  const [initialSvgContent, setInitialSvgContent] = useState('');
+  const [initialSvgName, setInitialSvgName] = useState('');
+  const initialTab: 'img2svg' | 'svg2png' =
+    tabParam === 'svg2png' ? 'svg2png' : 'img2svg';
+  const [tab, setTab] = useState<'img2svg' | 'svg2png'>(initialTab);
+  // 命名对话框
+  const [dialogMode, setDialogMode] = useState<'download' | 'save' | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [savedMsg, setSavedMsg] = useState<string>('');
+  const [saved, setSaved] = useState(false);
   const token = useAuthStore((s) => s.token);
   const [mode, setMode] = useState<ModeKey>('standard');
   const [file, setFile] = useState<File | null>(null);
@@ -134,6 +152,47 @@ export default function ImageToSvgPage() {
   const abortRef = useRef<AbortController | null>(null);
   const pendingResultRef = useRef<ConvertResponse | null>(null);
   const progressTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // URL 的 tab 参数变化时同步 state（导航栏切换 tab 时生效）
+  useEffect(() => {
+    const newTab = tabParam === 'svg2png' ? 'svg2png' : 'img2svg';
+    setTab(newTab);
+  }, [tabParam]);
+
+  // 需求 8：从 URL 的 fileId 加载文件
+  useEffect(() => {
+    if (!fileIdParam || !token) return;
+    const id = Number(fileIdParam);
+    if (isNaN(id)) return;
+
+    (async () => {
+      try {
+        const allFiles = await getMyFiles();
+        const found = allFiles.find((x) => x.id === id);
+        if (!found) {
+          setError('文件不存在');
+          return;
+        }
+
+        if (tab === 'img2svg') {
+          const url = assetUrl(found.originalUrl);
+          const res = await fetch(url);
+          const blob = await res.blob();
+          const fileObj = new File([blob], found.name, { type: blob.type });
+          setFile(fileObj);
+          setPreview(URL.createObjectURL(blob));
+        } else if (tab === 'svg2png' && found.svgUrl) {
+          const res = await fetch(assetUrl(found.svgUrl));
+          const text = await res.text();
+          setInitialSvgContent(text);
+          setInitialSvgName(found.name.replace(/\.svg$/i, ''));
+        }
+      } catch {
+        setError('加载文件失败');
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fileIdParam, tab, token]);
 
   const onDrop = useCallback((accepted: File[]) => {
     const f = accepted[0];
@@ -192,10 +251,16 @@ export default function ImageToSvgPage() {
           await Promise.all([preloadImage(assetUrl(res.originalUrl)), preloadImage(assetUrl(res.svgUrl))]);
         } catch (err) { console.warn('预加载失败', err); }
         // 进度到 100%，粒子开始重组
+        // 保底补差：等进度条动画至少播完 MIN_PROGRESS_MS
+        const elapsed = Date.now() - startTime;
+        const remaining = Math.max(0, MIN_PROGRESS_MS - elapsed);
+        if (remaining > 0) {
+          await new Promise((r) => setTimeout(r, remaining));
+        }
+        // 进度到 100%，粒子开始重组
         setProgress(100);
-        // 等 2.2 秒（粒子重组 1.5s + 缓冲），然后直接显示结果
-        await new Promise((r) => setTimeout(r, 4000));
-        // 直接 setResult，不依赖 onRegatherComplete 回调
+        // 缓冲，让用户看到 100%
+        await new Promise((r) => setTimeout(r, PROGRESS_FINISH_BUFFER_MS));
         setResult(res);
         setShowProgress(false);
         setLoading(false);
@@ -259,21 +324,62 @@ export default function ImageToSvgPage() {
     setLoading(false);
   };
 
-  const handleDownloadSvg = async (e: React.MouseEvent) => {
+  const handleDownloadSvg = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!result?.svgUrl) return;
-    setDownloading(true);
-    try { await downloadFile(assetUrl(result.svgUrl), 'output.svg'); }
-    catch (err) { alert(err instanceof Error ? err.message : '下载失败'); }
-    finally { setDownloading(false); }
+    setDialogMode('download');
   };
 
-  const clearAll = () => { setFile(null); setPreview(''); setResult(null); setError(''); };
+  const handleSaveClick = () => {
+    if (!result?.fileId) return;
+    setDialogMode('save');
+  };
+
+  const handleDialogConfirm = async (finalName: string) => {
+    if (!result) return;
+    const mode = dialogMode;
+    setDialogMode(null);
+
+    if (mode === 'download') {
+      setDownloading(true);
+      try {
+        const name = finalName.endsWith('.svg') ? finalName : `${finalName}.svg`;
+        await downloadFile(assetUrl(result.svgUrl!), name);
+      } catch (err) {
+        alert(err instanceof Error ? err.message : '下载失败');
+      } finally {
+        setDownloading(false);
+      }
+      return;
+    }
+
+    if (mode === 'save') {
+      setSaving(true);
+      try {
+        const name = finalName.endsWith('.svg') ? finalName : `${finalName}.svg`;
+        await commitFile(result.fileId, name);
+        setSavedMsg('已保存到我的文件');
+        setSaved(true);
+      } catch (err) {
+        alert(err instanceof Error ? err.message : '保存失败');
+      } finally {
+        setSaving(false);
+      }
+    }
+  };
+
+  const handleDialogCancel = () => setDialogMode(null);
+
+  const clearAll = () => { setFile(null); setPreview(''); setResult(null); setError(''); setSaved(false); setSavedMsg(''); };
   const openViewer = (src: string, download?: string) => { setViewerSrc(src); setViewerDownload(download); };
 
   return (
     <>
       <Header />
+
+
+      {tab === 'img2svg' && (
+      <>
       <main className="min-h-screen py-12 px-6 relative">
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[400px] bg-[#f9cf00]/5 blur-[120px] rounded-full pointer-events-none" />
 
@@ -296,10 +402,25 @@ export default function ImageToSvgPage() {
                 <div className="py-16 px-6">
                   {preview ? (
                     <div className="relative">
-                      <img src={preview} alt="预览" className="max-h-96 mx-auto rounded-xl" />
+                      <img
+                        src={preview}
+                        alt="预览"
+                        className={`max-h-96 mx-auto rounded-xl transition-all ${error ? 'opacity-40' : ''}`}
+                      />
+                      {error && (
+                        <button
+                          onClick={(e) => { e.stopPropagation(); handleConvert(e); }}
+                          className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/50 rounded-xl group/retry"
+                        >
+                          <div className="w-16 h-16 rounded-full bg-[#f9cf00]/20 border-2 border-[#f9cf00] flex items-center justify-center group-hover/retry:bg-[#f9cf00]/30 transition-colors">
+                            <RefreshCw className="w-7 h-7 text-[#f9cf00]" />
+                          </div>
+                          <span className="text-white font-medium">点击重试</span>
+                        </button>
+                      )}
                       <button
                         onClick={(e) => { e.stopPropagation(); clearAll(); }}
-                        className="absolute top-2 right-2 w-8 h-8 rounded-full bg-black/60 backdrop-blur flex items-center justify-center hover:bg-black/80 transition-colors"
+                        className="absolute top-2 right-2 w-8 h-8 rounded-full bg-black/60 backdrop-blur flex items-center justify-center hover:bg-black/80 transition-colors z-10"
                       >
                         <X className="w-4 h-4" />
                       </button>
@@ -325,7 +446,7 @@ export default function ImageToSvgPage() {
                   <ModeSelector value={mode} onChange={setMode} />
                   <div className="flex items-center gap-4 ml-auto">
                     {file && <span className="text-xs text-[#f2f2f2]/50 truncate max-w-[240px]">{file.name} · {(file.size / 1024).toFixed(1)} KB</span>}
-                    <button onClick={handleConvert} disabled={loading || !file} className="btn-primary">
+                    <button onClick={handleConvert} disabled={loading || !file || !!error} className="btn-primary">
                       {loading ? <><Loader2 className="w-4 h-4 animate-spin" /> 转换中</> : <>开始生成 <ArrowRight className="w-4 h-4" /></>}
                     </button>
                   </div>
@@ -349,14 +470,14 @@ export default function ImageToSvgPage() {
                 <div className="flex flex-col">
                   <p className="text-sm text-[#f2f2f2]/50 mb-3">原图</p>
                   <div className="relative rounded-xl overflow-hidden border border-white/10 bg-white/5 cursor-zoom-in group" style={{ aspectRatio: '1 / 1' }} onClick={() => openViewer(assetUrl(result.originalUrl)!)}>
-                    <img src={assetUrl(result.originalUrl)} alt="原图" loading="lazy" decoding="async" className="absolute inset-0 w-full h-full object-contain p-2" />
+                    <img src={assetUrl(result.originalUrl)} alt="原图" decoding="async" className="absolute inset-0 w-full h-full object-contain p-2" />
                     <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100"><ZoomIn className="w-6 h-6" /></div>
                   </div>
                 </div>
                 <div className="flex flex-col">
                   <p className="text-sm text-[#f2f2f2]/50 mb-3">SVG</p>
                   <div className="relative rounded-xl overflow-hidden border border-white/10 bg-white/5 cursor-zoom-in group" style={{ aspectRatio: '1 / 1' }} onClick={() => openViewer(assetUrl(result.svgUrl)!, assetUrl(result.svgUrl)!)}>
-                    <img src={assetUrl(result.svgUrl)} alt="SVG" loading="lazy" decoding="async" className="absolute inset-0 w-full h-full object-contain p-2" />
+                    <img src={assetUrl(result.svgUrl)} alt="SVG" decoding="async" className="absolute inset-0 w-full h-full object-contain p-2" />
                     <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100"><ZoomIn className="w-6 h-6" /></div>
                   </div>
                 </div>
@@ -366,8 +487,26 @@ export default function ImageToSvgPage() {
                 <button onClick={handleDownloadSvg} disabled={downloading} className="btn-primary">
                   {downloading ? <><Loader2 className="w-4 h-4 animate-spin" /> 下载中</> : <><Download className="w-4 h-4" /> 下载 SVG</>}
                 </button>
-                <button onClick={() => router.push('/my/files')} className="btn-secondary">查看我的文件</button>
+                <button
+                  onClick={handleSaveClick}
+                  disabled={saving || saved}
+                  className="btn-secondary disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {saving ? (
+                    <><Loader2 className="w-4 h-4 animate-spin" /> 保存中</>
+                  ) : saved ? (
+                    <><Check className="w-4 h-4" /> 已保存</>
+                  ) : (
+                    <><Sparkles className="w-4 h-4" /> 保存到我的文件</>
+                  )}
+                </button>
               </div>
+
+              {savedMsg && (
+                <div className="mt-3 px-4 py-2 rounded-lg bg-[#f9cf00]/10 border border-[#f9cf00]/30 text-[#f9cf00] text-sm text-center">
+                  {savedMsg}
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -398,8 +537,43 @@ export default function ImageToSvgPage() {
           </div>
         </div>
       )}
+      </>
+      )}
+
+      {tab === 'svg2png' && (
+      <>
+      <main className="min-h-screen py-12 px-6 relative">
+        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[400px] bg-[#f9cf00]/5 blur-[120px] rounded-full pointer-events-none" />
+
+        <div className="relative max-w-5xl mx-auto">
+          <div className="text-center mb-10">
+            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/5 border border-white/10 text-sm text-[#f2f2f2]/70 mb-4">
+              <FileImage className="w-4 h-4 text-[#f9cf00]" /> SVG 位图导出
+            </div>
+            <h1 className="text-3xl md:text-4xl font-bold mb-3">SVG 转 PNG</h1>
+            <p className="text-[#f2f2f2]/50">上传 SVG，导出为多倍分辨率位图</p>
+          </div>
+
+          <SvgToPngPanel initialSvgContent={initialSvgContent} initialName={initialSvgName} />
+        </div>
+      </main>
+      </>
+      )}
 
       {viewerSrc && <ImageViewer src={viewerSrc} alt="预览" downloadUrl={viewerDownload} onClose={() => setViewerSrc(null)} />}
+
+      <SaveNameDialog
+        open={dialogMode !== null}
+        defaultName={
+          result
+            ? (result.originalUrl?.split('/').pop()?.replace(/\.[^.]+$/, '') || 'result') + '.svg'
+            : 'result.svg'
+        }
+        title={dialogMode === 'save' ? '保存到我的文件' : '下载 SVG'}
+        confirmText={dialogMode === 'save' ? '保存' : '下载'}
+        onConfirm={handleDialogConfirm}
+        onCancel={handleDialogCancel}
+      />
     </>
   );
 }
