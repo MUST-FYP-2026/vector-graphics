@@ -7,7 +7,7 @@
  * 与「SVG 编辑器」区分：编辑器针对已有文件改形状，画板针对从零创建。
  */
 
-import { useRef, useState, useCallback } from 'react';
+import { useRef, useState, useCallback, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Header } from '@/components/layout/header';
 import {
@@ -18,7 +18,10 @@ import {
   type DrawCanvasHandle,
   type NewShape,
 } from '@/components/svg-canvas/draw-canvas';
-import { saveSvg } from '@/lib/api/files';
+import { saveSvg, getMyFiles } from '@/lib/api/files';
+import { assetUrl } from '@/lib/api/client';
+import type { FileItem } from '@/types/api';
+import { SHAPE_CATEGORIES } from '@/lib/shape-templates';
 import {
   MousePointer2,
   Circle,
@@ -46,6 +49,9 @@ import {
   Palette,
   ArrowUp,
   ArrowDown,
+  Upload,
+  FileImage,
+  FolderOpen,
 } from 'lucide-react';
 
 const EMPTY_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + CANVAS_W + ' ' + CANVAS_H + '" width="' + CANVAS_W + '" height="' + CANVAS_H + '"></svg>';
@@ -67,6 +73,12 @@ const MAX_HISTORY = 50;
 export default function SvgCanvasPage() {
   const router = useRouter();
   const canvasRef = useRef<DrawCanvasHandle>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const importMenuRef = useRef<HTMLDivElement>(null);
+  const [importMenuOpen, setImportMenuOpen] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [myFiles, setMyFiles] = useState<FileItem[]>([]);
+  const [loadingPicker, setLoadingPicker] = useState(false);
   const [tool, setTool] = useState<DrawTool>('circle');
   const [svgContent, setSvgContent] = useState<string>(EMPTY_SVG);
   const [canvasKey, setCanvasKey] = useState(0);
@@ -85,6 +97,9 @@ export default function SvgCanvasPage() {
   const [sidePanelOpen, setSidePanelOpen] = useState(false);
   /** 图形下拉菜单开关 */
   const [shapeMenuOpen, setShapeMenuOpen] = useState(false);
+  const [shapeKey, setShapeKey] = useState<string>('circle');
+  const [layersCollapsed, setLayersCollapsed] = useState(false);
+  const [styleCollapsed, setStyleCollapsed] = useState(false);
   const [msg, setMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const canUndo = histIdx > 0;
@@ -159,6 +174,65 @@ export default function SvgCanvasPage() {
   };
 
   /** 删除选中元素（由 DrawCanvas 暴露） */
+  /** 点击外部关闭导入下拉 */
+  useEffect(() => {
+    const handler = (e: MouseEvent) => {
+      if (importMenuRef.current && !importMenuRef.current.contains(e.target as Node)) {
+        setImportMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, []);
+
+  /** 打开"我的文件"选择器 */
+  const handleOpenFilePicker = async () => {
+    setPickerOpen(true);
+    setLoadingPicker(true);
+    try {
+      const files = await getMyFiles();
+      setMyFiles(files.filter((f) => f.svgUrl && f.name.toLowerCase().endsWith('.svg')));
+    } catch (err) {
+      setMsg({ type: 'err', text: '加载文件列表失败' });
+    } finally {
+      setLoadingPicker(false);
+    }
+  };
+
+  /** 从"我的文件"选一个导入 */
+  const handlePickFromMine = async (f: FileItem) => {
+    if (!f.svgUrl) return;
+    try {
+      const res = await fetch(assetUrl(f.svgUrl));
+      const text = await res.text();
+      setSvgContent(text);
+      setCanvasKey((k) => k + 1);
+      setPickerOpen(false);
+      setMsg({ type: 'ok', text: '已导入：' + f.name });
+    } catch (err) {
+      setMsg({ type: 'err', text: '加载文件内容失败' });
+    }
+  };
+
+  /** 导入 SVG 文件 */
+  const handleImportSvg = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = '';
+    try {
+      const text = await file.text();
+      if (!text.includes('<svg')) {
+        setMsg({ type: 'err', text: '不是有效的 SVG 文件' });
+        return;
+      }
+      setSvgContent(text);
+      setCanvasKey((k) => k + 1);
+      setMsg({ type: 'ok', text: '已导入：' + file.name });
+    } catch (err) {
+      setMsg({ type: 'err', text: '导入失败：' + (err instanceof Error ? err.message : '未知错误') });
+    }
+  };
+
   const handleDeleteSelected = () => {
     canvasRef.current?.deleteSelected();
   };
@@ -220,40 +294,81 @@ export default function SvgCanvasPage() {
 
           {/* 图形下拉 */}
           <div className="relative">
-            {(() => {
-              const cur = SHAPE_TOOLS.find((t) => t.key === tool);
-              const CurIcon = cur ? cur.icon : Square;
-              const curLabel = cur ? cur.label : "图形";
-              return (
-                <button
-                  onClick={() => setShapeMenuOpen((v) => !v)}
-                  className={"px-3 py-2 rounded-lg text-xs flex items-center gap-1.5 transition-colors " + (cur ? "bg-[#f9cf00]/15 border border-[#f9cf00]/50 text-[#f9cf00]" : "bg-white/5 border border-white/10 text-white/70 hover:bg-white/10")}
-                >
-                  <CurIcon className="w-3.5 h-3.5" />
-                  {curLabel}
-                  <ChevronDown className="w-3 h-3" />
-                </button>
-              );
-            })()}
+            <button
+              onClick={() => setShapeMenuOpen((v) => !v)}
+              className={"px-3 py-2 rounded-lg text-xs flex items-center gap-1.5 transition-colors " + (tool === 'shape' ? "bg-[#f9cf00]/15 border border-[#f9cf00]/50 text-[#f9cf00]" : "bg-white/5 border border-white/10 text-white/70 hover:bg-white/10")}
+            >
+              <Square className="w-3.5 h-3.5" />
+              {(() => {
+                const cur = SHAPE_CATEGORIES.flatMap((c) => c.shapes).find((s) => s.key === shapeKey);
+                return cur ? cur.label : '形状';
+              })()}
+              <ChevronDown className="w-3 h-3" />
+            </button>
             {shapeMenuOpen && (
-              <div className="absolute top-full left-0 mt-1 z-[100] bg-white rounded-lg shadow-2xl border border-gray-200 py-1 min-w-[120px]">
-                {SHAPE_TOOLS.map(({ key, label, icon: Icon }) => (
-                  <button
-                    key={key}
-                    onClick={() => { setTool(key); setShapeMenuOpen(false); }}
-                    className={"w-full flex items-center gap-2 px-3 py-1.5 text-xs text-left transition-colors " + (tool === key ? "bg-amber-50 text-amber-600" : "text-gray-700 hover:bg-gray-50")}
-                  >
-                    <Icon className="w-3.5 h-3.5" />
-                    {label}
-                  </button>
+              <div className="absolute top-full left-0 mt-1 z-[100] bg-[#15161a] rounded-lg shadow-2xl border border-white/10 py-2 w-[220px] max-h-[520px] overflow-y-auto">
+                {SHAPE_CATEGORIES.map((cat) => (
+                  <div key={cat.name} className="px-2 py-1.5 border-b border-white/10 last:border-b-0">
+                    <div className="text-[11px] font-medium text-white/60 mb-2">{cat.name}</div>
+                    <div className="flex flex-wrap gap-0">
+                      {cat.shapes.map((s) => (
+                        <button
+                          key={s.key}
+                          onClick={() => {
+                            setTool('shape');
+                            setShapeKey(s.key);
+                            setShapeMenuOpen(false);
+                          }}
+                          className={"w-7 h-7 rounded-md flex items-center justify-center transition-colors border " + (shapeKey === s.key && tool === 'shape' ? "bg-[#f9cf00]/15 border-[#f9cf00]/60 text-[#f9cf00]" : "border-transparent text-white/60 hover:bg-white/10 hover:text-white/90")}
+                          title={s.label}
+                        >
+                          <ShapePreviewMini shapeKey={s.key} />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 ))}
               </div>
             )}
           </div>
 
-          {renderToolButton({ key: "text", label: "文字", icon: Type })}
-
           <span className="w-px h-6 bg-white/10 mx-1" />
+
+          <div className="relative" ref={importMenuRef}>
+            <button
+              onClick={() => setImportMenuOpen((v) => !v)}
+              className="px-2.5 py-2 rounded-lg bg-white/5 border border-white/10 text-white/70 text-xs hover:bg-white/10 transition-colors flex items-center gap-1"
+              title="导入 SVG"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              导入
+              <ChevronDown className="w-3 h-3" />
+            </button>
+            {importMenuOpen && (
+              <div className="absolute top-full left-0 mt-1 z-[100] bg-[#15161a] rounded-lg shadow-2xl border border-white/10 py-1 min-w-[160px]">
+                <button
+                  onClick={() => {
+                    setImportMenuOpen(false);
+                    fileInputRef.current?.click();
+                  }}
+                  className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-white/80 hover:bg-white/5 text-left"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  从本地导入
+                </button>
+                <button
+                  onClick={() => {
+                    setImportMenuOpen(false);
+                    handleOpenFilePicker();
+                  }}
+                  className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-white/80 hover:bg-white/5 text-left"
+                >
+                  <FolderOpen className="w-3.5 h-3.5" />
+                  从我的文件导入
+                </button>
+              </div>
+            )}
+          </div>
 
           <button
             onClick={undo}
@@ -317,6 +432,7 @@ export default function SvgCanvasPage() {
               onShapeModified={handleShapeModified}
               onLayersChange={setLayers}
               onSelectionChange={handleSelectionChange}
+              shapeKey={shapeKey}
             />
             <button
               onClick={() => setSidePanelOpen((v) => !v)}
@@ -328,10 +444,16 @@ export default function SvgCanvasPage() {
           </div>
 
           {sidePanelOpen && (
-            <div className="w-[320px] flex-shrink-0 bg-white/[0.04] backdrop-blur-xl border border-white/10 rounded-xl overflow-hidden flex flex-col">
-              <div className="flex-1 overflow-y-auto p-3 border-b border-white/10">
+            <div className="w-[320px] flex-shrink-0 flex flex-col gap-2 max-h-full overflow-y-auto">
+              <div className="bg-white/[0.04] backdrop-blur-xl border border-white/10 rounded-xl p-3 max-h-[50vh] overflow-y-auto">
                 <div className="flex items-center justify-between mb-2">
-                  <h3 className="text-sm font-semibold text-white/80">图层</h3>
+                  <button
+                    onClick={() => setLayersCollapsed((v) => !v)}
+                    className="flex items-center gap-1 text-sm font-semibold text-white/90 hover:text-white"
+                  >
+                    <ChevronDown className={"w-3.5 h-3.5 transition-transform " + (layersCollapsed ? "-rotate-90" : "")} />
+                    图层
+                  </button>
                   <button
                     onClick={() => { canvasRef.current?.addLayer(); refreshDrawLayers(); }}
                     className="text-xs text-[#f9cf00]/80 hover:text-[#f9cf00] flex items-center gap-0.5"
@@ -339,6 +461,7 @@ export default function SvgCanvasPage() {
                     <Plus className="w-3 h-3" /> 新建
                   </button>
                 </div>
+                {!layersCollapsed && (<>
                 {drawLayers.length === 0 ? (
                   <p className="text-xs text-white/40 py-4 text-center">还没有图层</p>
                 ) : (
@@ -391,14 +514,21 @@ export default function SvgCanvasPage() {
                     ))}
                   </div>
                 )}
+                </>)}
               </div>
 
-              <div className="p-3">
-                <h3 className="text-sm font-semibold text-white/80 mb-2">属性</h3>
-                {selectedStyle ? (
+              <div className="bg-white/[0.04] backdrop-blur-xl border border-white/10 rounded-xl p-3">
+                <button
+                  onClick={() => setStyleCollapsed((v) => !v)}
+                  className="flex items-center gap-1 text-sm font-semibold text-white/90 hover:text-white mb-2"
+                >
+                  <ChevronDown className={"w-3.5 h-3.5 transition-transform " + (styleCollapsed ? "-rotate-90" : "")} />
+                  属性
+                </button>
+                {!styleCollapsed && (selectedStyle ? (
                   <div className="space-y-3">
                     <div>
-                      <label className="text-[10px] text-white/40 block mb-1">填充色</label>
+                      <label className="text-xs text-white/70 block mb-1.5">填充色</label>
                       <div className="flex items-center gap-2">
                         <input
                           type="color"
@@ -407,33 +537,61 @@ export default function SvgCanvasPage() {
                             canvasRef.current?.setSelectedFill(e.target.value);
                             setSelectedStyle({ ...selectedStyle, fill: e.target.value });
                           }}
-                          className="w-8 h-8 rounded cursor-pointer bg-transparent border border-white/15"
+                          className="w-10 h-10 rounded cursor-pointer bg-transparent border border-white/15"
+                        />
+                        <input
+                          type="text"
+                          value={selectedStyle.fill === "none" ? "无" : selectedStyle.fill.toUpperCase()}
+                          onChange={(e) => {
+                            const v = e.target.value.trim();
+                            if (/^#[0-9A-Fa-f]{6}$/.test(v)) {
+                              canvasRef.current?.setSelectedFill(v);
+                              setSelectedStyle({ ...selectedStyle, fill: v });
+                            }
+                          }}
+                          className="w-24 px-2 py-1.5 rounded text-xs bg-white/5 border border-white/15 text-white/70 font-mono"
+                          placeholder="#FFFFFF"
                         />
                         <button
                           onClick={() => {
                             canvasRef.current?.setSelectedFill("none");
                             setSelectedStyle({ ...selectedStyle, fill: "none" });
                           }}
-                          className="flex-1 py-1 rounded text-xs bg-white/5 border border-white/10 text-white/60 hover:bg-white/10"
+                          className="flex-1 py-1.5 rounded text-xs bg-white/5 border border-white/10 text-white/70 hover:bg-white/10"
                         >
                           无填充
                         </button>
                       </div>
                     </div>
                     <div>
-                      <label className="text-[10px] text-white/40 block mb-1">描边色</label>
-                      <input
-                        type="color"
-                        value={selectedStyle.stroke}
-                        onChange={(e) => {
-                          canvasRef.current?.setSelectedStroke(e.target.value);
-                          setSelectedStyle({ ...selectedStyle, stroke: e.target.value });
-                        }}
-                        className="w-8 h-8 rounded cursor-pointer bg-transparent border border-white/15"
-                      />
+                      <label className="text-xs text-white/70 block mb-1.5">描边色</label>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="color"
+                          value={selectedStyle.stroke}
+                          onChange={(e) => {
+                            canvasRef.current?.setSelectedStroke(e.target.value);
+                            setSelectedStyle({ ...selectedStyle, stroke: e.target.value });
+                          }}
+                          className="w-10 h-10 rounded cursor-pointer bg-transparent border border-white/15"
+                        />
+                        <input
+                          type="text"
+                          value={selectedStyle.stroke.toUpperCase()}
+                          onChange={(e) => {
+                            const v = e.target.value.trim();
+                            if (/^#[0-9A-Fa-f]{6}$/.test(v)) {
+                              canvasRef.current?.setSelectedStroke(v);
+                              setSelectedStyle({ ...selectedStyle, stroke: v });
+                            }
+                          }}
+                          className="w-24 px-2 py-1.5 rounded text-xs bg-white/5 border border-white/15 text-white/70 font-mono"
+                          placeholder="#000000"
+                        />
+                      </div>
                     </div>
                     <div>
-                      <label className="text-[10px] text-white/40 block mb-1">线宽 {selectedStyle.strokeWidth}</label>
+                      <label className="text-xs text-white/70 block mb-1.5">线宽 {selectedStyle.strokeWidth}</label>
                       <input
                         type="range" min="1" max="20" step="1"
                         value={selectedStyle.strokeWidth}
@@ -446,7 +604,7 @@ export default function SvgCanvasPage() {
                       />
                     </div>
                     <div className="border-t border-white/10 pt-3">
-                      <label className="text-[10px] text-white/40 block mb-1">层级</label>
+                      <label className="text-xs text-white/70 block mb-1.5">层级</label>
                       <div className="flex gap-1.5">
                         <button
                           onClick={() => canvasRef.current?.raiseSelected()}
@@ -464,13 +622,75 @@ export default function SvgCanvasPage() {
                     </div>
                   </div>
                 ) : (
-                  <p className="text-xs text-white/40 py-2 text-center">请先选中一个元素</p>
-                )}
+                  <p className="text-xs text-white/70 py-2 text-center">请先选中一个元素</p>
+                ))}
               </div>
             </div>
           )}
         </div>
       </main>
+
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".svg,image/svg+xml"
+        style={{ display: 'none' }}
+        onChange={handleImportSvg}
+      />
+
+      {pickerOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-6"
+          onClick={() => setPickerOpen(false)}
+        >
+          <div
+            className="bg-[#15161a] border border-white/10 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[80vh] overflow-hidden flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-6 py-4 border-b border-white/10 flex items-center justify-between">
+              <h3 className="font-semibold text-white">选择要导入的 SVG</h3>
+              <button
+                onClick={() => setPickerOpen(false)}
+                className="p-1 rounded text-white/50 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-4">
+              {loadingPicker ? (
+                <div className="flex items-center justify-center py-12">
+                  <Loader2 className="w-6 h-6 text-[#f9cf00] animate-spin" />
+                </div>
+              ) : myFiles.length === 0 ? (
+                <div className="text-center py-12 text-white/50 text-sm">还没有 SVG 文件</div>
+              ) : (
+                <div className="grid grid-cols-3 gap-3">
+                  {myFiles.map((f) => (
+                    <button
+                      key={f.id}
+                      onClick={() => handlePickFromMine(f)}
+                      className="group p-3 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 hover:border-[#f9cf00]/50 transition-all text-left"
+                    >
+                      <div className="aspect-square rounded-lg bg-black/40 mb-2 overflow-hidden flex items-center justify-center">
+                        {f.svgUrl ? (
+                          <img
+                            src={assetUrl(f.svgUrl)}
+                            alt={f.name}
+                            className="w-full h-full object-contain p-2"
+                          />
+                        ) : (
+                          <FileImage className="w-8 h-8 text-white/20" />
+                        )}
+                      </div>
+                      <p className="text-xs text-white/80 truncate">{f.name}</p>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {msg && (
         <div
@@ -483,5 +703,23 @@ export default function SvgCanvasPage() {
         </div>
       )}
     </div>
+  );
+}
+
+/** 形状预览小图标 */
+function ShapePreviewMini({ shapeKey }: { shapeKey: string }) {
+  const def = SHAPE_CATEGORIES.flatMap((c) => c.shapes).find((s) => s.key === shapeKey);
+  if (!def) return <Square className="w-3 h-3" />;
+  const { tag, attrs } = def.generate(16, 16);
+  const common = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, vectorEffect: 'non-scaling-stroke' as const };
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" style={{ display: 'block' }}>
+      {tag === 'rect' && <rect x={attrs.x} y={attrs.y} width={attrs.width} height={attrs.height} rx={attrs.rx} {...common} />}
+      {tag === 'circle' && <circle cx={attrs.cx} cy={attrs.cy} r={attrs.r} {...common} />}
+      {tag === 'ellipse' && <ellipse cx={attrs.cx} cy={attrs.cy} rx={attrs.rx} ry={attrs.ry} {...common} />}
+      {tag === 'line' && <line x1={attrs.x1} y1={attrs.y1} x2={attrs.x2} y2={attrs.y2} {...common} />}
+      {tag === 'polygon' && <polygon points={attrs.points} {...common} />}
+      {tag === 'path' && <path d={attrs.d} {...common} />}
+    </svg>
   );
 }
