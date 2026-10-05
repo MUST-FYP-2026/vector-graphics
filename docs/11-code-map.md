@@ -666,3 +666,13 @@ pointerup
 | **多选** | `page.tsx` 的 `selectedLayerId` 改成 `Set<string>` |
 | **图层上下移动** | `layer-panel.tsx` 加按钮 + `path-edit-canvas.tsx` 加 `moveLayer(id, dir)` |
 | **SVG 画板** | 新建 `app/(main)/tools/svg-canvas/page.tsx` |
+### SVG 画板与编辑器（前端）
+
+| 功能 | 文件 |
+|---|---|
+| 画板页面主入口 | `frontend/src/app/(main)/tools/svg-canvas/page.tsx` |
+| 绘图核心画布 | `frontend/src/components/svg-canvas/draw-canvas.tsx` |
+| 编辑器页面入口 | `frontend/src/app/(main)/tools/svg-editor/page.tsx` |
+| 曲线编辑画布 | `frontend/src/components/svg-editor/path-edit-canvas.tsx` |
+| 图层列表面板 | `frontend/src/components/svg-editor/layer-panel.tsx` |
+| SVG 路径解析器 | `frontend/src/lib/svg-path-parser.ts` |

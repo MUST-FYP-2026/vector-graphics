@@ -95,6 +95,8 @@ docker exec vg-mysql mysql -uznyh -pZnyh617617 vector_graphics -e "SHOW TABLES;"
 | 登录守卫 + 持久化 | — | ✅ |
 | 粒子动画（鼠标排斥 + 点击涟漪 + 互斥） | — | ✅ |
 | 全局异常处理（400/401/403/500） | ✅ | — |
+| SVG 编辑器（曲线编辑/基本调整） | — | ✅ |
+| SVG 画板（从零绘制/图层管理） | — | ✅ |
 
 ---
 
@@ -907,3 +909,31 @@ export const PROGRESS_FINISH_BUFFER_MS = 3500;   // 100% 后缓冲
 | 快捷键（Ctrl+Z/Y、Delete） | 体验优化 |
 | 文本 → SVG | 课程 deliverable b) |
 | 2D 场景合成 | 课程 deliverable d) |
+---
+
+## 附录：2026-10-04 SVG 画板模块完成
+
+### 一、本轮改动总览
+
+**主题**：新增 **SVG 画板模块**，定位为"从零创建矢量图形"，与编辑已有 SVG 的模式并列。包含完整的绘图工具、图层管理和属性调整。
+
+### 二、新增功能
+
+| 功能 | 说明 | 状态 |
+|---|---|---|
+| 画板页面 | `/tools/svg-canvas` 独立页面 | ✅ |
+| 绘制工具 | 选择、画笔、圆、矩形、直线、多边形、文字 | ✅ |
+| 交互与预览 | pointerdown/move/up 交互，拖拽时黄虚线预览 | ✅ |
+| 选中编辑 | 8 个拉伸手柄 + 旋转手柄，支持尺寸修改和旋转 | ✅ |
+| 属性编辑 | 填充色、描边色、线宽、元素层级（上移/下移） | ✅ |
+| 图层管理 | 真实图层 `<g>`：新建/重命名/删除/上下移/显隐 | ✅ |
+| 画布交互 | 滚轮缩放、中键平移、浅灰 + 20px 网格 | ✅ |
+
+### 三、新增及修改文件
+
+| 文件 | 作用 |
+|---|---|
+| `frontend/src/app/(main)/tools/svg-canvas/page.tsx` | 画板页面主控，包含顶部工具栏和侧拉面板（图层/属性） |
+| `frontend/src/components/svg-canvas/draw-canvas.tsx` | 绘制核心组件，支持 7 种工具、选中变换和图层逻辑 |
+| `frontend/src/components/layout/header.tsx` | 导航栏增加 "SVG 画板" 入口 |
+| `frontend/src/app/(main)/tools/svg-editor/page.tsx` | 布局统一调整放大（与画板视觉统一） |
