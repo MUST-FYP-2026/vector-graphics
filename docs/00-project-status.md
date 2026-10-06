@@ -926,3 +926,112 @@ export const PROGRESS_FINISH_BUFFER_MS = 3500;   // 100% 后缓冲
 | 快捷键（Ctrl+Z/Y、Delete） | 体验优化 |
 | 文本 → SVG | 课程 deliverable b) |
 | 2D 场景合成 | 课程 deliverable d) |
+
+---
+
+## 附录：2026-10-05 SVG 画板扩展
+
+> 本轮在 macOS 上开发（下次同步到 Windows 验证）。改动集中在 SVG 画板的交互完善。
+
+### 一、新增文件
+
+| 文件 | 行数 | 作用 |
+|---|---|---|
+| `frontend/src/lib/shape-templates.ts` | 269 | 形状模板库（6 大类 25 种） |
+
+### 二、形状库（WPS 风格）
+
+| 大类 | 形状 |
+|---|---|
+| 线条 | 水平 / 垂直 / 斜线 |
+| 矩形 | 矩形 / 圆角矩形 |
+| 基本 | 圆 / 椭圆 / 三角形 / 菱形 / 五边形 / 六边形 / 八边形 / 心形 / 月牙 / 云朵 |
+| 箭头 | 右 / 左 / 上 / 下 / 双向 |
+| 星标 | 四角 / 五角 / 六角 / 八角星 |
+| 标注 | 矩形气泡 / 圆角气泡 / 云朵气泡 |
+
+**实现**：每个形状 `generate(w, h)` 返回 `{ tag, attrs }`，坐标严格在 `[0,w]×[0,h]` 内。
+
+### 三、新增功能
+
+| 功能 | 说明 |
+|---|---|
+| 形状分类下拉 | 6 大类 + 图标网格，深色配色 |
+| 导入 SVG | 下拉选择：从本地导入 / 从我的文件导入 |
+| 侧边栏折叠 | 图层 / 属性各自独立卡片，可单独折叠 |
+| 属性面板 | 色块增大 + hex 输入框 + 无填充按钮 |
+| 触控板适配 | 只在 `ctrlKey` 时缩放（mac pinch 带 ctrlKey，win Ctrl+滚轮同理） |
+| 网格跟随缩放 | `backgroundSize` + `backgroundPosition` 同步 SVG |
+| 贝塞尔曲线工具 | 多段贝塞尔 + de Casteljau 双击插锚点 |
+
+### 四、关键修复
+
+| # | 问题 | 方案 |
+|---|---|---|
+| 1 | 形状工具画出来都是圆 | `handleUp` 闭包捕获旧 `shapeKey`，用 `shapeKeyRef` 追踪 |
+| 2 | 保存的 SVG 缩略图空白 | `getSvg()` 导出时 width/height 从 `viewBox` 取，去掉 100% 和 style |
+| 3 | overlay 虚线框位置不符 | `getBBox()` 不含 transform，加上 `translate` 偏移 |
+| 4 | 移动图形后 overlay 不动 | `moveElement` 里 polygon/path 的 transform 需要累加 |
+| 5 | 触控板两指滑动误缩放 | 只在 `e.ctrlKey` 时缩放 |
+| 6 | 删除选中后图层不刷新 | `handleDeleteSelected` 加 `refreshDrawLayers` + `handleSelectionChange` |
+| 7 | 键盘 Delete 误删元素 | 改为 Esc 取消选中（后续又加回了 Delete） |
+| 8 | 导入后画布不显示 | `setSvgContent(text) + setCanvasKey(k+1)` 触发重挂载 |
+| 9 | 缩放灵敏度太高 | factor 从 1.1 改为 1.03 |
+
+### 五、删除
+
+| 项 | 原因 |
+|---|---|
+| 文字工具 | 有 bug，暂时移除 |
+| 空格 + 拖动平移 | 与画布交互冲突 |
+
+### 六、跨平台适配
+
+| 项 | 说明 |
+|---|---|
+| 触控板 | macOS pinch 与 Windows Ctrl+滚轮统一判断 `e.ctrlKey` |
+| 键盘 | 只用 Esc / Delete，无平台差异 |
+| 路径 / 换行 | `.gitattributes` 已强制 LF |
+| 开发环境 | macOS 上只改代码，最终同步到 Windows 验证 |
+
+### 七、已知问题
+
+| # | 问题 |
+|---|---|
+| 1 | 缩放后网格与图形仍有细微不同步（已改善） |
+| 2 | 部分形状（心形 / 云朵）在小尺寸下略失真 |
+| 3 | macOS 上部分代码未在 Windows 验证 |
+
+### 八、macOS 开发环境
+
+| 项 | 值 |
+|---|---|
+| 项目路径 | `/Users/znyh/Desktop/vector-graphics` |
+| Node | v25.2.1 |
+| npm | 11.6.2 |
+| Git | 2.52.0 |
+| 终端 | zsh（非 PowerShell） |
+
+**注意**：macOS zsh 与 Windows PowerShell 有语法差异：
+- `#` 开头的注释在 zsh 里被当命令
+- here-string 语法不同（zsh 用 `<<'EOF'`）
+- 路径大小写敏感
+
+### 九、待开发清单（2026-10-05 校准）
+
+| 模块 | 状态 |
+|---|---|
+| ~~WPS 形状库~~ | ✅ 已完成 |
+| ~~SVG 导入~~ | ✅ 已完成 |
+| 图形位置微调（网格同步） | 🟡 待完善 |
+| 画布尺寸设置 | ❌ 未做 |
+| 元素透明度 | ❌ 未做 |
+| Ctrl+Z / Ctrl+Y 快捷键 | ❌ 未做 |
+| 文本 → SVG | ❌ 未做 |
+| 2D 场景合成 | ❌ 未做 |
+
+### 十、Git 提交
+
+| Commit | 内容 |
+|---|---|
+| `986009a` | feat: SVG 画板扩展（WPS 形状库 + 导入功能 + 多项交互修复） |
