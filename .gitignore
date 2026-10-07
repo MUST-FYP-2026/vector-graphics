@@ -97,3 +97,4 @@ setup-*.js
 *.bak4
 *.bak5
 *.broken
+/package-lock.json

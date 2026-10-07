@@ -298,7 +298,7 @@ export default function SvgCanvasPage() {
               onClick={() => setShapeMenuOpen((v) => !v)}
               className={"px-3 py-2 rounded-lg text-xs flex items-center gap-1.5 transition-colors " + (tool === 'shape' ? "bg-[#f9cf00]/15 border border-[#f9cf00]/50 text-[#f9cf00]" : "bg-white/5 border border-white/10 text-white/70 hover:bg-white/10")}
             >
-              <Square className="w-3.5 h-3.5" />
+              <ShapePreviewMini shapeKey={shapeKey} size={14} />
               {(() => {
                 const cur = SHAPE_CATEGORIES.flatMap((c) => c.shapes).find((s) => s.key === shapeKey);
                 return cur ? cur.label : '形状';
@@ -707,13 +707,13 @@ export default function SvgCanvasPage() {
 }
 
 /** 形状预览小图标 */
-function ShapePreviewMini({ shapeKey }: { shapeKey: string }) {
+function ShapePreviewMini({ shapeKey, size = 16 }: { shapeKey: string; size?: number }) {
   const def = SHAPE_CATEGORIES.flatMap((c) => c.shapes).find((s) => s.key === shapeKey);
   if (!def) return <Square className="w-3 h-3" />;
-  const { tag, attrs } = def.generate(16, 16);
+  const { tag, attrs } = def.generate(size, size);
   const common = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, vectorEffect: 'non-scaling-stroke' as const };
   return (
-    <svg width="16" height="16" viewBox="0 0 16 16" style={{ display: 'block' }}>
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} style={{ display: 'block' }}>
       {tag === 'rect' && <rect x={attrs.x} y={attrs.y} width={attrs.width} height={attrs.height} rx={attrs.rx} {...common} />}
       {tag === 'circle' && <circle cx={attrs.cx} cy={attrs.cy} r={attrs.r} {...common} />}
       {tag === 'ellipse' && <ellipse cx={attrs.cx} cy={attrs.cy} rx={attrs.rx} ry={attrs.ry} {...common} />}
