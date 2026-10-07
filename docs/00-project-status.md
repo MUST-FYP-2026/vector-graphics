@@ -1016,3 +1016,159 @@ export const PROGRESS_FINISH_BUFFER_MS = 3500;   // 100% 后缓冲
 | Commit | 内容 |
 |---|---|
 | `986009a` | feat: SVG 画板扩展（WPS 形状库 + 导入功能 + 多项交互修复） |
+
+
+
+
+
+---
+
+## 附录：2026-10-07 全量状态校准
+
+> 本轮由 AI 核查代码后写入。上一段附录（2026-10-05）后完成了 SVG 编辑器、SVG 画板、V14 迁移、save-svg/save-png 接口等改动。
+
+### 一、迁移版本
+
+**最新迁移版本**：`V14__fix_files_format.sql`
+
+| 版本 | 内容 | 完成时间 |
+|---|---|---|
+| V1 ~ V12 | （见 06 文档） | 2026-09-28 及之前 |
+| V13 | `files.thumbnail_url` VARCHAR(512) | 2026-10-01 |
+| **V14** | **修正 `files.format` 字段错标** | 2026-10-01 |
+
+### 二、后端接口补充
+
+**FileController 完整端点**（`modules/file/controller/FileController.java`）：
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/files/my` | 我的文件列表 |
+| DELETE | `/api/files/{id}` | 单删 |
+| POST | `/api/files/batch-delete` | 批量删 |
+| **POST** | **`/api/files/save-svg`** | **保存编辑器/画板导出的 SVG** |
+| **POST** | **`/api/files/save-png`** | **保存画布导出的 PNG** |
+| POST | `/api/files/{id}/commit` | temp → normal |
+| PATCH | `/api/files/{id}/rename` | 重命名 |
+
+### 三、后端模块清单（实际 8 个）
+
+```
+modules/admin       管理员（用户/作品/评论/标签/公告）
+modules/auth        认证
+modules/community   社区
+modules/conversion  转换 + 超分
+modules/file        文件
+modules/health      健康检查
+modules/stats       平台统计 + 登录日志
+modules/user        用户
+```
+
+> **修正**：早期文档记录"9 个模块"，实际是 8 个（`LoginLog` 归属 `stats` 模块，不是独立模块）。
+
+### 四、前端工具页（实际 4 个）
+
+| 路由 | 页面文件 | 组件目录 |
+|---|---|---|
+| `/tools/image-to-svg` | `app/(main)/tools/image-to-svg/page.tsx` | — |
+| `/tools/image-upscale` | `app/(main)/tools/image-upscale/page.tsx` | — |
+| **`/tools/svg-editor`** | `app/(main)/tools/svg-editor/page.tsx` | `components/svg-editor/` |
+| **`/tools/svg-canvas`** | `app/(main)/tools/svg-canvas/page.tsx` | `components/svg-canvas/` |
+
+### 五、SVG 编辑器（`/tools/svg-editor`）
+
+**功能**：针对已存在的 SVG 文件改形状。
+
+| 组件 | 大小 | 职责 |
+|---|---|---|
+| `components/svg-editor/svg-canvas.tsx` | 14KB | 图像变换模式（旋转/缩放/裁剪/翻转/图像调整） |
+| `components/svg-editor/path-edit-canvas.tsx` | 26KB | 曲线编辑模式（贝塞尔控制点 + 图层 + 撤销） |
+| `components/svg-editor/layer-panel.tsx` | 10KB | 图层列表（显隐/删除/分页） |
+| `app/(main)/tools/svg-editor/page.tsx` | 46KB | 页面（双模式 Tab + 状态管理） |
+
+**双模式 Tab**：图像变换 / 曲线编辑
+
+**对应课程 deliverable**：c) 手动编辑矢量图形
+
+### 六、SVG 画板（`/tools/svg-canvas`）
+
+**功能**：从零创建 SVG。
+
+| 组件 | 大小 | 职责 |
+|---|---|---|
+| `components/svg-canvas/draw-canvas.tsx` | 73KB | 画布（绘制 + 选中 + 手柄拖拽 + 形状预览 + 曲线编辑） |
+| `app/(main)/tools/svg-canvas/page.tsx` | 31KB | 页面（工具栏 + 形状下拉 + 图层/属性面板） |
+
+**工具栏**：
+- 选择 / 画笔 / 形状库（下拉） / 导入
+
+**形状库分类**（2026-10-07 重组，9 类）：
+
+```
+线条        水平线 / 垂直线 / 斜线 / 曲线（新）
+矩形        矩形 / 圆角矩形
+圆形类      圆 / 椭圆
+多边形类    三角形 / 菱形 / 五边形 / 六边形 / 八边形 / 梯形 / 平行四边形
+形状        心形 / 月牙 / 云朵
+符号        十字 / 闪电 / 定位
+箭头        右 / 左 / 上 / 下 / 双向
+星标        四角 / 五角 / 六角 / 八角
+标注        矩形气泡 / 圆角气泡 / 云朵气泡
+```
+
+**编辑能力**：
+- 拖 4 角手柄缩放（支持翻转过冲，负 scale）
+- 拖旋转手柄旋转
+- 手柄保持固定屏幕尺寸（反缩放抵消元素 scale）
+- 曲线选中后显示锚点+控制柄，可拖，可双击插入锚点
+- 滚轮直接缩放画布
+
+**对应课程 deliverable**：b) 从零创建矢量图形
+
+### 七、部署文件（deploy/）
+
+| 文件 | 用途 |
+|---|---|
+| `.env.example` | 生产环境变量模板（891 字节） |
+| `backend.Dockerfile.example` | 后端多阶段构建（593 字节） |
+| `nginx.conf.example` | 基础反代（1270 字节） |
+| `nginx-https.conf.example` | HTTPS 反代（1453 字节） |
+
+与文档记录一致，无变化。
+
+### 八、未完成事项（更新至 2026-10-07）
+
+**待开发模块**：
+
+| 模块 | 状态 |
+|---|---|
+| 2D 场景合成 | ❌ |
+| 通知系统 | ❌ |
+| 生产存储（R2/OSS） | ❌ |
+| 敏感词过滤 | ❌ |
+| 举报处理 | ❌ |
+| Redis 缓存应用 | 🟡 已配置未使用 |
+| RabbitMQ 异步队列 | 🟡 已配置未使用 |
+
+**上线前必做**：
+
+| # | 任务 | 风险 |
+|---|---|---|
+| 1 | JWT secret 换随机 32 字节 | 🔴 |
+| 2 | 文件存储换 R2/OSS | 🔴 |
+| 3 | HTTPS 证书 | 🔴 |
+| 4 | CORS 只允许生产域名 | 🟡 |
+| 5 | 关闭 / 保护 Swagger | 🟡 |
+| 6 | 数据库强密码 | 🟡 |
+
+### 九、Git 当前状态（2026-10-07）
+
+最新提交：`41ec397 feat: SVG 画板完善（形状库分类重组 + 曲线编辑 + 手柄反缩放 + 滚轮缩放）`
+
+工作区干净。
+
+### 十、文档现状说明
+
+- `00-project-status.md` 已近 800 行，历史附录跨越 2026-09-25 ~ 10-07
+- 后续可考虑把早期附录（09-23 ~ 09-29）归档到单独文件
+- 本轮不删任何内容（附录是开发过程记录，写报告时是素材）
