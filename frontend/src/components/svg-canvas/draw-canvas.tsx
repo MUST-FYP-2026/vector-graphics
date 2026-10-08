@@ -129,13 +129,30 @@ export type DrawCanvasHandle = {
   /** 按索引切换显隐 */
   setVisibleById: (id: number, visible: boolean) => void;
   /** 读取选中元素的样式 */
-  getSelectedStyle: () => { fill: string; stroke: string; strokeWidth: number } | null;
+  getSelectedStyle: () => {
+    fill: string;
+    stroke: string;
+    strokeWidth: number;
+    fillOpacity: number;
+    strokeOpacity: number;
+    strokeDasharray: string;
+  } | null;
   /** 改填充色 */
   setSelectedFill: (color: string) => void;
   /** 改描边色 */
   setSelectedStroke: (color: string) => void;
   /** 改线宽 */
   setSelectedStrokeWidth: (w: number) => void;
+  /** 改填充透明度 0-1 */
+  setSelectedFillOpacity: (o: number) => void;
+  /** 改描边透明度 0-1 */
+  setSelectedStrokeOpacity: (o: number) => void;
+  /** 改线型（实线/虚线） */
+  setSelectedDash: (dashed: boolean) => void;
+  /** 复制选中元素到剪贴板 */
+  copySelected: () => void;
+  /** 粘贴剪贴板内容到当前图层（偏移 20,20） */
+  pasteClipboard: () => void;
   /** 获取所有图层 */
   getLayers: () => { id: number; name: string; count: number; visible: boolean; current: boolean }[];
   /** 新建空图层并设为当前 */
@@ -214,6 +231,8 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
     const isDrawingRef = useRef(false);
     const pencilPointsRef = useRef<{ x: number; y: number }[]>([]);
     const selectedElRef = useRef<SVGGraphicsElement | null>(null);
+    /** 剪贴板：选中元素的 outerHTML 快照 */
+    const clipboardRef = useRef<string | null>(null);
     /** drawOverlay 的 ref，供 dblclick 等外部调用 */
     const drawOverlayRef = useRef<((el: SVGGraphicsElement) => void) | null>(null);
 
@@ -280,8 +299,22 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
     const ensureFirstLayer = () => {
       const svg = getSvg();
       if (!svg) return;
-      const existing = Array.from(svg.children).find((el) => el.tagName.toLowerCase() === 'g' && el.getAttribute('data-layer-id'));
-      if (!existing) {
+      const allLayers = Array.from(svg.children).filter(
+        (el) => el.tagName.toLowerCase() === 'g' && el.getAttribute('data-layer-id')
+      );
+      const maxId = allLayers.reduce((m, el) => {
+        const v = parseInt(el.getAttribute('data-layer-id') || '0', 10);
+        return v > m ? v : m;
+      }, 0);
+      if (maxId > 0) {
+        layerIdCounterRef.current = maxId + 1;
+        const curExists = allLayers.some(
+          (el) => el.getAttribute('data-layer-id') === String(currentLayerIdRef.current)
+        );
+        if (!curExists) {
+          currentLayerIdRef.current = parseInt(allLayers[0].getAttribute('data-layer-id') || '1', 10);
+        }
+      } else {
         const ns = 'http://www.w3.org/2000/svg';
         const g = document.createElementNS(ns, 'g');
         g.setAttribute('data-layer-id', '1');
@@ -312,6 +345,7 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
       const svg = getSvg();
       if (!svg) return [];
       const gs = Array.from(svg.children).filter((el) => el.tagName.toLowerCase() === 'g' && el.getAttribute('data-layer-id'));
+      gs.reverse();
       return gs.map((g) => ({
         id: parseInt(g.getAttribute('data-layer-id') || '0', 10),
         name: g.getAttribute('data-layer-name') || '未命名',
@@ -470,6 +504,7 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
         bg.setAttribute('pointer-events', 'none');
         svg.insertBefore(bg, svg.children[1]);
       }
+      ensureFirstLayer();
     }, [initialSvg]);
 
     // ============ 监听 SVG 子元素变化 → 推送图层 ============
@@ -638,7 +673,10 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
         return {
           fill: el.getAttribute('fill') || 'none',
           stroke: el.getAttribute('stroke') || '#333333',
-          strokeWidth: parseFloat(el.getAttribute('stroke-width') || '2'),
+          strokeWidth: parseFloat(el.getAttribute('stroke-width') || '3'),
+          fillOpacity: parseFloat(el.getAttribute('fill-opacity') || '1'),
+          strokeOpacity: parseFloat(el.getAttribute('stroke-opacity') || '1'),
+          strokeDasharray: el.getAttribute('stroke-dasharray') || '',
         };
       },
       setSelectedFill: (color: string) => {
@@ -658,6 +696,60 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
         if (!el) return;
         el.setAttribute('stroke-width', String(w));
         onShapeModifiedRef.current?.();
+      },
+      setSelectedFillOpacity: (o: number) => {
+        const el = selectedElRef.current;
+        if (!el) return;
+        el.setAttribute('fill-opacity', String(o));
+        onShapeModifiedRef.current?.();
+      },
+      setSelectedStrokeOpacity: (o: number) => {
+        const el = selectedElRef.current;
+        if (!el) return;
+        el.setAttribute('stroke-opacity', String(o));
+        onShapeModifiedRef.current?.();
+      },
+      setSelectedDash: (dashed: boolean) => {
+        const el = selectedElRef.current;
+        if (!el) return;
+        if (dashed) {
+          el.setAttribute('stroke-dasharray', '6 4');
+        } else {
+          el.removeAttribute('stroke-dasharray');
+        }
+        onShapeModifiedRef.current?.();
+      },
+      copySelected: () => {
+        const el = selectedElRef.current;
+        if (!el) return;
+        clipboardRef.current = el.outerHTML;
+      },
+      pasteClipboard: () => {
+        const html = clipboardRef.current;
+        if (!html) return;
+        const svg = getSvg();
+        if (!svg) return;
+        try {
+          const doc = new DOMParser().parseFromString(
+            '<svg xmlns="http://www.w3.org/2000/svg">' + html + '</svg>',
+            'image/svg+xml'
+          );
+          const src = doc.documentElement.firstElementChild as SVGElement | null;
+          if (!src) return;
+          const clone = src.cloneNode(true) as SVGElement;
+          clone.removeAttribute('id');
+          clone.removeAttribute('data-layer-id');
+          clone.removeAttribute('data-bezier');
+          // 偏移 20,20，累加到已有 transform 前
+          const curT = clone.getAttribute('transform') || '';
+          clone.setAttribute('transform', 'translate(20 20) ' + curT);
+          const layer = getCurrentLayerG();
+          (layer || svg).appendChild(clone);
+          selectedElRef.current = clone as SVGGraphicsElement;
+          drawOverlayRef.current?.(clone as SVGGraphicsElement);
+          onShapeModifiedRef.current?.();
+          onSelectionChangeRef.current?.();
+        } catch { /* ignore */ }
       },
       getLayers: () => listLayers(),
       addLayer: () => addLayerFn(),
@@ -1223,12 +1315,14 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
 
       const moveElement = (el: SVGGraphicsElement, b: { x: number; y: number; w: number; h: number }, dx: number, dy: number) => {
         const tag = el.tagName.toLowerCase();
+        // rect/circle/ellipse/line 的属性是局部坐标，用 __localBBox 避免加 translate 跳位
+        const L = ((b as any).__localBBox as { x: number; y: number; width: number; height: number } | undefined) || { x: b.x, y: b.y, width: b.w, height: b.h };
         if (tag === 'circle' || tag === 'ellipse') {
-          el.setAttribute('cx', String(b.x + b.w / 2 + dx));
-          el.setAttribute('cy', String(b.y + b.h / 2 + dy));
+          el.setAttribute('cx', String(L.x + L.width / 2 + dx));
+          el.setAttribute('cy', String(L.y + L.height / 2 + dy));
         } else if (tag === 'rect') {
-          el.setAttribute('x', String(b.x + dx));
-          el.setAttribute('y', String(b.y + dy));
+          el.setAttribute('x', String(L.x + dx));
+          el.setAttribute('y', String(L.y + dy));
         } else if (tag === 'line') {
           const x1 = parseFloat(el.getAttribute('x1') || '0') + dx;
           const y1 = parseFloat(el.getAttribute('y1') || '0') + dy;
@@ -1255,26 +1349,32 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
 
       const resizeElement = (el: SVGGraphicsElement, b: { x: number; y: number; w: number; h: number }, handle: string, dx: number, dy: number) => {
         const tag = el.tagName.toLowerCase();
+        // 世界坐标（用于 polygon/path 反推 transform）
         let nx = b.x, ny = b.y, nw = b.w, nh = b.h;
-        if (handle.includes('w')) { nx = b.x + dx; nw = b.w - dx; }
-        if (handle.includes('e')) { nw = b.w + dx; }
-        if (handle.includes('n')) { ny = b.y + dy; nh = b.h - dy; }
-        if (handle.includes('s')) { nh = b.h + dy; }
+        // 局部坐标（用于 rect/circle/ellipse 属性）
+        const LB = ((b as any).__localBBox as { x: number; y: number; width: number; height: number } | undefined) || { x: b.x, y: b.y, width: b.w, height: b.h };
+        let nxl = LB.x, nyl = LB.y, nwl = LB.width, nhl = LB.height;
+        if (handle.includes('w')) { nx = b.x + dx; nw = b.w - dx; nxl = LB.x + dx; nwl = LB.width - dx; }
+        if (handle.includes('e')) { nw = b.w + dx; nwl = LB.width + dx; }
+        if (handle.includes('n')) { ny = b.y + dy; nh = b.h - dy; nyl = LB.y + dy; nhl = LB.height - dy; }
+        if (handle.includes('s')) { nh = b.h + dy; nhl = LB.height + dy; }
         // 允许负值（支持翻转过冲），只在接近 0 时保护
         const EPS = 1;
         if (Math.abs(nw) < EPS) nw = nw < 0 ? -EPS : EPS;
         if (Math.abs(nh) < EPS) nh = nh < 0 ? -EPS : EPS;
+        if (Math.abs(nwl) < EPS) nwl = nwl < 0 ? -EPS : EPS;
+        if (Math.abs(nhl) < EPS) nhl = nhl < 0 ? -EPS : EPS;
 
         if (tag === 'rect') {
-          // SVG 不允许负 width/height，翻转过冲时把起点挪到 min 一侧
-          const rx = nw < 0 ? nx + nw : nx;
-          const ry = nh < 0 ? ny + nh : ny;
+          // 用局部坐标改属性
+          const rx = nwl < 0 ? nxl + nwl : nxl;
+          const ry = nhl < 0 ? nyl + nhl : nyl;
           el.setAttribute('x', String(rx));
           el.setAttribute('y', String(ry));
-          el.setAttribute('width', String(Math.abs(nw)));
-          el.setAttribute('height', String(Math.abs(nh)));
+          el.setAttribute('width', String(Math.abs(nwl)));
+          el.setAttribute('height', String(Math.abs(nhl)));
         } else if (tag === 'circle') {
-          if (Math.abs(nw - nh) > 1) {
+          if (Math.abs(nwl - nhl) > 1) {
             const svg = getSvg();
             if (!svg) return;
             const ell = document.createElementNS(ns, 'ellipse');
@@ -1283,23 +1383,23 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
                 ell.setAttribute(a.name, a.value);
               }
             }
-            ell.setAttribute('cx', String(nx + nw / 2));
-            ell.setAttribute('cy', String(ny + nh / 2));
-            ell.setAttribute('rx', String(Math.abs(nw) / 2));
-            ell.setAttribute('ry', String(Math.abs(nh) / 2));
+            ell.setAttribute('cx', String(nxl + nwl / 2));
+            ell.setAttribute('cy', String(nyl + nhl / 2));
+            ell.setAttribute('rx', String(Math.abs(nwl) / 2));
+            ell.setAttribute('ry', String(Math.abs(nhl) / 2));
             el.parentNode?.replaceChild(ell, el);
             selectedElRef.current = ell;
             drawOverlay(ell);
           } else {
-            el.setAttribute('cx', String(nx + nw / 2));
-            el.setAttribute('cy', String(ny + nh / 2));
-            el.setAttribute('r', String(Math.abs(nw) / 2));
+            el.setAttribute('cx', String(nxl + nwl / 2));
+            el.setAttribute('cy', String(nyl + nhl / 2));
+            el.setAttribute('r', String(Math.abs(nwl) / 2));
           }
         } else if (tag === 'ellipse') {
-          el.setAttribute('cx', String(nx + nw / 2));
-          el.setAttribute('cy', String(ny + nh / 2));
-          el.setAttribute('rx', String(Math.abs(nw) / 2));
-          el.setAttribute('ry', String(Math.abs(nh) / 2));
+          el.setAttribute('cx', String(nxl + nwl / 2));
+          el.setAttribute('cy', String(nyl + nhl / 2));
+          el.setAttribute('rx', String(Math.abs(nwl) / 2));
+          el.setAttribute('ry', String(Math.abs(nhl) / 2));
         } else if (tag === 'line') {
           // line 只通过端点手柄拖拽，handle 是 p1 或 p2
           if (handle === 'p1') {
@@ -1549,6 +1649,10 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
       };
 
       const handleUp = () => {
+        // 记录本次是否"空白区短按"：pointerdown 在空白处设置了 longPressStart，且没进入 pan
+        const wasEmptyPress = longPressStartRef.current !== null;
+        const stAtUp = (dragStartRef as any).current;
+        const wasPanning = isDrawingRef.current && stAtUp && stAtUp._mode === 'pan';
         if (longPressTimerRef.current !== null) {
           clearTimeout(longPressTimerRef.current);
           longPressTimerRef.current = null;
@@ -1556,6 +1660,18 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
         longPressStartRef.current = null;
         const c0 = containerRef.current;
         if (c0) c0.style.cursor = toolRef.current === 'select' ? 'default' : 'crosshair';
+
+        // 空白区短按（未进入 pan）→ 取消选中
+        if (wasEmptyPress && !wasPanning && toolRef.current === 'select' && selectedElRef.current) {
+          selectedElRef.current = null;
+          const svg = getSvg();
+          if (svg) {
+            const ov = svg.querySelector('#' + OVERLAY_ID);
+            if (ov) ov.remove();
+          }
+          onSelectionChangeRef.current?.();
+          return;
+        }
 
         if (!isDrawingRef.current || toolRef.current !== 'select') return;
         const st = (dragStartRef as any).current;
