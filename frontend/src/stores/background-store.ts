@@ -228,6 +228,25 @@ export const useBackgroundStore = create<BackgroundState>()(
         perSystem: s.perSystem,
         storedDraft: s.storedDraft,
       }),
+      /**
+       * 从 localStorage 恢复时，用默认值补齐缺失字段。
+       * 场景：新版本加了字段（如 targetFps），但用户 localStorage 里的旧配置没有，
+       * 如果不补齐，新字段会是 undefined，导致逻辑走兜底值或按钮不高亮。
+       */
+      merge: (persisted, current) => {
+        const p = (persisted ?? {}) as Partial<BackgroundState>;
+        const pParams = (p.params ?? {}) as Partial<BackgroundParams>;
+        const pDraft = (p.storedDraft ?? null) as Partial<BackgroundParams> | null;
+        return {
+          ...current,
+          ...p,
+          params: { ...DEFAULT_BACKGROUND_PARAMS, ...pParams },
+          perSystem: p.perSystem ?? {},
+          storedDraft: pDraft
+            ? { ...DEFAULT_BACKGROUND_PARAMS, ...pDraft }
+            : null,
+        };
+      },
     }
   )
 );
