@@ -21,6 +21,13 @@ export interface BackgroundParams {
    * 值域 0.3 - 3.0：<1 更近，>1 更远。
    */
   camDist: number;
+
+  /** 目标帧率：60 / 30 / 0（0 = 关闭动画） */
+  targetFps: number;
+  /** 抗锯齿（需重建引擎生效） */
+  antialias: boolean;
+  /** 像素比（需重建引擎生效） */
+  pixelRatio: number;
 }
 
 export const DEFAULT_BACKGROUND_PARAMS: BackgroundParams = {
@@ -38,6 +45,9 @@ export const DEFAULT_BACKGROUND_PARAMS: BackgroundParams = {
   followMode: false,
   followIdx: 0,
   camDist: 1.0,
+  targetFps: 30,
+  antialias: false,
+  pixelRatio: 1.0,
 };
 
 export const SYSTEM_DEFAULT_OVERRIDES: Record<string, Partial<BackgroundParams>> = {

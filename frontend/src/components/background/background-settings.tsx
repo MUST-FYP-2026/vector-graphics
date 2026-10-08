@@ -418,6 +418,70 @@ export function BackgroundSettings() {
               )}
             </section>
 
+            {/* 性能 */}
+            <section className="space-y-4">
+              <div className="text-sm font-medium text-white/80">性能</div>
+
+              {/* 帧率 */}
+              <div className="flex items-center gap-3">
+                <span className="flex-0 basis-24 text-xs text-[#f9cf00]/70">帧率</span>
+                <div className="flex-1 flex gap-1.5">
+                  {[60, 30, 0].map((fps) => (
+                    <button
+                      key={fps}
+                      onClick={() => setDraft({ targetFps: fps })}
+                      className={`flex-1 px-2 py-1.5 rounded-lg text-xs transition-colors ${
+                        draft.targetFps === fps
+                          ? 'bg-[#f9cf00]/20 border border-[#f9cf00]/50 text-[#f9cf00] font-medium'
+                          : 'bg-white/5 border border-white/10 text-white/60 hover:bg-white/10'
+                      }`}
+                    >
+                      {fps === 0 ? '关' : fps + 'fps'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* 抗锯齿 */}
+              <div className="flex items-center gap-3">
+                <span className="flex-0 basis-24 text-xs text-[#f9cf00]/70">抗锯齿</span>
+                <button
+                  onClick={() => setDraft({ antialias: !draft.antialias })}
+                  className={`flex-1 px-3 py-1.5 rounded-lg text-xs transition-colors ${
+                    draft.antialias
+                      ? 'bg-[#f9cf00]/20 border border-[#f9cf00]/50 text-[#f9cf00] font-medium'
+                      : 'bg-white/5 border border-white/10 text-white/60'
+                  }`}
+                >
+                  {draft.antialias ? '开启' : '关闭'}
+                </button>
+              </div>
+
+              {/* 像素比 */}
+              <div className="flex items-center gap-3">
+                <span className="flex-0 basis-24 text-xs text-[#f9cf00]/70">像素比</span>
+                <div className="flex-1 flex gap-1.5">
+                  {[0.5, 1.0, 1.5].map((pr) => (
+                    <button
+                      key={pr}
+                      onClick={() => setDraft({ pixelRatio: pr })}
+                      className={`flex-1 px-2 py-1.5 rounded-lg text-xs transition-colors ${
+                        draft.pixelRatio === pr
+                          ? 'bg-[#f9cf00]/20 border border-[#f9cf00]/50 text-[#f9cf00] font-medium'
+                          : 'bg-white/5 border border-white/10 text-white/60 hover:bg-white/10'
+                      }`}
+                    >
+                      {pr.toFixed(1)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <p className="text-[10px] text-white/40 leading-relaxed">
+                帧率越低越省电。抗锯齿和像素比调整需要重建背景，会闪一下。
+              </p>
+            </section>
+
             {/* 存档 */}
             <section>
               <div className="flex items-center justify-between mb-3">

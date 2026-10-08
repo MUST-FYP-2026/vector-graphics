@@ -47,32 +47,47 @@ export function AttractorBackground({ overrideParams, lowQuality, style }: Props
     if (!container) return;
 
     let cancelled = false;
+    let idleId: number | null = null;
+    let timeoutId: number | null = null;
 
-    (async () => {
+    // 延后引擎初始化：等主内容先渲染，提升首屏速度
+    const startEngine = async () => {
+      if (cancelled) return;
       const mod = await import('./attractor-engine');
       if (cancelled) return;
 
       const state = useBackgroundStore.getState();
       const current = overrideParams ?? state.params;
 
-      // 预览模式只缩短轨迹，不改粒子数（让用户看到实时效果）
       const renderParams = lowQuality
         ? { ...current, trailLength: Math.min(current.trailLength, 1500) }
         : current;
 
       const engine = new mod.AttractorEngine(container, renderParams);
       engineRef.current = engine as unknown as typeof engineRef.current;
-    })();
+    };
+
+    // 优先 requestIdleCallback（浏览器空闲时），fallback 250ms
+    if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+      idleId = (window as unknown as { requestIdleCallback: (cb: () => void, opts?: { timeout: number }) => number })
+        .requestIdleCallback(() => { void startEngine(); }, { timeout: 1500 });
+    } else {
+      timeoutId = window.setTimeout(() => { void startEngine(); }, 250);
+    }
 
     return () => {
       cancelled = true;
+      if (idleId !== null && typeof window !== 'undefined' && 'cancelIdleCallback' in window) {
+        (window as unknown as { cancelIdleCallback: (id: number) => void }).cancelIdleCallback(idleId);
+      }
+      if (timeoutId !== null) window.clearTimeout(timeoutId);
       if (engineRef.current) {
         engineRef.current.dispose();
         engineRef.current = null;
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, systemKey]);
+  }, [enabled, systemKey, params.antialias, params.pixelRatio]);
 
   // 参数变化时更新引擎（不重建）
   useEffect(() => {
