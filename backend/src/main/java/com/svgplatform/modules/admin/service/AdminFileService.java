@@ -9,6 +9,7 @@ import com.svgplatform.modules.community.repository.PostMapper;
 import com.svgplatform.modules.file.entity.FileEntity;
 import com.svgplatform.modules.file.repository.FileMapper;
 import com.svgplatform.modules.file.service.ThumbnailService;
+import com.svgplatform.modules.file.service.StorageCleanupService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -28,6 +29,7 @@ public class AdminFileService {
 
     private final FileMapper fileMapper;
     private final ThumbnailService thumbnailService;
+    private final StorageCleanupService storageCleanupService;
     private final PostMapper postMapper;
     private final PostFileMapper postFileMapper;
 
@@ -101,5 +103,16 @@ public class AdminFileService {
             }
         }
         return updated;
+    }
+
+    /**
+     * 手动触发一次存储清理。
+     * 与定时任务逻辑相同，供管理员应急使用。
+     *
+     * @return 清理统计
+     */
+    public StorageCleanupService.CleanupResult runCleanup() {
+        log.info("[管理员] 手动触发存储清理");
+        return storageCleanupService.cleanup();
     }
 }
