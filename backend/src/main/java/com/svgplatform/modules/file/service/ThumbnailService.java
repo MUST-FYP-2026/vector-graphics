@@ -33,7 +33,7 @@ import java.util.regex.Pattern;
 public class ThumbnailService {
 
     /** 缩略图最长边（像素） */
-    private static final int MAX_DIM = 200;
+    private static final int MAX_DIM = 400;
 
     /** 原文件小于此大小不生成缩略图（直接加载原图即可） */
     private static final long MIN_SIZE = 5 * 1024L;   // 5KB：小于此大小的图没必要生成缩略图
@@ -61,14 +61,25 @@ public class ThumbnailService {
         if (file.getThumbnailUrl() != null && !file.getThumbnailUrl().isBlank()) return;
 
         // 优先用 svgUrl，其次 originalUrl
-        String srcUrl = file.getSvgUrl() != null && !file.getSvgUrl().isBlank()
-                ? file.getSvgUrl()
-                : file.getOriginalUrl();
+        // 源选择策略：
+        // 1) SVG 文件（转换结果）：用 svgUrl（矢量图，缩略清晰）
+        // 2) 位图文件（原图/超分结果）：优先 originalUrl（干净无伪影），
+        //    避免用超分结果生成缩略图（Real-ESRGAN 在浅色区域会产生黑点伪影）
+        String format = file.getFormat() == null ? "" : file.getFormat().toUpperCase();
+        String srcUrl;
+        if ("SVG".equals(format)) {
+            srcUrl = file.getSvgUrl() != null && !file.getSvgUrl().isBlank()
+                    ? file.getSvgUrl()
+                    : file.getOriginalUrl();
+        } else {
+            srcUrl = file.getOriginalUrl() != null && !file.getOriginalUrl().isBlank()
+                    ? file.getOriginalUrl()
+                    : file.getSvgUrl();
+        }
         if (srcUrl == null || srcUrl.isBlank()) return;
 
-        // SVG 和位图都生成缩略图
         boolean isSvg = srcUrl.toLowerCase().endsWith(".svg")
-                || "SVG".equalsIgnoreCase(file.getFormat());
+                || "SVG".equals(format);
 
         try {
             byte[] srcBytes = readFromStorage(srcUrl);
@@ -100,6 +111,59 @@ public class ThumbnailService {
             log.info("缩略图生成成功: fileId={}, size={}B", file.getId(), pngBytes.length);
         } catch (Exception e) {
             log.warn("缩略图生成失败: fileId={}, err={}", file.getId(), e.getMessage());
+        }
+    }
+
+    /**
+     * 同步生成缩略图（供管理员补生成历史数据使用）。
+     * <p>
+     * 与 {@link #generateAsync(FileEntity)} 逻辑相同，但同步执行并返回是否成功。
+     *
+     * @param file 文件实体
+     * @return true = 生成成功（或已有缩略图跳过），false = 失败
+     */
+    public boolean generateSync(FileEntity file) {
+        if (file == null || file.getId() == null) return false;
+        if (file.getThumbnailUrl() != null && !file.getThumbnailUrl().isBlank()) return true;
+
+        String srcUrl = file.getSvgUrl() != null && !file.getSvgUrl().isBlank()
+                ? file.getSvgUrl()
+                : file.getOriginalUrl();
+        if (srcUrl == null || srcUrl.isBlank()) return false;
+
+        boolean isSvg = srcUrl.toLowerCase().endsWith(".svg")
+                || "SVG".equalsIgnoreCase(file.getFormat());
+
+        try {
+            byte[] srcBytes = readFromStorage(srcUrl);
+            if (srcBytes == null || srcBytes.length == 0) return false;
+            if (srcBytes.length < MIN_SIZE) {
+                log.debug("源文件过小，跳过缩略图: fileId={}, srcSize={}", file.getId(), srcBytes.length);
+                return false;
+            }
+
+            byte[] pngBytes;
+            if (isSvg) {
+                pngBytes = renderSvgToPng(srcBytes);
+            } else {
+                pngBytes = renderImageToThumb(srcBytes);
+            }
+            if (pngBytes == null || pngBytes.length == 0) return false;
+
+            String thumbRelative = buildThumbPath();
+            storageService.store(pngBytes, thumbRelative);
+            String thumbUrl = storageService.getPublicUrl(thumbRelative);
+
+            FileEntity update = new FileEntity();
+            update.setId(file.getId());
+            update.setThumbnailUrl(thumbUrl);
+            fileMapper.updateById(update);
+
+            log.info("缩略图（同步）生成成功: fileId={}, size={}B", file.getId(), pngBytes.length);
+            return true;
+        } catch (Exception e) {
+            log.warn("缩略图（同步）生成失败: fileId={}, err={}", file.getId(), e.getMessage());
+            return false;
         }
     }
 
@@ -141,7 +205,7 @@ public class ThumbnailService {
                 tw, th, java.awt.image.BufferedImage.TYPE_INT_ARGB);
         java.awt.Graphics2D g = dst.createGraphics();
         g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION,
-                java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+                java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC);
         g.drawImage(src, 0, 0, tw, th, null);
         g.dispose();
 
