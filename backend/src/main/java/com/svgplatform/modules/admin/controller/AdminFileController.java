@@ -44,4 +44,24 @@ public class AdminFileController {
         log.info("管理员刷新帖子封面完成: {} 条", count);
         return ApiResponse.success(count);
     }
+
+    /**
+     * 手动触发一次存储清理（扫孤儿文件 + 清 trash）。
+     * <p>
+     * 日常由定时任务自动执行；此接口用于应急或测试。
+     *
+     * @return 清理统计
+     */
+    @PostMapping("/cleanup")
+    public ApiResponse<Object> cleanup() {
+        var result = adminFileService.runCleanup();
+        log.info("管理员手动清理完成：扫描 {}，孤儿 {}，移 trash {}，真删 {}",
+                result.scanned, result.orphans, result.movedToTrash, result.deleted);
+        return ApiResponse.success(java.util.Map.of(
+                "scanned", result.scanned,
+                "orphans", result.orphans,
+                "movedToTrash", result.movedToTrash,
+                "deleted", result.deleted
+        ));
+    }
 }

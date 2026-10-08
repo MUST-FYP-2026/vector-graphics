@@ -33,3 +33,11 @@ springdoc:
 logging:
   level:
     com.svgplatform: DEBUG
+# 存储清理配置（孤儿文件自动清理）
+app:
+  cleanup:
+    enabled: true
+    # 宽限期：文件修改时间在此之内的不动（小时）
+    grace-period-hours: 24
+    # trash 保留天数，超期真删
+    trash-retention-days: 7
