@@ -10,6 +10,7 @@ import { downloadFile } from '@/lib/utils';
 import { MIN_PROGRESS_MS, PROGRESS_FINISH_BUFFER_MS } from '@/lib/constants';
 import { ParticleProgress } from '@/components/particle-progress';
 import { SaveNameDialog } from '@/components/save-name-dialog';
+import { ImageViewer } from '@/components/image-viewer';
 import type { FileItem } from '@/types/api';
 import {
   Upload,
@@ -117,13 +118,18 @@ function svgToDataUrl(content: string): string {
 interface Props {
   initialSvgContent?: string;
   initialName?: string;
+  /** 初始预览图 URL（缩略图，秒显） */
+  initialPreviewUrl?: string;
+  /** 完整 SVG 是否还在加载中 */
+  loadingInitialSvg?: boolean;
 }
 
-export function SvgToPngPanel({ initialSvgContent, initialName }: Props = {}) {
+export function SvgToPngPanel({ initialSvgContent, initialName, initialPreviewUrl, loadingInitialSvg }: Props = {}) {
   const router = useRouter();
   const [source, setSource] = useState<SvgSource | null>(null);
   const [scale, setScale] = useState<ScaleValue>(1);
   const [stage, setStage] = useState<Stage>('idle');
+  const [viewerSrc, setViewerSrc] = useState<string | null>(null);
   const [progress, setProgress] = useState(0);
   const progressTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const cancelledRef = useRef(false);
@@ -382,6 +388,7 @@ export function SvgToPngPanel({ initialSvgContent, initialName }: Props = {}) {
 
   return (
     <div className="flex flex-col gap-6">
+      {viewerSrc && <ImageViewer src={viewerSrc} onClose={() => setViewerSrc(null)} />}
       {/* ========== 阶段 1：上传 ========== */}
       {stage === 'idle' && (
         <div className="glass-card rounded-2xl">
@@ -393,13 +400,21 @@ export function SvgToPngPanel({ initialSvgContent, initialName }: Props = {}) {
           >
             <input {...getInputProps()} />
             <div className="py-16 px-6">
-              {svgPreviewUrl ? (
+              {svgPreviewUrl || initialPreviewUrl ? (
                 <div className="relative">
                   <img
-                    src={svgPreviewUrl}
-                    alt={source?.name || 'preview'}
+                    src={svgPreviewUrl || initialPreviewUrl}
+                    alt={source?.name || initialName || 'preview'}
                     className="max-h-96 mx-auto rounded-xl"
                   />
+                  {loadingInitialSvg && (
+                    <div className="absolute inset-0 flex items-center justify-center bg-black/40 rounded-xl pointer-events-none">
+                      <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-black/70 backdrop-blur text-white text-sm">
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        正在加载完整 SVG…
+                      </div>
+                    </div>
+                  )}
                   <button
                     onClick={(e) => { e.stopPropagation(); handleClear(); }}
                     className="absolute top-2 right-2 w-8 h-8 rounded-full bg-black/60 backdrop-blur flex items-center justify-center hover:bg-black/80 transition-colors z-10"
@@ -510,10 +525,14 @@ export function SvgToPngPanel({ initialSvgContent, initialName }: Props = {}) {
                 )}
                 <button
                   onClick={handleGenerate}
-                  disabled={!source}
-                  className="btn-primary"
+                  disabled={!source || loadingInitialSvg}
+                  className="btn-primary disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  <Sparkles className="w-4 h-4" /> 开始生成
+                  {loadingInitialSvg ? (
+                    <><Loader2 className="w-4 h-4 animate-spin" /> 加载中…</>
+                  ) : (
+                    <><Sparkles className="w-4 h-4" /> 开始生成</>
+                  )}
                 </button>
               </div>
             </div>
@@ -590,7 +609,8 @@ export function SvgToPngPanel({ initialSvgContent, initialName }: Props = {}) {
                     src={svgPreviewUrl}
                     alt="原 SVG"
                     decoding="async"
-                    className="relative max-w-full max-h-full object-contain"
+                    onClick={() => setViewerSrc(svgPreviewUrl)}
+                    className="relative max-w-full max-h-full object-contain cursor-zoom-in"
                   />
                 )}
               </div>
@@ -616,7 +636,8 @@ export function SvgToPngPanel({ initialSvgContent, initialName }: Props = {}) {
                   src={pngUrl}
                   alt="导出 PNG"
                   decoding="async"
-                  className="relative max-w-full max-h-full object-contain"
+                  onClick={() => setViewerSrc(pngUrl)}
+                  className="relative max-w-full max-h-full object-contain cursor-zoom-in"
                 />
               </div>
             </div>

@@ -126,6 +126,9 @@ export default function ImageToSvgPage() {
   const tabParam = searchParams.get('tab');
   const fileIdParam = searchParams.get('fileId');
   const [initialSvgContent, setInitialSvgContent] = useState('');
+  const [initialPreviewUrl, setInitialPreviewUrl] = useState('');
+  const [loadingInitialSvg, setLoadingInitialSvg] = useState(false);
+  const [loadingInitialImg, setLoadingInitialImg] = useState(false);
   const [initialSvgName, setInitialSvgName] = useState('');
   const initialTab: 'img2svg' | 'svg2png' =
     tabParam === 'svg2png' ? 'svg2png' : 'img2svg';
@@ -175,17 +178,35 @@ export default function ImageToSvgPage() {
         }
 
         if (tab === 'img2svg') {
-          const url = assetUrl(found.originalUrl);
-          const res = await fetch(url);
-          const blob = await res.blob();
-          const fileObj = new File([blob], found.name, { type: blob.type });
-          setFile(fileObj);
-          setPreview(URL.createObjectURL(blob));
+          setLoadingInitialImg(true);
+          try {
+            const url = assetUrl(found.originalUrl);
+            const res = await fetch(url);
+            const blob = await res.blob();
+            const fileObj = new File([blob], found.name, { type: blob.type });
+            setFile(fileObj);
+            setPreview(URL.createObjectURL(blob));
+          } finally {
+            setLoadingInitialImg(false);
+          }
         } else if (tab === 'svg2png' && found.svgUrl) {
-          const res = await fetch(assetUrl(found.svgUrl));
-          const text = await res.text();
-          setInitialSvgContent(text);
+          // ① 先立即设缩略图 URL（秒显）
+          setInitialPreviewUrl(
+            found.thumbnailUrl ? assetUrl(found.thumbnailUrl) : ''
+          );
           setInitialSvgName(found.name.replace(/\.svg$/i, ''));
+
+          // ② 后台 fetch 完整 SVG
+          setLoadingInitialSvg(true);
+          try {
+            const res = await fetch(assetUrl(found.svgUrl));
+            const text = await res.text();
+            setInitialSvgContent(text);
+          } catch {
+            setError('加载完整 SVG 失败');
+          } finally {
+            setLoadingInitialSvg(false);
+          }
         }
       } catch {
         setError('加载文件失败');
@@ -400,7 +421,12 @@ export default function ImageToSvgPage() {
               >
                 <input {...getInputProps()} />
                 <div className="py-16 px-6">
-                  {preview ? (
+                  {loadingInitialImg ? (
+                    <div className="flex flex-col items-center justify-center gap-3 py-16 text-white/60">
+                      <div className="w-8 h-8 border-2 border-white/20 border-t-[#f9cf00] rounded-full animate-spin" />
+                      <p className="text-sm">正在加载图片…</p>
+                    </div>
+                  ) : preview ? (
                     <div className="relative">
                       <img
                         src={preview}
@@ -554,7 +580,7 @@ export default function ImageToSvgPage() {
             <p className="text-[#f2f2f2]/50">上传 SVG，导出为多倍分辨率位图</p>
           </div>
 
-          <SvgToPngPanel initialSvgContent={initialSvgContent} initialName={initialSvgName} />
+          <SvgToPngPanel initialSvgContent={initialSvgContent} initialName={initialSvgName} initialPreviewUrl={initialPreviewUrl} loadingInitialSvg={loadingInitialSvg} />
         </div>
       </main>
       </>
