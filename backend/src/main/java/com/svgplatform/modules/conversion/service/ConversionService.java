@@ -7,6 +7,7 @@ import com.svgplatform.common.exception.BusinessException;
 import com.svgplatform.infrastructure.storage.StorageService;
 import com.svgplatform.infrastructure.vectorizer.VectorizerClient;
 import com.svgplatform.infrastructure.esrgan.EsrganClient;
+import com.svgplatform.infrastructure.supersvg.SupersvgClient;
 import com.svgplatform.modules.conversion.dto.ConversionResponse;
 import com.svgplatform.modules.conversion.dto.UpscaleResponse;
 import com.svgplatform.modules.conversion.dto.ConvertResponse;
@@ -44,9 +45,40 @@ public class ConversionService {
     private final StorageService storageService;
     private final VectorizerClient vectorizerClient;
     private final EsrganClient esrganClient;
+    private final SupersvgClient supersvgClient;
 
+    /**
+     * 统一的「调用远程服务拿 SVG」抽象。
+     * VTracer 跑在本机 8000，SuperSVG 跑在云机 8002，两者接口契约一致，
+     * 因此共用一套落库 / 清洗 / 存储流程。
+     */
+    @FunctionalInterface
+    private interface SvgProducer {
+        String produce(byte[] imageBytes, String filename, String params);
+    }
+
+    /** VTracer 矢量化（本机 CPU 服务） */
     @Transactional
     public ConvertResponse convert(Long userId, MultipartFile file, String params) {
+        return doConvert(userId, file, params, vectorizerClient::vectorize);
+    }
+
+    /** SuperSVG 矢量化（AutoDL 云机 GPU 服务，经端口转发隧道访问） */
+    @Transactional
+    public ConvertResponse convertSupersvg(Long userId, MultipartFile file, String params) {
+        return doConvert(userId, file, params, supersvgClient::vectorize);
+    }
+
+    /**
+     * 探测云机 GPU 服务是否就绪。
+     * 云机关机、隧道未建立时返回 false，前端可据此提示用户先开机。
+     */
+    public boolean isSupersvgAvailable() {
+        return supersvgClient.isAvailable();
+    }
+
+    private ConvertResponse doConvert(Long userId, MultipartFile file, String params,
+                                      SvgProducer producer) {
         validate(file);
 
         String originalName = file.getOriginalFilename() == null ? "upload" : file.getOriginalFilename();
@@ -88,7 +120,7 @@ public class ConversionService {
 
         String svg;
         try {
-            svg = vectorizerClient.vectorize(imageBytes, originalName, params);
+            svg = producer.produce(imageBytes, originalName, params);
         // 安全清洗：移除潜在 XSS 载体
         svg = SvgSanitizer.sanitize(svg);
         } catch (BusinessException e) {

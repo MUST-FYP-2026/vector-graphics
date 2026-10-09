@@ -1,0 +1,8 @@
+# SuperSVG 云端 GPU 矢量化服务（部署在 AutoDL 实例上）
+# 注意：torch / torchvision / pydiffvg 等由实例的 conda 环境 svg 提供，不要在这里重复安装
+fastapi==0.110.0
+uvicorn[standard]==0.27.1
+python-multipart==0.0.9
+pydantic==2.6.4
+pydantic-settings==2.2.1
+Pillow==10.2.0
