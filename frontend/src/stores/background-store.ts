@@ -28,6 +28,8 @@ export interface BackgroundParams {
   antialias: boolean;
   /** 像素比（需重建引擎生效） */
   pixelRatio: number;
+  /** 暂停吸引子轨迹：保留相机旋转/星星/极光，粒子不再推进 */
+  paused: boolean;
 }
 
 export const DEFAULT_BACKGROUND_PARAMS: BackgroundParams = {
@@ -48,6 +50,7 @@ export const DEFAULT_BACKGROUND_PARAMS: BackgroundParams = {
   targetFps: 30,
   antialias: false,
   pixelRatio: 1.0,
+  paused: false,
 };
 
 export const SYSTEM_DEFAULT_OVERRIDES: Record<string, Partial<BackgroundParams>> = {

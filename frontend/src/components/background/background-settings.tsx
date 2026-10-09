@@ -422,6 +422,24 @@ export function BackgroundSettings() {
             <section className="space-y-4">
               <div className="text-sm font-medium text-white/80">性能</div>
 
+              {/* 暂停轨迹 */}
+              <div className="flex items-center gap-3">
+                <span className="flex-0 basis-24 text-xs text-[#f9cf00]/70">暂停轨迹</span>
+                <button
+                  onClick={() => setDraft({ paused: !draft.paused })}
+                  className={`flex-1 px-3 py-1.5 rounded-lg text-xs transition-colors ${
+                    draft.paused
+                      ? 'bg-[#f9cf00]/20 border border-[#f9cf00]/50 text-[#f9cf00] font-medium'
+                      : 'bg-white/5 border border-white/10 text-white/60'
+                  }`}
+                >
+                  {draft.paused ? '已暂停' : '运行中'}
+                </button>
+              </div>
+              <p className="text-[10px] text-white/40 leading-relaxed">
+                暂停后粒子不再推进，但相机旋转 / 星星 / 极光继续动。
+              </p>
+
               {/* 帧率 */}
               <div className="flex items-center gap-3">
                 <span className="flex-0 basis-24 text-xs text-[#f9cf00]/70">帧率</span>

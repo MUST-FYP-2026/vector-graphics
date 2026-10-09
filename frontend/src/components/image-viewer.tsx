@@ -1,5 +1,7 @@
 'use client';
 
+import { toast } from '@/lib/toast-store';
+
 /**
  * 全屏图片查看器（双 Canvas 交替渲染）。
  *
@@ -17,6 +19,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ZoomIn, ZoomOut, X, Download, Maximize2, Loader2 } from 'lucide-react';
 import { downloadFile } from '@/lib/utils';
+import { SaveNameDialog } from '@/components/save-name-dialog';
 
 interface Props {
   src: string;
@@ -56,6 +59,8 @@ export function ImageViewer({ src, alt, downloadUrl, downloadFilename, onClose }
   const [downloading, setDownloading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  /** 是否显示命名对话框 */
+  const [showNameDialog, setShowNameDialog] = useState(false);
 
   // ============ 源图 / 尺寸 ============
   const sourceImgRef = useRef<HTMLImageElement | null>(null);
@@ -343,14 +348,27 @@ export function ImageViewer({ src, alt, downloadUrl, downloadFilename, onClose }
     if (containerRef.current) containerRef.current.style.cursor = 'grabbing';
   };
 
-  const handleDownload = async () => {
+  /** 点击"下载"：先弹命名对话框 */
+  const handleDownloadClick = () => {
     if (!downloadUrl) return;
+    setShowNameDialog(true);
+  };
+
+  /** 命名对话框确认：真正执行下载 */
+  const handleDownloadConfirm = async (finalName: string) => {
+    if (!downloadUrl) return;
+    setShowNameDialog(false);
     setDownloading(true);
     try {
-      const filename = downloadFilename || deriveFilename(downloadUrl);
+      // 若无后缀，用原名后缀
+      const fallback = downloadFilename || deriveFilename(downloadUrl);
+      const extMatch = fallback.match(/\.[^.]+$/);
+      const filename = finalName.includes('.') || !extMatch
+        ? finalName
+        : finalName + extMatch[0];
       await downloadFile(downloadUrl, filename);
     } catch (e) {
-      alert(e instanceof Error ? e.message : '下载失败');
+      toast.error(e instanceof Error ? e.message : '下载失败');
     } finally {
       setDownloading(false);
     }
@@ -442,7 +460,7 @@ export function ImageViewer({ src, alt, downloadUrl, downloadFilename, onClose }
         </button>
         {downloadUrl && (
           <button
-            onClick={handleDownload}
+            onClick={handleDownloadClick}
             disabled={downloading}
             className="h-10 px-4 rounded-full bg-[#f9cf00] text-black font-medium hover:bg-[#ffdb33] flex items-center gap-2 text-sm transition-colors disabled:opacity-50"
           >
@@ -458,6 +476,16 @@ export function ImageViewer({ src, alt, downloadUrl, downloadFilename, onClose }
           </button>
         )}
       </div>
+
+      {/* 命名对话框 */}
+      <SaveNameDialog
+        open={showNameDialog}
+        defaultName={downloadFilename || (downloadUrl ? deriveFilename(downloadUrl) : 'download')}
+        title="下载文件"
+        confirmText="下载"
+        onConfirm={handleDownloadConfirm}
+        onCancel={() => setShowNameDialog(false)}
+      />
     </div>
   );
 }
