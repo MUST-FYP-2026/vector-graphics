@@ -1,5 +1,7 @@
 'use client';
 
+import { toast } from '@/lib/toast-store';
+
 import { useState, useCallback } from 'react';
 import Cropper from 'react-easy-crop';
 import type { Area } from 'react-easy-crop';
@@ -56,7 +58,7 @@ export function ImageCropper({ imageSrc, aspect, onComplete, onCancel }: Props) 
       const blob = await getCroppedBlob(imageSrc, pixelCrop);
       onComplete(blob);
     } catch {
-      alert('裁剪失败');
+      toast.error('裁剪失败');
     } finally {
       setProcessing(false);
     }

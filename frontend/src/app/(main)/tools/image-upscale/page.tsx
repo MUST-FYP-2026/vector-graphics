@@ -1,5 +1,7 @@
 'use client';
 
+import { toast } from '@/lib/toast-store';
+
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useDropzone } from 'react-dropzone';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -279,7 +281,7 @@ export default function ImageUpscalePage() {
         const name = finalName.endsWith('.png') ? finalName : `${finalName}.png`;
         await downloadFile(assetUrl(result.resultUrl!), name);
       } catch (err) {
-        alert(err instanceof Error ? err.message : '下载失败');
+        toast.error(err instanceof Error ? err.message : '下载失败');
       } finally {
         setDownloading(false);
       }
@@ -294,7 +296,7 @@ export default function ImageUpscalePage() {
         setSavedMsg('已保存到我的文件');
         setSaved(true);
       } catch (err) {
-        alert(err instanceof Error ? err.message : '保存失败');
+        toast.error(err instanceof Error ? err.message : '保存失败');
       } finally {
         setSaving(false);
       }

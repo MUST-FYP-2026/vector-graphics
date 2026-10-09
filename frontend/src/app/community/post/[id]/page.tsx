@@ -6,6 +6,7 @@ import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Header } from '@/components/layout/header';
 import { ImageViewer } from '@/components/image-viewer';
+import { SaveNameDialog } from '@/components/save-name-dialog';
 import { RatingModal } from '@/components/community/rating-modal';
 import { RatingDistributionModal } from '@/components/community/rating-distribution-modal';
 import { TagEditorModal } from '@/components/community/tag-editor-modal';
@@ -19,6 +20,8 @@ import {
 import { assetUrl } from '@/lib/api/client';
 import { adminUpdateCommentStatus, adminDeleteComment, adminUpdateUserStatus, adminAddPostTag, adminRemovePostTag } from '@/lib/api/admin';
 import { useAuthStore } from '@/stores/auth-store';
+import { toast } from '@/lib/toast-store';
+import { confirm } from '@/lib/confirm-store';
 import type {
   PostDetail, CommentItem, FavoriteFolder,
   Rating, RatingStats,
@@ -52,6 +55,18 @@ export default function PostDetailPage() {
 
   // ==================== 作品原图切换 ====================
   const [imageIndex, setImageIndex] = useState(0);
+  /** 大图加载中标记（切图时重置） */
+  const [imageLoading, setImageLoading] = useState(true);
+
+  // ==================== 下载状态 ====================
+  /** 下载状态：idle / downloading / done / error */
+  const [downloadState, setDownloadState] = useState<'idle' | 'downloading' | 'done' | 'error'>('idle');
+  /** 当前下载文件名（用于卡片显示） */
+  const [downloadFilename, setDownloadFilename] = useState('');
+  /** 是否显示命名对话框 */
+  const [showNameDialog, setShowNameDialog] = useState(false);
+  /** 待下载的资源（弹窗确认后再真正下载） */
+  const [pendingDownload, setPendingDownload] = useState<{ url: string; name: string } | null>(null);
 
   // Tab 状态
   const [tab, setTab] = useState<'info' | 'images' | 'comments' | 'ratings'>('info');
@@ -235,7 +250,7 @@ export default function PostDetailPage() {
       setCreatingFolder(false);
       await handleSelectFolder(folder.id);
     } catch (err) {
-      alert(err instanceof Error ? err.message : '创建失败');
+      toast.error(err instanceof Error ? err.message : '创建失败');
     }
   };
 
@@ -253,33 +268,57 @@ export default function PostDetailPage() {
         document.execCommand('copy');
         document.body.removeChild(ta);
       }
-      alert('链接已复制到剪贴板');
+      toast.success('链接已复制到剪贴板');
     } catch {
-      alert('复制失败，请手动复制：' + url);
+      toast.error('复制失败，请手动复制：' + url);
     }
   };
 
   // ==================== 下载 ====================
-  const handleDownload = (url: string, filename: string) => {
+  /** 点击"下载"：先弹命名对话框 */
+  const handleDownloadClick = (url: string, filename: string) => {
+    setPendingDownload({ url, name: filename });
+    setShowNameDialog(true);
+  };
+
+  /** 命名对话框确认：执行真正的下载 */
+  const handleDownloadConfirm = async (finalName: string) => {
+    if (!pendingDownload) return;
+    const { url, name } = pendingDownload;
+    setShowNameDialog(false);
+    setPendingDownload(null);
+
     // 下载次数 +1（异步，不阻塞）
     downloadPost(postId).catch(() => {});
-    const fullUrl = assetUrl(url);
-    fetch(fullUrl, { credentials: 'omit' })
-      .then((res) => {
-        if (!res.ok) throw new Error('下载失败');
-        return res.blob();
-      })
-      .then((blob) => {
-        const blobUrl = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = blobUrl;
-        a.download = filename;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
-      })
-      .catch(() => alert('下载失败'));
+
+    // 若用户没改后缀，用原名
+    const filename = finalName.includes('.') ? finalName : finalName + (name.match(/\.[^.]+$/)?.[0] || '');
+
+    // 显示下载卡片
+    setDownloadFilename(filename);
+    setDownloadState('downloading');
+
+    try {
+      const fullUrl = assetUrl(url);
+      const res = await fetch(fullUrl, { credentials: 'omit' });
+      if (!res.ok) throw new Error('下载失败');
+      const blob = await res.blob();
+
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+
+      setDownloadState('done');
+      setTimeout(() => setDownloadState('idle'), 1500);
+    } catch {
+      setDownloadState('error');
+      setTimeout(() => setDownloadState('idle'), 2000);
+    }
   };
 
   // ==================== 提交评分 ====================
@@ -317,52 +356,75 @@ export default function PostDetailPage() {
       setCommentCount((c) => c + 1);
       loadComments();
     } catch (err) {
-      alert(err instanceof Error ? err.message : '发表失败');
+      toast.error(err instanceof Error ? err.message : '发表失败');
     } finally {
       setSubmittingComment(false);
     }
   };
 
   const handleDeleteComment = async (id: number) => {
-    if (!confirm('确认删除这条评论？')) return;
+    const ok = await confirm({
+      title: '删除评论',
+      message: '确认删除这条评论？',
+      danger: true,
+      confirmText: '删除',
+    });
+    if (!ok) return;
     try {
       await deleteComment(id);
       setCommentCount((c) => Math.max(0, c - 1));
       loadComments();
     } catch (err) {
-      alert(err instanceof Error ? err.message : '删除失败');
+      toast.error(err instanceof Error ? err.message : '删除失败');
     }
   };
 
   // ==================== 管理员评论操作 ====================
   const handleAdminHideComment = async (commentId: number) => {
-    if (!confirm('确认隐藏这条评论？')) return;
+    const ok = await confirm({
+      title: '隐藏评论',
+      message: '确认隐藏这条评论？',
+      confirmText: '隐藏',
+    });
+    if (!ok) return;
     try {
       await adminUpdateCommentStatus(commentId, 'hidden');
       loadComments();
     } catch (err) {
-      alert(err instanceof Error ? err.message : '操作失败');
+      toast.error(err instanceof Error ? err.message : '操作失败');
     }
   };
 
   const handleAdminDeleteComment = async (commentId: number) => {
-    if (!confirm('确认删除这条评论？')) return;
+    const ok = await confirm({
+      title: '删除评论',
+      message: '确认删除这条评论？',
+      danger: true,
+      confirmText: '删除',
+    });
+    if (!ok) return;
     try {
       await adminDeleteComment(commentId);
       setCommentCount((c) => Math.max(0, c - 1));
       loadComments();
     } catch (err) {
-      alert(err instanceof Error ? err.message : '操作失败');
+      toast.error(err instanceof Error ? err.message : '操作失败');
     }
   };
 
   const handleAdminBanUser = async (userId: number) => {
-    if (!confirm('确认封禁该用户？')) return;
+    const ok = await confirm({
+      title: '封禁用户',
+      message: '确认封禁该用户？',
+      danger: true,
+      confirmText: '封禁',
+    });
+    if (!ok) return;
     try {
       await adminUpdateUserStatus(userId, 'disabled');
-      alert('已封禁');
+      toast.success('已封禁');
     } catch (err) {
-      alert(err instanceof Error ? err.message : '操作失败');
+      toast.error(err instanceof Error ? err.message : '操作失败');
     }
   };
 
@@ -374,7 +436,7 @@ export default function PostDetailPage() {
       await deletePost(post.id);
       router.push('/community?toast=' + encodeURIComponent('作品已删除'));
     } catch (err) {
-      alert(err instanceof Error ? err.message : '删除失败');
+      toast.error(err instanceof Error ? err.message : '删除失败');
     }
   };
 
@@ -419,7 +481,10 @@ export default function PostDetailPage() {
 
   const files = post.files || [];
   const cover = files[0];
-  const coverUrl = cover ? assetUrl(cover.url) : null;
+  // 优先用 post.coverUrl（后端 pickCoverUrl 已选缩略图），避免用原图加载慢
+  const coverUrl = post.coverUrl
+    ? assetUrl(post.coverUrl)
+    : cover ? assetUrl(cover.url) : null;
   const currentImg = files[imageIndex];
   const currentImgUrl = currentImg ? assetUrl(currentImg.url) : null;
   const isMine = post.mine;
@@ -543,7 +608,7 @@ export default function PostDetailPage() {
                 {/* 操作按钮 */}
                 <div className="flex flex-wrap items-center gap-2 mb-6">
                   <button
-                    onClick={() => currentImg && handleDownload(currentImg.url, currentImg.name || 'image.png')}
+                    onClick={() => currentImg && handleDownloadClick(currentImg.url, currentImg.name || 'image.png')}
                     disabled={!currentImg}
                     className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#f9cf00] text-black font-medium text-sm hover:bg-[#e6bf00] disabled:opacity-50 transition-colors"
                   >
@@ -557,7 +622,7 @@ export default function PostDetailPage() {
                         return;
                       }
                       if (isMine) {
-                        alert('不能给自己的作品评分');
+                        toast.info('不能给自己的作品评分');
                         return;
                       }
                       setShowRatingModal(true);
@@ -700,11 +765,17 @@ export default function PostDetailPage() {
                       {(isAdmin || isMine) && (
                         <button
                           onClick={async () => {
-                            if (!confirm(`移除标签「${tag.name}」？`)) return;
+                            const ok = await confirm({
+                              title: '移除标签',
+                              message: `移除标签「${tag.name}」？`,
+                              danger: true,
+                              confirmText: '移除',
+                            });
+                            if (!ok) return;
                             try {
                               await adminRemovePostTag(post.id, tag.id);
                               loadDetail();
-                            } catch (e) { alert('操作失败'); }
+                            } catch (e) { toast.error('操作失败'); }
                           }}
                           className="ml-0.5 hover:text-red-400 transition-colors"
                           title="移除"
@@ -732,7 +803,7 @@ export default function PostDetailPage() {
                           setNewTagName('');
                           setShowTagInput(false);
                           loadDetail();
-                        } catch (err) { alert('添加失败'); }
+                        } catch (err) { toast.error('添加失败'); }
                       }
                     }}
                     placeholder="输入标签名，回车添加"
@@ -747,7 +818,7 @@ export default function PostDetailPage() {
                         setNewTagName('');
                         setShowTagInput(false);
                         loadDetail();
-                      } catch (err) { alert('添加失败'); }
+                      } catch (err) { toast.error('添加失败'); }
                     }}
                     className="px-3 py-1.5 rounded-lg bg-[#f9cf00] text-black text-xs font-medium hover:bg-[#e6bf00]"
                   >
@@ -775,12 +846,23 @@ export default function PostDetailPage() {
               <div className="relative rounded-xl bg-black/30 overflow-hidden mb-4">
                 <div className="relative aspect-[16/9] flex items-center justify-center">
                   {currentImgUrl && (
-                    <img
-                      src={currentImgUrl}
-                      alt={currentImg?.name || post.title}
-                      className="max-w-full max-h-full object-contain cursor-zoom-in"
-                      onClick={() => setViewerSrc(currentImgUrl)}
-                    />
+                    <>
+                      <img
+                        key={imageIndex}
+                        src={currentImgUrl}
+                        alt={currentImg?.name || post.title}
+                        onLoad={() => setImageLoading(false)}
+                        onError={() => setImageLoading(false)}
+                        className="max-w-full max-h-full object-contain cursor-zoom-in"
+                        onClick={() => setViewerSrc(currentImgUrl)}
+                      />
+                      {imageLoading && (
+                        <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/40 pointer-events-none">
+                          <div className="w-10 h-10 border-2 border-white/20 border-t-[#f9cf00] rounded-full animate-spin mb-3" />
+                          <p className="text-sm text-white/70">图片加载中…</p>
+                        </div>
+                      )}
+                    </>
                   )}
                 </div>
 
@@ -1042,7 +1124,7 @@ export default function PostDetailPage() {
                     {token && (
                       <button
                         onClick={() => {
-                          if (isMine) { alert('不能给自己的作品评分'); return; }
+                          if (isMine) { toast.info('不能给自己的作品评分'); return; }
                           setShowRatingModal(true);
                         }}
                         className="btn-primary"
@@ -1234,6 +1316,44 @@ export default function PostDetailPage() {
         onConfirm={handleDeletePost}
         onCancel={() => setShowDeleteConfirm(false)}
       />
+
+      {/* ==================== 下载命名对话框 ==================== */}
+      <SaveNameDialog
+        open={showNameDialog}
+        defaultName={pendingDownload?.name || ''}
+        title="下载文件"
+        confirmText="下载"
+        onConfirm={handleDownloadConfirm}
+        onCancel={() => { setShowNameDialog(false); setPendingDownload(null); }}
+      />
+
+      {/* ==================== 下载提示卡片 ==================== */}
+      {downloadState !== 'idle' && (
+        <div className="fixed bottom-8 left-1/2 -translate-x-1/2 z-[200] pointer-events-none">
+          <div className="flex items-center gap-3 px-5 py-3 rounded-xl bg-[#15161a] border border-white/10 shadow-2xl backdrop-blur-md">
+            {downloadState === 'downloading' && (
+              <>
+                <div className="w-5 h-5 border-2 border-white/20 border-t-[#f9cf00] rounded-full animate-spin" />
+                <span className="text-sm text-white/90 truncate max-w-[300px]">
+                  正在下载 {downloadFilename}…
+                </span>
+              </>
+            )}
+            {downloadState === 'done' && (
+              <>
+                <CheckCircle2 className="w-5 h-5 text-[#f9cf00] shrink-0" />
+                <span className="text-sm text-white/90">下载成功</span>
+              </>
+            )}
+            {downloadState === 'error' && (
+              <>
+                <XCircle className="w-5 h-5 text-red-400 shrink-0" />
+                <span className="text-sm text-white/90">下载失败</span>
+              </>
+            )}
+          </div>
+        </div>
+      )}
     </>
   );
 }

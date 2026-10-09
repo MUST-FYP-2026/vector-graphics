@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Header } from '@/components/layout/header';
 import { ThumbnailImage } from '@/components/thumbnail-image';
+import { toast } from '@/lib/toast-store';
+import { confirm } from '@/lib/confirm-store';
 import { ImageViewer } from '@/components/image-viewer';
 import { getMyFiles, deleteFile, batchDeleteFiles, renameFile } from '@/lib/api/files';
 import { assetUrl } from '@/lib/api/client';
@@ -177,7 +179,7 @@ export default function MyFilesPage() {
       setFiles((prev) => prev.map((f) => (f.id === updated.id ? updated : f)));
       setRenameTarget(null);
     } catch (err) {
-      alert(err instanceof Error ? err.message : '重命名失败');
+      toast.error(err instanceof Error ? err.message : '重命名失败');
     } finally {
       setRenaming(false);
     }
@@ -218,7 +220,14 @@ export default function MyFilesPage() {
   };
 
   const handleDeleteOne = async (id: number, name: string) => {
-    if (!confirm(`确认删除「${name}」？此操作不可恢复。`)) return;
+    const ok = await confirm({
+      title: '确认删除',
+      message: `确认删除「${name}」？`,
+      hint: '此操作不可恢复',
+      danger: true,
+      confirmText: '删除',
+    });
+    if (!ok) return;
     try {
       await deleteFile(id);
       setFiles((list) => list.filter((f) => f.id !== id));
@@ -228,20 +237,27 @@ export default function MyFilesPage() {
         return next;
       });
     } catch (err) {
-      alert(err instanceof Error ? err.message : '删除失败');
+      toast.error(err instanceof Error ? err.message : '删除失败');
     }
   };
 
   const handleBatchDelete = async () => {
     if (selected.size === 0) return;
-    if (!confirm(`确认删除选中的 ${selected.size} 个文件？此操作不可恢复。`)) return;
+    const ok = await confirm({
+      title: '确认批量删除',
+      message: `确认删除选中的 ${selected.size} 个文件？`,
+      hint: '此操作不可恢复',
+      danger: true,
+      confirmText: '删除',
+    });
+    if (!ok) return;
     try {
       await batchDeleteFiles(Array.from(selected));
       setFiles((list) => list.filter((f) => !selected.has(f.id)));
       setSelected(new Set());
       setSelectMode(false);
     } catch (err) {
-      alert(err instanceof Error ? err.message : '批量删除失败');
+      toast.error(err instanceof Error ? err.message : '批量删除失败');
     }
   };
 
@@ -272,7 +288,7 @@ export default function MyFilesPage() {
     try {
       await downloadFile(getDownloadUrl(f), getDownloadFilename(f));
     } catch (err) {
-      alert(err instanceof Error ? err.message : '下载失败');
+      toast.error(err instanceof Error ? err.message : '下载失败');
     }
   };
 
@@ -341,7 +357,7 @@ export default function MyFilesPage() {
       setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
       setDownloadTarget(null);
     } catch (err) {
-      alert(err instanceof Error ? err.message : '下载失败');
+      toast.error(err instanceof Error ? err.message : '下载失败');
     } finally {
       setDownloading2(false);
     }
@@ -818,9 +834,7 @@ export default function MyFilesPage() {
                 autoFocus
                 className="w-full px-3 py-2.5 rounded-lg bg-white/5 border border-white/10 text-white text-sm focus:outline-none focus:border-[#f9cf00]/50"
               />
-              <p className="text-xs text-white/40 mt-2">
-                点击下载后可选保存位置（Chrome / Edge 支持）
-              </p>
+
             </div>
             <div className="px-5 py-4 border-t border-white/10 flex gap-2 justify-end">
               <button
