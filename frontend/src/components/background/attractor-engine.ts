@@ -843,8 +843,11 @@ export class AttractorEngine {
       (a.material as THREE.ShaderMaterial).uniforms.uTime.value = this.auroraTime;
     }
 
-    // 粒子释放
-    if (this.activeCount < this.particles.length) {
+    // 暂停：跳过粒子推进和释放，但相机/星星/极光继续
+    const paused = this.params.paused === true;
+
+    // 粒子释放（暂停时跳过）
+    if (!paused && this.activeCount < this.particles.length) {
       this.releaseCounter++;
       if (this.releaseCounter >= RELEASE_INTERVAL) {
         this.releaseCounter = 0;
@@ -858,7 +861,8 @@ export class AttractorEngine {
 
     for (let i = 0; i < this.activeCount; i++) {
       const p = this.particles[i];
-      if (steps > 0) this.stepParticle(p, steps);
+      // 暂停时不推进粒子（轨迹不延长），但保留当前画面
+      if (!paused && steps > 0) this.stepParticle(p, steps);
 
       const geo = this.lineMeshes[i].geometry;
       geo.setDrawRange(0, p.count);
