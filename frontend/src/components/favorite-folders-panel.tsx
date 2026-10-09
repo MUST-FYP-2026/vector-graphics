@@ -1,5 +1,9 @@
 'use client';
 
+import { confirm } from '@/lib/confirm-store';
+
+import { toast } from '@/lib/toast-store';
+
 import { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
 import { useAuthStore } from '@/stores/auth-store';
@@ -115,17 +119,24 @@ export function FavoriteFoldersPanel() {
       setShowFolderModal(false);
       await loadFolders();
     } catch (err) {
-      alert(err instanceof Error ? err.message : '保存失败');
+      toast.error(err instanceof Error ? err.message : '保存失败');
     }
   };
 
   const handleDeleteFolder = async (folder: FavoriteFolder) => {
-    if (!confirm(`确认删除收藏夹「${folder.name}」？夹内作品会移到默认收藏夹。`)) return;
+    const ok = await confirm({
+      title: '删除收藏夹',
+      message: `确认删除收藏夹「${folder.name}」？`,
+      hint: '夹内作品会移到默认收藏夹',
+      danger: true,
+      confirmText: '删除',
+    });
+    if (!ok) return;
     try {
       await deleteFavoriteFolder(folder.id);
       await loadFolders();
     } catch (err) {
-      alert(err instanceof Error ? err.message : '删除失败');
+      toast.error(err instanceof Error ? err.message : '删除失败');
     }
   };
 

@@ -21,6 +21,8 @@ import {
   Search, ChevronLeft, ChevronRight, Ban, CheckCircle2, Eye, Hash, X,
   EyeOff, Trash2, Save, AlertCircle,
 } from 'lucide-react';
+import { toast } from '@/lib/toast-store';
+import { confirm } from '@/lib/confirm-store';
 
 type TabKey = 'users' | 'posts' | 'comments' | 'tags' | 'announcement';
 
@@ -123,12 +125,18 @@ function UsersTab() {
   useEffect(() => { load(); }, [load]);
 
   const handleStatus = async (userId: number, newStatus: string) => {
-    if (!confirm(newStatus === 'disabled' ? '确认封禁这个用户？' : '确认解封这个用户？')) return;
+    const ok = await confirm({
+      title: newStatus === 'disabled' ? '确认封禁用户' : '确认解封用户',
+      message: newStatus === 'disabled' ? '封禁后该用户将无法登录。' : '解封后该用户可以正常使用。',
+      danger: newStatus === 'disabled',
+      confirmText: newStatus === 'disabled' ? '封禁' : '解封',
+    });
+    if (!ok) return;
     try {
       await adminUpdateUserStatus(userId, newStatus);
       load();
     } catch (err) {
-      alert(err instanceof Error ? err.message : '操作失败');
+      toast.error(err instanceof Error ? err.message : '操作失败');
     }
   };
 
@@ -328,7 +336,13 @@ function PostsTab() {
     const labels: Record<string, string> = {
       hidden: '隐藏', normal: '恢复', deleted: '删除',
     };
-    if (!confirm(`确认${labels[newStatus]}这个作品？`)) return;
+    const ok = await confirm({
+      title: `确认${labels[newStatus]}作品`,
+      message: `确认${labels[newStatus]}这个作品？`,
+      danger: newStatus === 'deleted',
+      confirmText: labels[newStatus],
+    });
+    if (!ok) return;
     try {
       if (newStatus === 'deleted') {
         await adminDeletePost(postId);
@@ -337,7 +351,7 @@ function PostsTab() {
       }
       load();
     } catch (err) {
-      alert(err instanceof Error ? err.message : '操作失败');
+      toast.error(err instanceof Error ? err.message : '操作失败');
     }
   };
 
@@ -525,7 +539,13 @@ function CommentsTab() {
     const labels: Record<string, string> = {
       hidden: '隐藏', normal: '恢复', deleted: '删除',
     };
-    if (!confirm(`确认${labels[newStatus]}这条评论？`)) return;
+    const ok = await confirm({
+      title: `确认${labels[newStatus]}评论`,
+      message: `确认${labels[newStatus]}这条评论？`,
+      danger: newStatus === 'deleted',
+      confirmText: labels[newStatus],
+    });
+    if (!ok) return;
     try {
       if (newStatus === 'deleted') {
         await adminDeleteComment(commentId);
@@ -534,7 +554,7 @@ function CommentsTab() {
       }
       load();
     } catch (err) {
-      alert(err instanceof Error ? err.message : '操作失败');
+      toast.error(err instanceof Error ? err.message : '操作失败');
     }
   };
 
@@ -699,7 +719,7 @@ function AnnouncementTab() {
   });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [toast, setToast] = useState('');
+  const [banner, setBanner] = useState('');
 
   useEffect(() => {
     getAnnouncement()
@@ -709,22 +729,22 @@ function AnnouncementTab() {
   }, []);
 
   useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(''), 2000);
+    if (!banner) return;
+    const t = setTimeout(() => setBanner(''), 2000);
     return () => clearTimeout(t);
-  }, [toast]);
+  }, [banner]);
 
   const handleSave = async () => {
     if (!data.title.trim()) {
-      alert('标题不能为空');
+      toast.error('标题不能为空');
       return;
     }
     setSaving(true);
     try {
       await adminUpdateAnnouncement(data);
-      setToast('✅ 公告已更新');
+      setBanner('✅ 公告已更新');
     } catch (err) {
-      alert(err instanceof Error ? err.message : '保存失败');
+      toast.error(err instanceof Error ? err.message : '保存失败');
     } finally {
       setSaving(false);
     }
@@ -903,7 +923,7 @@ function AnnouncementTab() {
               const r = await adminUploadAnnouncementImage(f);
               setData({ ...data, bgImageUrl: r.url });
             } catch (err) {
-              alert(err instanceof Error ? err.message : '上传失败');
+              toast.error(err instanceof Error ? err.message : '上传失败');
             }
           }}
         />
@@ -911,7 +931,7 @@ function AnnouncementTab() {
 
       {toast && (
         <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[80] px-5 py-2.5 rounded-lg bg-[#f9cf00] text-black font-bold text-sm shadow-2xl">
-          {toast}
+          {banner}
         </div>
       )}
     </div>
@@ -942,17 +962,24 @@ function TagsTab() {
       setNewName('');
       load();
     } catch (err) {
-      alert(err instanceof Error ? err.message : '创建失败');
+      toast.error(err instanceof Error ? err.message : '创建失败');
     }
   };
 
   const handleDelete = async (tag: PostTag) => {
-    if (!confirm(`删除标签「${tag.name}」？作品本身不会被删，仅移除关联。`)) return;
+    const ok = await confirm({
+      title: '删除标签',
+      message: `删除标签「${tag.name}」？`,
+      hint: '作品本身不会被删，仅移除关联',
+      danger: true,
+      confirmText: '删除',
+    });
+    if (!ok) return;
     try {
       await adminDeleteTag(tag.id);
       load();
     } catch (err) {
-      alert(err instanceof Error ? err.message : '删除失败');
+      toast.error(err instanceof Error ? err.message : '删除失败');
     }
   };
 
