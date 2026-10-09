@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.cache.annotation.CacheEvict;
 
 import java.util.List;
 
@@ -28,6 +29,7 @@ public class AdminTagService {
     }
 
     @Transactional
+    @CacheEvict(value = "tags", allEntries = true)
     public Tag create(String name) {
         String trimmed = name.trim();
         if (trimmed.isEmpty() || trimmed.length() > 20) {
@@ -47,6 +49,7 @@ public class AdminTagService {
     }
 
     @Transactional
+    @CacheEvict(value = "tags", allEntries = true)
     public void update(Long tagId, String name) {
         Tag tag = tagMapper.selectById(tagId);
         if (tag == null) throw new BusinessException(ErrorCode.NOT_FOUND, "标签不存在");
@@ -57,6 +60,7 @@ public class AdminTagService {
     }
 
     @Transactional
+    @CacheEvict(value = "tags", allEntries = true)
     public void delete(Long tagId) {
         Tag tag = tagMapper.selectById(tagId);
         if (tag == null) throw new BusinessException(ErrorCode.NOT_FOUND, "标签不存在");

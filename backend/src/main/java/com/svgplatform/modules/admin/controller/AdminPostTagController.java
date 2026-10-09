@@ -13,6 +13,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.ArrayList;
@@ -43,6 +44,7 @@ public class AdminPostTagController {
     /** 加标签（可传已有 tagId 或新标签名 name） */
     @PostMapping
     @Transactional
+    @CacheEvict(value = "tags", allEntries = true)
     public ApiResponse<Tag> add(@PathVariable("postId") Long postId, @RequestBody AddTagReq req) {
         Post post = postMapper.selectById(postId);
         if (post == null) throw new BusinessException(ErrorCode.NOT_FOUND, "作品不存在");
@@ -88,6 +90,7 @@ public class AdminPostTagController {
     /** 移除作品的某标签（不删标签本身） */
     @DeleteMapping("/{tagId}")
     @Transactional
+    @CacheEvict(value = "tags", allEntries = true)
     public ApiResponse<Void> remove(@PathVariable("postId") Long postId, @PathVariable("tagId") Long tagId) {
         int deleted = postTagMapper.delete(
                 new LambdaQueryWrapper<PostTag>()
