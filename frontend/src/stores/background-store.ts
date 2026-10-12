@@ -35,21 +35,22 @@ export interface BackgroundParams {
 export const DEFAULT_BACKGROUND_PARAMS: BackgroundParams = {
   enabled: true,
   systemKey: 'Chen-Lee',
-  particleCount: 4,
-  dotSize: 0.5,
+  // 【用户默认 2026-10-13】截图那套参数 + 60fps + 最佳画质
+  particleCount: 30,
+  dotSize: 0.15,
   divergeAmt: 0.08,
-  speedMul: 0.03,
+  speedMul: 0.0002,
   trailLength: 2500,
-  trailOpacity: 0.85,
+  trailOpacity: 0.35,
   reverseRatio: 0.5,
-  bgBrightness: 0.8,
-  trailBrightness: 0.9,
+  bgBrightness: 0.45,
+  trailBrightness: 0.45,
   followMode: false,
   followIdx: 0,
-  camDist: 1.0,
-  targetFps: 30,
-  antialias: false,
-  pixelRatio: 1.0,
+  camDist: 0.3,
+  targetFps: 60,
+  antialias: true,
+  pixelRatio: 2.0,
   paused: false,
 };
 
@@ -225,7 +226,7 @@ export const useBackgroundStore = create<BackgroundState>()(
         }),
     }),
     {
-      name: 'attractor_background_v4',
+      name: 'attractor_background_v5',
       partialize: (s) => ({
         params: s.params,
         perSystem: s.perSystem,
