@@ -82,9 +82,6 @@ export default function SvgCanvasPage() {
   const [tool, setTool] = useState<DrawTool>('circle');
   const [svgContent, setSvgContent] = useState<string>(EMPTY_SVG);
   const [canvasKey, setCanvasKey] = useState(0);
-  /** 画布尺寸对话框 */
-  const [sizeDialogOpen, setSizeDialogOpen] = useState(false);
-  const [sizeDraft, setSizeDraft] = useState({ w: CANVAS_W, h: CANVAS_H });
   const [history, setHistory] = useState<string[]>([EMPTY_SVG]);
   const [histIdx, setHistIdx] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -178,29 +175,6 @@ export default function SvgCanvasPage() {
     setHistory([EMPTY_SVG]);
     setHistIdx(0);
     setCanvasKey((k) => k + 1);
-  };
-
-  /** 应用画布尺寸（改 viewBox，元素坐标不变） */
-  const applyCanvasSize = () => {
-    const w = Math.max(100, Math.min(4000, Math.round(sizeDraft.w)));
-    const h = Math.max(100, Math.min(4000, Math.round(sizeDraft.h)));
-    const newSvg = svgContent.replace(/<svg([^>]*)>/, (m, attrs) => {
-      const cleaned = attrs
-        .replace(/\s*viewBox="[^"]*"/, '')
-        .replace(/\s*width="[^"]*"/, '')
-        .replace(/\s*height="[^"]*"/, '');
-      return `<svg${cleaned} viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">`;
-    });
-    setSvgContent(newSvg);
-    setCanvasKey((k) => k + 1);
-    setHistory((prev) => {
-      const trimmed = prev.slice(0, histIdx + 1);
-      const next = [...trimmed, newSvg];
-      const fin = next.length > MAX_HISTORY ? next.slice(-MAX_HISTORY) : next;
-      setHistIdx(fin.length - 1);
-      return fin;
-    });
-    setSizeDialogOpen(false);
   };
 
   /** 删除选中元素（由 DrawCanvas 暴露） */
@@ -325,13 +299,14 @@ export default function SvgCanvasPage() {
     <button
       key={key}
       onClick={() => setTool(key)}
-      className={'px-4 py-2 rounded-lg text-xs flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors ' +
+      // 【修复 2026-10-12】固定宽度 w-[80px]，切换工具不重排
+      className={'w-[80px] px-2 py-2 rounded-lg text-xs flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors ' +
         (tool === key
           ? 'bg-[#f9cf00]/15 border border-[#f9cf00]/50 text-[#f9cf00]'
           : 'bg-white/5 border border-white/10 text-white/70 hover:bg-white/10')}
     >
-      <Icon className="w-3.5 h-3.5" />
-      {label}
+      <Icon className="w-3.5 h-3.5 shrink-0" />
+      <span className="truncate">{label}</span>
     </button>
   );
 
@@ -356,31 +331,21 @@ export default function SvgCanvasPage() {
         <div className="glass-card px-3 py-2.5 mb-3 flex items-center gap-2 flex-wrap relative z-30">
           {MAIN_TOOLS.map(renderToolButton)}
 
-          {/* 画布尺寸 */}
-          <button
-            onClick={() => {
-              setSizeDraft({ w: CANVAS_W, h: CANVAS_H });
-              setSizeDialogOpen(true);
-            }}
-            className="px-3 py-2 rounded-lg text-xs bg-white/5 border border-white/10 text-white/70 hover:bg-white/10 flex items-center gap-1.5"
-            title="画布尺寸"
-          >
-            <Square className="w-3.5 h-3.5" />
-            尺寸
-          </button>
-
           {/* 图形下拉 */}
           <div className="relative">
             <button
               onClick={() => setShapeMenuOpen((v) => !v)}
-              className={"px-3 py-2 rounded-lg text-xs flex items-center gap-1.5 transition-colors " + (tool === 'shape' ? "bg-[#f9cf00]/15 border border-[#f9cf00]/50 text-[#f9cf00]" : "bg-white/5 border border-white/10 text-white/70 hover:bg-white/10")}
+              // 【修复 2026-10-12】固定宽度 w-[100px]，切换形状不重排
+              className={"w-[100px] px-2 py-2 rounded-lg text-xs flex items-center justify-center gap-1.5 transition-colors " + (tool === 'shape' ? "bg-[#f9cf00]/15 border border-[#f9cf00]/50 text-[#f9cf00]" : "bg-white/5 border border-white/10 text-white/70 hover:bg-white/10")}
             >
               <ShapePreviewMini shapeKey={shapeKey} size={14} />
-              {(() => {
-                const cur = SHAPE_CATEGORIES.flatMap((c) => c.shapes).find((s) => s.key === shapeKey);
-                return cur ? cur.label : '形状';
-              })()}
-              <ChevronDown className="w-3 h-3" />
+              <span className="truncate">
+                {(() => {
+                  const cur = SHAPE_CATEGORIES.flatMap((c) => c.shapes).find((s) => s.key === shapeKey);
+                  return cur ? cur.label : '形状';
+                })()}
+              </span>
+              <ChevronDown className="w-3 h-3 shrink-0" />
             </button>
             {shapeMenuOpen && (
               <div className="absolute top-full left-0 mt-1 z-[100] bg-[#15161a] rounded-lg shadow-2xl border border-white/10 py-2 w-[220px] max-h-[520px] overflow-y-auto">
@@ -825,58 +790,6 @@ export default function SvgCanvasPage() {
         </div>
       </main>
 
-      {/* 画布尺寸对话框 */}
-      {sizeDialogOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-6"
-          onClick={() => setSizeDialogOpen(false)}
-        >
-          <div
-            className="bg-[#15161a] border border-white/10 rounded-2xl shadow-2xl w-full max-w-sm p-5"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3 className="font-semibold text-white mb-4">画布尺寸</h3>
-            <div className="space-y-3">
-              <div>
-                <label className="text-xs text-white/70 block mb-1.5">宽度 (px)</label>
-                <input
-                  type="number"
-                  min="100"
-                  max="4000"
-                  value={sizeDraft.w}
-                  onChange={(e) => setSizeDraft({ ...sizeDraft, w: parseInt(e.target.value || '0', 10) })}
-                  className="w-full px-3 py-2 rounded-lg text-sm bg-white/5 border border-white/15 text-white"
-                />
-              </div>
-              <div>
-                <label className="text-xs text-white/70 block mb-1.5">高度 (px)</label>
-                <input
-                  type="number"
-                  min="100"
-                  max="4000"
-                  value={sizeDraft.h}
-                  onChange={(e) => setSizeDraft({ ...sizeDraft, h: parseInt(e.target.value || '0', 10) })}
-                  className="w-full px-3 py-2 rounded-lg text-sm bg-white/5 border border-white/15 text-white"
-                />
-              </div>
-              <div className="flex gap-2 pt-2">
-                <button
-                  onClick={() => setSizeDialogOpen(false)}
-                  className="flex-1 py-2 rounded-lg text-sm bg-white/5 border border-white/10 text-white/70 hover:bg-white/10"
-                >
-                  取消
-                </button>
-                <button
-                  onClick={applyCanvasSize}
-                  className="flex-1 py-2 rounded-lg text-sm bg-[#f9cf00]/15 border border-[#f9cf00]/50 text-[#f9cf00] hover:bg-[#f9cf00]/25"
-                >
-                  确定
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
 
       <input
         ref={fileInputRef}
