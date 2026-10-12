@@ -3,6 +3,7 @@ package com.svgplatform.modules.file.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.svgplatform.common.constant.ErrorCode;
 import com.svgplatform.common.exception.BusinessException;
+import com.svgplatform.common.util.DistributedLock;
 import com.svgplatform.common.util.SvgSanitizer;
 import com.svgplatform.infrastructure.storage.StorageService;
 import com.svgplatform.modules.file.entity.FileEntity;
@@ -38,6 +39,7 @@ public class FileService {
     private final FileMapper fileMapper;
     private final StorageService storageService;
     private final ThumbnailService thumbnailService;
+    private final DistributedLock distributedLock;
 
     /**
      * 我的文件列表。只返回 status='normal' 的文件。
@@ -123,8 +125,18 @@ public class FileService {
      * 每 30 分钟跑一次。
      */
     @Scheduled(fixedDelay = 10 * 60 * 1000L, initialDelay = 2 * 60 * 1000L)
-    @Transactional
     public void cleanupExpiredTemp() {
+        // 多实例部署时，只有一个实例能执行清理
+        distributedLock.tryLockForTask("cleanup:temp", this::doCleanupExpiredTemp);
+    }
+
+    /**
+     * 实际的 temp 清理逻辑（由 cleanupExpiredTemp 加锁后调用）。
+     * <p>
+     * 注意：不加 @Transactional——同类内部调用不生效，且清理逻辑主要是
+     * 文件删除 + DB 删除，逐条独立提交无副作用。
+     */
+    public void doCleanupExpiredTemp() {
         LocalDateTime cutoff = LocalDateTime.now().minusMinutes(10);
         List<FileEntity> temps = fileMapper.selectList(
                 new LambdaQueryWrapper<FileEntity>()

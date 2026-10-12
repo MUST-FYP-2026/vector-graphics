@@ -1,5 +1,6 @@
 package com.svgplatform.modules.file.service;
 
+import com.svgplatform.common.util.DistributedLock;
 import com.svgplatform.infrastructure.storage.StorageProperties;
 import com.svgplatform.modules.community.entity.Post;
 import com.svgplatform.modules.community.entity.PostFile;
@@ -67,6 +68,7 @@ public class StorageCleanupService {
     private static final String TRASH_DIR = ".trash";
 
     private final StorageProperties storageProperties;
+    private final DistributedLock distributedLock;
     private final FileMapper fileMapper;
     private final UserMapper userMapper;
     private final PostMapper postMapper;
@@ -84,10 +86,16 @@ public class StorageCleanupService {
             log.debug("[清理] 已禁用，跳过定时任务");
             return;
         }
-        log.info("[清理] 定时任务启动");
-        CleanupResult r = cleanup();
-        log.info("[清理] 定时任务完成：扫描 {} 个文件，孤儿 {} 个，移 trash {} 个，真删 {} 个",
-                r.scanned, r.orphans, r.movedToTrash, r.deleted);
+        // 多实例部署时，只有一个实例能执行（其他实例立即跳过）
+        boolean executed = distributedLock.tryLockForTask("cleanup:scheduled", () -> {
+            log.info("[清理] 定时任务启动（已获锁）");
+            CleanupResult r = cleanup();
+            log.info("[清理] 定时任务完成：扫描 {} 个文件，孤儿 {} 个，移 trash {} 个，真删 {} 个",
+                    r.scanned, r.orphans, r.movedToTrash, r.deleted);
+        });
+        if (!executed) {
+            log.debug("[清理] 定时任务：未获得锁，跳过（其他实例在执行）");
+        }
     }
 
     /**
