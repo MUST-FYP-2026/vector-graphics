@@ -479,7 +479,7 @@ export function BackgroundSettings() {
               <div className="flex items-center gap-3">
                 <span className="flex-0 basis-24 text-xs text-[#f9cf00]/70">像素比</span>
                 <div className="flex-1 flex gap-1.5">
-                  {[0.5, 1.0, 1.5].map((pr) => (
+                  {[1.0, 1.5, 2.0].map((pr) => (
                     <button
                       key={pr}
                       onClick={() => setDraft({ pixelRatio: pr })}
