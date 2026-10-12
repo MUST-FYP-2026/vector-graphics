@@ -20,12 +20,41 @@ spring:
       host: localhost
       port: 6379
       timeout: 3000ms
+      # Redisson 通过 spring.data.redis 自动读取连接信息（见 redisson-spring-boot-starter）
+
+# Redisson 额外配置（可选，缺省时用 starter 默认）
+redisson:
+  # 单机模式（starter 会自动从 spring.data.redis 读取）
+  threads: 16
+  netty-threads: 32
 
   rabbitmq:
-    host: localhost
+    # 【修复 2026-10-12】用 127.0.0.1 避免 macOS 下 IPv6 解析混乱
+    host: 127.0.0.1
     port: 5672
     username: vg
     password: vg123456
+    # 显式设置 vhost（默认是 /，避免某些环境读成空字符串）
+    virtual-host: /
+    # 消息发布确认（防丢）
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
+    # 消费者配置
+    listener:
+      simple:
+        # auto：方法正常返回就 ack，抛异常就 nack 重试
+        acknowledge-mode: auto
+        # 重试策略：3 次，指数退避（1s → 2s → 4s）
+        retry:
+          enabled: true
+          max-attempts: 3
+          initial-interval: 1000
+          multiplier: 2
+          max-interval: 10000
+        # 重试耗尽：不进回队列（由 DLX 接管）
+        default-requeue-rejected: false
 
 app:
   jwt:
@@ -41,3 +70,10 @@ app:
     local:
       base-dir: ./data/uploads
       public-prefix: /static/uploads
+
+
+# 临时 DEBUG（排查 RabbitMQ 后删除）
+logging:
+  level:
+    org.springframework.amqp: DEBUG
+    com.rabbitmq: DEBUG

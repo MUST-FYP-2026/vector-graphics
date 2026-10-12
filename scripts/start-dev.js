@@ -121,14 +121,14 @@ function checkDocker() {
   return true;
 }
 
-function startService({ name, cwd, command, args }) {
+function startService({ name, cwd, command, args, extraEnv = {} }) {
   log(name, `启动: ${path.basename(command)} ${args.join(' ')}`);
 
   const child = spawn(command, args, {
     cwd,
     stdio: ['ignore', 'pipe', 'pipe'],
     shell: isWindows && (command.endsWith('.cmd') || command === 'npm'),
-    env: { ...process.env, FORCE_COLOR: '1' },
+    env: { ...process.env, FORCE_COLOR: '1', ...extraEnv },
   });
 
   const marker = READY_MARKERS[name];
@@ -226,6 +226,16 @@ async function main() {
     cwd: path.join(root, 'backend'),
     command: isWindows ? '.\\mvnw.cmd' : './mvnw',
     args: ['spring-boot:run'],
+    // 环境变量显式覆盖 RabbitMQ 配置（优先级 > yml）
+    // 原因：macOS 下 localhost 可能解析到 IPv6 (::1)，连到错误的 broker
+    // 用 127.0.0.1 强制 IPv4；用户名/密码/vhost 也显式指定，避免读不到 yml
+    extraEnv: {
+      SPRING_RABBITMQ_HOST: '127.0.0.1',
+      SPRING_RABBITMQ_PORT: '5672',
+      SPRING_RABBITMQ_USERNAME: 'vg',
+      SPRING_RABBITMQ_PASSWORD: 'vg123456',
+      SPRING_RABBITMQ_VIRTUAL_HOST: '/',
+    },
   });
 
   startService({
