@@ -25,17 +25,19 @@ public class ConversionController {
     @PostMapping("/convert")
     public ApiResponse<ConvertResponse> convert(
             @RequestParam("file") MultipartFile file,
-            @RequestParam(value = "params", required = false) String params
+            @RequestParam(value = "params", required = false) String params,
+            @RequestParam(value = "taskId", required = false) String taskId
     ) {
         return ApiResponse.success(
-                conversionService.convert(SecurityUtils.currentUserId(), file, params));
+                conversionService.convert(SecurityUtils.currentUserId(), file, params, taskId));
     }
 
     @PostMapping("/upscale")
     public ApiResponse<UpscaleResponse> upscale(
             @RequestParam("file") MultipartFile file,
-            @RequestParam(value = "model", required = false, defaultValue = "anime") String model) {
-        return ApiResponse.success(conversionService.upscale(SecurityUtils.currentUserId(), file, model));
+            @RequestParam(value = "model", required = false, defaultValue = "anime") String model,
+            @RequestParam(value = "taskId", required = false) String taskId) {
+        return ApiResponse.success(conversionService.upscale(SecurityUtils.currentUserId(), file, model, taskId));
     }
 
     @GetMapping("/{id}")

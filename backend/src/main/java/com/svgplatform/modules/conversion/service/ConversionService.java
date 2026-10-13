@@ -7,6 +7,7 @@ import com.svgplatform.common.exception.BusinessException;
 import com.svgplatform.infrastructure.storage.StorageService;
 import com.svgplatform.infrastructure.vectorizer.VectorizerClient;
 import com.svgplatform.infrastructure.esrgan.EsrganClient;
+import com.svgplatform.modules.sse.service.SseEmitterService;
 import com.svgplatform.modules.conversion.dto.ConversionResponse;
 import com.svgplatform.modules.conversion.dto.UpscaleResponse;
 import com.svgplatform.modules.conversion.dto.ConvertResponse;
@@ -44,9 +45,11 @@ public class ConversionService {
     private final StorageService storageService;
     private final VectorizerClient vectorizerClient;
     private final EsrganClient esrganClient;
+    private final SseEmitterService sseService;
 
     @Transactional
-    public ConvertResponse convert(Long userId, MultipartFile file, String params) {
+    public ConvertResponse convert(Long userId, MultipartFile file, String params, String taskId) {
+        sseService.send(taskId, "progress", "{\"percent\":5,\"stage\":\"uploading\"}");
         validate(file);
 
         String originalName = file.getOriginalFilename() == null ? "upload" : file.getOriginalFilename();
@@ -88,6 +91,7 @@ public class ConversionService {
 
         String svg;
         try {
+            sseService.send(taskId, "progress", "{\"percent\":30,\"stage\":\"vectorizing\"}");
             svg = vectorizerClient.vectorize(imageBytes, originalName, params);
         // 安全清洗：移除潜在 XSS 载体
         svg = SvgSanitizer.sanitize(svg);
@@ -105,6 +109,7 @@ public class ConversionService {
             return resp;
         }
 
+        sseService.send(taskId, "progress", "{\"percent\":80,\"stage\":\"saving\"}");
         String svgRelative = datePath + "/" + baseName + ".svg";
         storageService.store(svg.getBytes(StandardCharsets.UTF_8), svgRelative);
         String svgUrl = storageService.getPublicUrl(svgRelative);
@@ -193,7 +198,8 @@ public class ConversionService {
     }
 
     @Transactional
-    public UpscaleResponse upscale(Long userId, MultipartFile file, String model) {
+    public UpscaleResponse upscale(Long userId, MultipartFile file, String model, String taskId) {
+        sseService.send(taskId, "progress", "{\"percent\":5,\"stage\":\"uploading\"}");
         validate(file);
 
         String originalName = file.getOriginalFilename() == null ? "upload" : file.getOriginalFilename();
@@ -234,6 +240,7 @@ public class ConversionService {
 
         byte[] upscaledBytes;
         try {
+            sseService.send(taskId, "progress", "{\"percent\":30,\"stage\":\"upscaling\"}");
             upscaledBytes = esrganClient.upscale(imageBytes, originalName, model);
         } catch (BusinessException e) {
             conv.setStatus("failed");
@@ -249,6 +256,7 @@ public class ConversionService {
             return resp;
         }
 
+        sseService.send(taskId, "progress", "{\"percent\":80,\"stage\":\"saving\"}");
         String upscaledRelative = datePath + "/" + baseName + "_upscaled.png";
         storageService.store(upscaledBytes, upscaledRelative);
         String upscaledUrl = storageService.getPublicUrl(upscaledRelative);
