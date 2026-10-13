@@ -1,5 +1,7 @@
 package com.svgplatform.modules.community.service;
 
+import com.svgplatform.common.constant.CacheNames;
+
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -53,7 +55,7 @@ public class PostService {
     // ==================== 发布 ====================
 
     @Transactional
-    @CacheEvict(value = "tags", allEntries = true)
+    @CacheEvict(value = { "tags", CacheNames.POST_LIST }, allEntries = true)
     public PostDetailResponse create(Long userId, PostCreateRequest req) {
         List<FileEntity> files = loadOwnedFiles(userId, req.getFileIds());
 
@@ -78,7 +80,7 @@ public class PostService {
     // ==================== 编辑 ====================
 
     @Transactional
-    @CacheEvict(value = "tags", allEntries = true)
+    @CacheEvict(value = { "tags", CacheNames.POST_LIST, CacheNames.POST_DETAIL }, allEntries = true)
     public PostDetailResponse update(Long userId, Long postId, PostUpdateRequest req) {
         Post post = postMapper.selectById(postId);
         if (post == null || !"normal".equals(post.getStatus())) {
@@ -107,6 +109,7 @@ public class PostService {
     // ==================== 删除 ====================
 
     @Transactional
+    @CacheEvict(value = { CacheNames.POST_LIST, CacheNames.POST_DETAIL }, allEntries = true)
     public void delete(Long userId, Long postId) {
         Post post = postMapper.selectById(postId);
         if (post == null || !"normal".equals(post.getStatus())) {
@@ -134,6 +137,7 @@ public class PostService {
 
     // ==================== 列表 ====================
 
+    @Cacheable(value = CacheNames.POST_LIST, key = "(#sort ?: 'new') + ':' + #page + ':' + #size + ':' + (#tagId ?: 0)")
     public PageResponse<PostResponse> list(String sort, int page, int size, Long tagId) {
         int p = Math.max(1, page);
         int s = Math.min(Math.max(1, size), MAX_PAGE_SIZE);
@@ -441,6 +445,7 @@ public class PostService {
      * @param page    页码，从 1 开始
      * @param size    每页条数
      */
+    @Cacheable(value = CacheNames.SEARCH_RESULT, key = "(#sort ?: '') + ':' + (#order ?: '') + ':' + (#range ?: '') + ':' + (#page ?: 0) + ':' + (#size ?: 0)")
     public PageResponse<PostResponse> searchPaged(String sort, String order, String range,
                                                   Long tagId, String source, int page, int size) {
         int p = Math.max(1, page);
