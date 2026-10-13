@@ -5,6 +5,7 @@ import com.svgplatform.common.constant.ErrorCode;
 import com.svgplatform.common.exception.BusinessException;
 import com.svgplatform.common.util.DistributedLock;
 import com.svgplatform.common.util.SvgSanitizer;
+import com.svgplatform.modules.queue.producer.TaskProducer;
 import com.svgplatform.infrastructure.storage.StorageService;
 import com.svgplatform.modules.file.entity.FileEntity;
 import com.svgplatform.modules.file.repository.FileMapper;
@@ -40,6 +41,7 @@ public class FileService {
     private final StorageService storageService;
     private final ThumbnailService thumbnailService;
     private final DistributedLock distributedLock;
+    private final TaskProducer taskProducer;
 
     /**
      * 我的文件列表。只返回 status='normal' 的文件。
@@ -98,7 +100,7 @@ public class FileService {
         file.setStatus("normal");
         fileMapper.updateById(file);
         log.info("提交临时文件: userId={}, fileId={}, name={}", userId, fileId, file.getName());
-        thumbnailService.generateAsync(file);
+        taskProducer.sendThumbnailTask(file.getId());
         return file;
     }
 
@@ -126,8 +128,8 @@ public class FileService {
      */
     @Scheduled(fixedDelay = 10 * 60 * 1000L, initialDelay = 2 * 60 * 1000L)
     public void cleanupExpiredTemp() {
-        // 多实例部署时，只有一个实例能执行清理
-        distributedLock.tryLockForTask("cleanup:temp", this::doCleanupExpiredTemp);
+        // 2026-10-13 改为发 MQ 消息，多实例部署时消费者只执行一次
+        taskProducer.sendCleanupTempTask();
     }
 
     /**
@@ -183,7 +185,7 @@ public class FileService {
         fileMapper.insert(file);
 
         log.info("保存编辑 SVG: userId={}, fileId={}, size={}B", userId, file.getId(), bytes.length);
-        thumbnailService.generateAsync(file);
+        taskProducer.sendThumbnailTask(file.getId());
         return file;
     }
 
@@ -228,7 +230,7 @@ public class FileService {
 
         log.info("保存栅格化 PNG: userId={}, fileId={}, size={}B, {}x{}",
                 userId, entity.getId(), bytes.length, width, height);
-        thumbnailService.generateAsync(entity);
+        taskProducer.sendThumbnailTask(entity.getId());
         return entity;
     }
 
