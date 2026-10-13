@@ -74,6 +74,11 @@ public class RedisConfig {
         perCache.put(CacheNames.TAGS, defaultConfig.entryTtl(Duration.ofMinutes(10)));
         perCache.put(CacheNames.RANKING, defaultConfig.entryTtl(Duration.ofMinutes(5)));
         perCache.put(CacheNames.USER_PROFILE, defaultConfig.entryTtl(Duration.ofMinutes(5)));
+        perCache.put(CacheNames.POST_LIST, defaultConfig.entryTtl(Duration.ofMinutes(3)));
+        perCache.put(CacheNames.POST_DETAIL, defaultConfig.entryTtl(Duration.ofMinutes(5)));
+        perCache.put(CacheNames.SEARCH_RESULT, defaultConfig.entryTtl(Duration.ofMinutes(5)));
+        perCache.put(CacheNames.FAVORITE_FOLDER, defaultConfig.entryTtl(Duration.ofMinutes(10)));
+        perCache.put(CacheNames.STATS_OVERVIEW, defaultConfig.entryTtl(Duration.ofMinutes(5)));
 
         return RedisCacheManager.builder(factory)
                 .cacheDefaults(defaultConfig)

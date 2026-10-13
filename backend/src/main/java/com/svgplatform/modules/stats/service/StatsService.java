@@ -1,5 +1,8 @@
 package com.svgplatform.modules.stats.service;
 
+import com.svgplatform.common.constant.CacheNames;
+import org.springframework.cache.annotation.Cacheable;
+
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.svgplatform.modules.community.entity.Comment;
 import com.svgplatform.modules.community.entity.Favorite;
@@ -44,6 +47,7 @@ public class StatsService {
     private final LikeMapper likeMapper;
     private final LoginLogMapper loginLogMapper;
 
+    @Cacheable(value = CacheNames.STATS_OVERVIEW, key = "'all'")
     public StatsOverview overview() {
         StatsOverview r = new StatsOverview();
         LocalDateTime todayStart = LocalDate.now().atStartOfDay();
