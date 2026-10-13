@@ -1,5 +1,9 @@
 'use client';
 
+import { confirm } from '@/lib/confirm-store';
+
+import { toast } from '@/lib/toast-store';
+
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
@@ -217,13 +221,19 @@ export default function ProfilePage() {
                   ) : (
                     <button
                       onClick={async () => {
-                        if (!confirm(`确认封禁用户 ${user.username}？`)) return;
+                        const ok = await confirm({
+                          title: '封禁用户',
+                          message: `确认封禁用户 ${user.username}？`,
+                          danger: true,
+                          confirmText: '封禁',
+                        });
+                        if (!ok) return;
                         try {
                           await adminUpdateUserStatus(user.id, 'disabled');
                           // 刷新页面
                           window.location.reload();
                         } catch (err) {
-                          alert(err instanceof Error ? err.message : '操作失败');
+                          toast.error(err instanceof Error ? err.message : '操作失败');
                         }
                       }}
                       className="mt-5 w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-sm hover:bg-red-500/20 transition-colors"

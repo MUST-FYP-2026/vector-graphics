@@ -94,9 +94,7 @@ export function SaveNameDialog({
             className="w-full px-3 py-2.5 rounded-lg bg-white/5 border border-white/10 text-white text-sm focus:outline-none focus:border-[#f9cf00]/50"
             placeholder="请输入文件名"
           />
-          <p className="text-xs text-white/40 mt-2">
-            直接回车或点确定使用此名称
-          </p>
+
         </div>
 
         <div className="px-5 py-4 border-t border-white/10 flex gap-2 justify-end">

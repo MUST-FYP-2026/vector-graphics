@@ -1,5 +1,7 @@
 'use client';
 
+import { toast } from '@/lib/toast-store';
+
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -50,12 +52,12 @@ export default function CommunityPage() {
     try {
       const id = await getRandomPostId();
       if (id == null) {
-        alert('社区还没有作品哦');
+        toast.info('社区还没有作品哦');
         return;
       }
       router.push(`/community/post/${id}`);
     } catch {
-      alert('获取随机作品失败');
+      toast.error('获取随机作品失败');
     } finally {
       setRandomLoading(false);
     }

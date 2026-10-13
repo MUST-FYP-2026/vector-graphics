@@ -18,6 +18,8 @@ import com.svgplatform.modules.user.repository.UserMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
@@ -51,6 +53,7 @@ public class PostService {
     // ==================== 发布 ====================
 
     @Transactional
+    @CacheEvict(value = "tags", allEntries = true)
     public PostDetailResponse create(Long userId, PostCreateRequest req) {
         List<FileEntity> files = loadOwnedFiles(userId, req.getFileIds());
 
@@ -75,6 +78,7 @@ public class PostService {
     // ==================== 编辑 ====================
 
     @Transactional
+    @CacheEvict(value = "tags", allEntries = true)
     public PostDetailResponse update(Long userId, Long postId, PostUpdateRequest req) {
         Post post = postMapper.selectById(postId);
         if (post == null || !"normal".equals(post.getStatus())) {
@@ -164,6 +168,7 @@ public class PostService {
         return PageResponse.of(enrichList(result.getRecords()), result.getTotal(), p, s);
     }
 
+    @Cacheable(value = "ranking", key = "(#period ?: 'day') + ':' + #limit")
     public List<PostResponse> ranking(String period, int limit) {
         LocalDateTime since = switch (period == null ? "day" : period) {
             case "week"  -> LocalDateTime.now().minusDays(7);

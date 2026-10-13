@@ -97,3 +97,7 @@ setup-*.js
 *.bak4
 *.bak5
 *.broken
+/package-lock.json
+
+# 数据库备份
+backup-before-*.sql

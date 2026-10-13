@@ -1,5 +1,7 @@
 'use client';
 
+import { toast } from '@/lib/toast-store';
+
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useDropzone } from 'react-dropzone';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -98,6 +100,7 @@ export default function ImageUpscalePage() {
   const [downloading, setDownloading] = useState(false);
 
   const [progress, setProgress] = useState(0);
+  const [loadingInitial, setLoadingInitial] = useState(false);
 
   // 需求 8：从 URL 的 fileId 加载文件
   useEffect(() => {
@@ -106,6 +109,7 @@ export default function ImageUpscalePage() {
     if (isNaN(id)) return;
 
     (async () => {
+      setLoadingInitial(true);
       try {
         const allFiles = await getMyFiles();
         const found = allFiles.find((x) => x.id === id);
@@ -120,6 +124,8 @@ export default function ImageUpscalePage() {
         setPreview(URL.createObjectURL(blob));
       } catch (err) {
         setError('加载文件失败');
+      } finally {
+        setLoadingInitial(false);
       }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -275,7 +281,7 @@ export default function ImageUpscalePage() {
         const name = finalName.endsWith('.png') ? finalName : `${finalName}.png`;
         await downloadFile(assetUrl(result.resultUrl!), name);
       } catch (err) {
-        alert(err instanceof Error ? err.message : '下载失败');
+        toast.error(err instanceof Error ? err.message : '下载失败');
       } finally {
         setDownloading(false);
       }
@@ -290,7 +296,7 @@ export default function ImageUpscalePage() {
         setSavedMsg('已保存到我的文件');
         setSaved(true);
       } catch (err) {
-        alert(err instanceof Error ? err.message : '保存失败');
+        toast.error(err instanceof Error ? err.message : '保存失败');
       } finally {
         setSaving(false);
       }
@@ -322,7 +328,12 @@ export default function ImageUpscalePage() {
               <div {...getRootProps()} className={`group/upload cursor-pointer transition-all rounded-t-2xl ${isDragActive ? 'bg-[#f9cf00]/5' : 'hover:bg-white/[0.02]'}`}>
                 <input {...getInputProps()} />
                 <div className="py-16 px-6">
-                  {preview ? (
+                  {loadingInitial ? (
+                    <div className="flex flex-col items-center justify-center gap-3 py-16 text-white/60">
+                      <div className="w-8 h-8 border-2 border-white/20 border-t-[#f9cf00] rounded-full animate-spin" />
+                      <p className="text-sm">正在加载图片…</p>
+                    </div>
+                  ) : preview ? (
                     <div className="relative">
                       <img
                         src={preview}
