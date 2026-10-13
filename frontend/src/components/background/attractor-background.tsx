@@ -68,7 +68,11 @@ export function AttractorBackground({ overrideParams, lowQuality, style }: Props
     };
 
     // 优先 requestIdleCallback（浏览器空闲时），fallback 250ms
-    if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+    const hasIdleCallback =
+      typeof window !== 'undefined' &&
+      typeof (window as unknown as { requestIdleCallback?: unknown }).requestIdleCallback === 'function';
+
+    if (hasIdleCallback) {
       idleId = (window as unknown as { requestIdleCallback: (cb: () => void, opts?: { timeout: number }) => number })
         .requestIdleCallback(() => { void startEngine(); }, { timeout: 1500 });
     } else {
