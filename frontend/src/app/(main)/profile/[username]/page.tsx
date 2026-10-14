@@ -5,6 +5,7 @@ import { confirm } from '@/lib/confirm-store';
 import { toast } from '@/lib/toast-store';
 
 import { useEffect, useState } from 'react';
+import { useCommunityRefresh } from '@/stores/community-refresh-store';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { Header } from '@/components/layout/header';
@@ -37,6 +38,7 @@ const ACTIVITY_TABS = [
 type ActivityTabKey = typeof ACTIVITY_TABS[number]['key'];
 
 export default function ProfilePage() {
+  const communityVersion = useCommunityRefresh((s) => s.version);
   const params = useParams();
   const username = params.username as string;
   const currentUser = useAuthStore((s) => s.user);
@@ -69,7 +71,7 @@ export default function ProfilePage() {
       .then(setUser)
       .catch((err) => setError(err instanceof Error ? err.message : '加载失败'))
       .finally(() => setLoading(false));
-  }, [username]);
+  }, [username, communityVersion]);
 
   // 加载统计（依赖 user.id，每次进入页面或切换用户时触发）
   useEffect(() => {
@@ -81,7 +83,7 @@ export default function ProfilePage() {
       })
       .catch(() => {});
     return () => { cancelled = true; };
-  }, [user]);
+  }, [user, communityVersion]);
 
   // 加载 Tab 内容
   useEffect(() => {
