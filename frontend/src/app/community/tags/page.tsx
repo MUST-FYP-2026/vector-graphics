@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, useMemo } from 'react';
+import { useCommunityRefresh } from '@/stores/community-refresh-store';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Header } from '@/components/layout/header';
@@ -11,6 +12,7 @@ import {
 } from 'lucide-react';
 
 export default function TagsPage() {
+  const communityVersion = useCommunityRefresh((s) => s.version);
   const router = useRouter();
   const [tags, setTags] = useState<PostTag[]>([]);
   const [loading, setLoading] = useState(true);
@@ -31,7 +33,7 @@ export default function TagsPage() {
         if (!cancelled) setLoading(false);
       });
     return () => { cancelled = true; };
-  }, []);
+  }, [communityVersion]);
 
   // 前端过滤：空格分隔多关键字（AND）
   const filtered = useMemo(() => {
