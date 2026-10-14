@@ -58,7 +58,7 @@ redisson:
 
 app:
   jwt:
-    secret: local-dev-secret-key-change-in-production-please-32bytes
+    secret: aTbo/S091MZldQvMT92M3/GyrXsVHKyaeYM//fIX0XGOFqiPVZXAKcO0TSeIbM0lW+R2m5Y49ANxKv+1hu0EBA==
     expiration: 604800000
   vectorizer:
     base-url: http://localhost:8000
@@ -77,3 +77,10 @@ logging:
   level:
     org.springframework.amqp: DEBUG
     com.rabbitmq: DEBUG
+
+# dev: enable swagger for local debugging
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
