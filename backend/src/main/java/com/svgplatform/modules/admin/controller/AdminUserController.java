@@ -49,4 +49,13 @@ public class AdminUserController {
         return ApiResponse.success(
                 adminUserService.updateStatus(SecurityUtils.currentUserId(), id, req.getStatus()));
     }
+
+    /**
+     * 2026-10-13 删除用户（软删除，无法恢复）。
+     */
+    @DeleteMapping("/{id}")
+    public ApiResponse<Void> deleteUser(@PathVariable("id") Long id) {
+        adminUserService.deleteUser(SecurityUtils.currentUserId(), id);
+        return ApiResponse.success();
+    }
 }

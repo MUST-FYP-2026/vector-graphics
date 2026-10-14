@@ -7,7 +7,7 @@ import { RequireAdmin } from '@/components/require-admin';
 import { ImageCropper } from '@/components/image-cropper';
 import { assetUrl } from '@/lib/api/client';
 import {
-  adminListUsers, adminUpdateUserStatus,
+  adminListUsers, adminUpdateUserStatus, adminDeleteUser,
   adminListPosts, adminUpdatePostStatus, adminDeletePost,
   adminListComments, adminUpdateCommentStatus, adminDeleteComment,
   adminUpdateAnnouncement,
@@ -140,6 +140,23 @@ function UsersTab() {
     }
   };
 
+  const handleDelete = async (userId: number, username: string) => {
+    const ok = await confirm({
+      title: '删除用户',
+      message: `确认删除用户「${username}」？此操作不可恢复，用户的所有帖子、评论等数据将一并清理。`,
+      danger: true,
+      confirmText: '删除',
+    });
+    if (!ok) return;
+    try {
+      await adminDeleteUser(userId);
+      toast.success('已删除');
+      load();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '删除失败');
+    }
+  };
+
   const totalPages = Math.max(1, Math.ceil(total / size));
 
   return (
@@ -199,7 +216,15 @@ function UsersTab() {
         </div>
       ) : (
         <div className="glass-card overflow-hidden">
-          <table className="w-full text-sm">
+          <table className="w-full text-sm table-fixed">
+            <colgroup>
+              <col className="w-16" />
+              <col className="w-[200px]" />
+              <col />
+              <col className="w-24" />
+              <col className="w-24" />
+              <col className="w-[190px]" />
+            </colgroup>
             <thead>
               <tr className="border-b border-white/10 text-[#f2f2f2]/50 text-xs">
                 <th className="text-left px-4 py-3">ID</th>
@@ -223,7 +248,7 @@ function UsersTab() {
                           u.username[0].toUpperCase()
                         )}
                       </div>
-                      <Link href={`/profile/${u.username}`} className="hover:text-[#f9cf00] transition-colors">
+                      <Link href={`/profile/${u.username}`} className="hover:text-[#f9cf00] transition-colors truncate" title={u.username}>
                         {u.username}
                       </Link>
                     </div>
@@ -250,24 +275,34 @@ function UsersTab() {
                     )}
                   </td>
                   <td className="px-4 py-3 text-right">
-                    {u.role === 'admin' ? (
-                      <span className="text-xs text-white/30">—</span>
-                    ) : u.status === 'active' ? (
-                      <button
-                        onClick={() => handleStatus(u.id, 'disabled')}
-                        className="px-3 py-1 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-xs hover:bg-red-500/20 transition-colors"
-                      >
-                        封禁
-                      </button>
-                    ) : (
-                      <button
-                        onClick={() => handleStatus(u.id, 'active')}
-                        className="px-3 py-1 rounded-lg bg-green-500/10 border border-green-500/30 text-green-400 text-xs hover:bg-green-500/20 transition-colors"
-                      >
-                        解封
-                      </button>
-                    )}
-                  </td>
+                      {u.role === 'admin' ? (
+                        <span className="text-xs text-white/30">—</span>
+                      ) : (
+                        <div className="flex items-center justify-end gap-2">
+                          {u.status === 'active' ? (
+                            <button
+                              onClick={() => handleStatus(u.id, 'disabled')}
+                              className="px-3 py-1 rounded-lg bg-orange-500/10 border border-orange-500/30 text-orange-400 text-xs hover:bg-orange-500/20 transition-colors"
+                            >
+                              封禁
+                            </button>
+                          ) : (
+                            <button
+                              onClick={() => handleStatus(u.id, 'active')}
+                              className="px-3 py-1 rounded-lg bg-green-500/10 border border-green-500/30 text-green-400 text-xs hover:bg-green-500/20 transition-colors"
+                            >
+                              解封
+                            </button>
+                          )}
+                          <button
+                            onClick={() => handleDelete(u.id, u.username)}
+                            className="px-3 py-1 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-xs hover:bg-red-500/20 transition-colors"
+                          >
+                            删除
+                          </button>
+                        </div>
+                      )}
+                    </td>
                 </tr>
               ))}
             </tbody>
@@ -823,32 +858,33 @@ function AnnouncementTab() {
               </div>
             </div>
           </div>
-                    <div>
-            <label className="block text-xs text-[#f2f2f2]/60 mb-2">背景图</label>
-            <div className="flex items-center gap-2">
-              <input
-                type="file"
-                accept="image/*"
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (!f) return;
-                  const reader = new FileReader();
-                  reader.onload = () => setCropSrc(reader.result as string);
-                  reader.readAsDataURL(f);
-                  e.target.value = '';
-                }}
-                className="flex-1 text-xs text-white/60 file:mr-2 file:px-3 file:py-1.5 file:rounded file:border-0 file:bg-white/10 file:text-white/80 file:cursor-pointer"
-              />
-              {data.bgImageUrl && (
-                <button
-                  onClick={() => setData({ ...data, bgImageUrl: null })}
-                  className="px-3 py-1.5 rounded bg-red-500/10 border border-red-500/30 text-red-400 text-xs"
-                >
-                  移除
-                </button>
-              )}
+            <div>
+              <label className="block text-xs text-[#f2f2f2]/60 mb-2">背景图</label>
+              <div className="flex items-center gap-2">
+                <label className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-white/5 border border-white/10 hover:bg-white/10 hover:border-[#f9cf00]/50 cursor-pointer transition-colors text-sm text-white/80">
+                  <ImageIcon className="w-4 h-4" />
+                  {data.bgImageUrl ? '更换背景图' : '选择背景图'}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (!f) return;
+                      const reader = new FileReader();
+                      reader.onload = () => setCropSrc(reader.result as string);
+                      reader.readAsDataURL(f);
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+                {data.bgImageUrl && (
+                  <button onClick={() => setData({ ...data, bgImageUrl: null })} className="px-3 py-1.5 rounded bg-red-500/10 border border-red-500/30 text-red-400 text-xs">
+                    移除
+                  </button>
+                )}
+              </div>
             </div>
-          </div>
 
           {data.bgImageUrl && (
             <div>
