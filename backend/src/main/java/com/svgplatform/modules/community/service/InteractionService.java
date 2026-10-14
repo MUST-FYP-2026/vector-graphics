@@ -1,5 +1,8 @@
 package com.svgplatform.modules.community.service;
 
+import com.svgplatform.common.constant.CacheNames;
+import org.springframework.cache.annotation.CacheEvict;
+
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.svgplatform.common.constant.ErrorCode;
@@ -35,6 +38,7 @@ public class InteractionService {
     // ==================== 点赞 ====================
 
     @Transactional
+    @CacheEvict(value = { CacheNames.POST_LIST, CacheNames.POST_DETAIL, "ranking" }, allEntries = true)
     public void like(Long userId, Long postId) {
         ensurePostExists(postId);
 
@@ -56,6 +60,7 @@ public class InteractionService {
     }
 
     @Transactional
+    @CacheEvict(value = { CacheNames.POST_LIST, CacheNames.POST_DETAIL, "ranking" }, allEntries = true)
     public void unlike(Long userId, Long postId) {
         ensurePostExists(postId);
         int deleted = likeMapper.delete(
@@ -78,6 +83,7 @@ public class InteractionService {
      * 已收藏则只更新收藏夹归属，不重复计数。
      */
     @Transactional
+    @CacheEvict(value = { CacheNames.POST_LIST, CacheNames.POST_DETAIL, "ranking" }, allEntries = true)
     public void favorite(Long userId, Long postId, Long folderId) {
         ensurePostExists(postId);
 
@@ -139,6 +145,7 @@ public class InteractionService {
     }
 
     @Transactional
+    @CacheEvict(value = { CacheNames.POST_LIST, CacheNames.POST_DETAIL, "ranking" }, allEntries = true)
     public void unfavorite(Long userId, Long postId) {
         ensurePostExists(postId);
 
