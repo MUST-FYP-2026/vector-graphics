@@ -15,6 +15,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.util.HashMap;
+import java.util.Map;
+
 @RestController
 @RequestMapping("/api/conversions")
 @RequiredArgsConstructor
@@ -30,6 +33,28 @@ public class ConversionController {
     ) {
         return ApiResponse.success(
                 conversionService.convert(SecurityUtils.currentUserId(), file, params, taskId));
+    }
+
+    /**
+     * SuperSVG 矢量化（调用 AutoDL 云机 GPU 服务）。
+     * params 示例：{"path_num":1000,"optimize_iter":0}
+     */
+    @PostMapping("/convert-supersvg")
+    public ApiResponse<ConvertResponse> convertSupersvg(
+            @RequestParam("file") MultipartFile file,
+            @RequestParam(value = "params", required = false) String params,
+            @RequestParam(value = "taskId", required = false) String taskId
+    ) {
+        return ApiResponse.success(
+                conversionService.convertSupersvg(SecurityUtils.currentUserId(), file, params, taskId));
+    }
+
+    /** 探测云机 GPU 服务是否在线（供前端在转换前预检） */
+    @GetMapping("/supersvg/health")
+    public ApiResponse<Map<String, Object>> supersvgHealth() {
+        Map<String, Object> data = new HashMap<>();
+        data.put("available", conversionService.isSupersvgAvailable());
+        return ApiResponse.success(data);
     }
 
     @PostMapping("/upscale")

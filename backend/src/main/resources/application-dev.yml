@@ -65,6 +65,11 @@ app:
   esrgan:
     base-url: http://localhost:8001
     timeout-ms: 300000
+  # SuperSVG：实际跑在 AutoDL 云机上，通过端口转发隧道映射到本机 8002
+  supersvg:
+    base-url: ${SUPERSVG_URL:http://localhost:8002}
+    timeout-ms: 1800000
+    health-timeout-ms: 5000
   storage:
     type: local
     local:
