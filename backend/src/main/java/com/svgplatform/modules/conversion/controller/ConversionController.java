@@ -28,10 +28,11 @@ public class ConversionController {
     @PostMapping("/convert")
     public ApiResponse<ConvertResponse> convert(
             @RequestParam("file") MultipartFile file,
-            @RequestParam(value = "params", required = false) String params
+            @RequestParam(value = "params", required = false) String params,
+            @RequestParam(value = "taskId", required = false) String taskId
     ) {
         return ApiResponse.success(
-                conversionService.convert(SecurityUtils.currentUserId(), file, params));
+                conversionService.convert(SecurityUtils.currentUserId(), file, params, taskId));
     }
 
     /**
@@ -41,10 +42,11 @@ public class ConversionController {
     @PostMapping("/convert-supersvg")
     public ApiResponse<ConvertResponse> convertSupersvg(
             @RequestParam("file") MultipartFile file,
-            @RequestParam(value = "params", required = false) String params
+            @RequestParam(value = "params", required = false) String params,
+            @RequestParam(value = "taskId", required = false) String taskId
     ) {
         return ApiResponse.success(
-                conversionService.convertSupersvg(SecurityUtils.currentUserId(), file, params));
+                conversionService.convertSupersvg(SecurityUtils.currentUserId(), file, params, taskId));
     }
 
     /** 探测云机 GPU 服务是否在线（供前端在转换前预检） */
@@ -58,8 +60,9 @@ public class ConversionController {
     @PostMapping("/upscale")
     public ApiResponse<UpscaleResponse> upscale(
             @RequestParam("file") MultipartFile file,
-            @RequestParam(value = "model", required = false, defaultValue = "anime") String model) {
-        return ApiResponse.success(conversionService.upscale(SecurityUtils.currentUserId(), file, model));
+            @RequestParam(value = "model", required = false, defaultValue = "anime") String model,
+            @RequestParam(value = "taskId", required = false) String taskId) {
+        return ApiResponse.success(conversionService.upscale(SecurityUtils.currentUserId(), file, model, taskId));
     }
 
     @GetMapping("/{id}")

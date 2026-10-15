@@ -91,7 +91,7 @@ export default function SvgCanvasPage() {
   /** 真图层列表（由 DrawCanvas.getLayers 提供） */
   const [drawLayers, setDrawLayers] = useState<{ id: number; name: string; count: number; visible: boolean; current: boolean }[]>([]);
   /** 选中元素的当前样式 */
-  const [selectedStyle, setSelectedStyle] = useState<{ fill: string; stroke: string; strokeWidth: number } | null>(null);
+  const [selectedStyle, setSelectedStyle] = useState<{ fill: string; stroke: string; strokeWidth: number; fillOpacity: number; strokeOpacity: number; strokeDasharray: string } | null>(null);
   /** 右侧浮动面板显示开关 */
   /** 右侧面板开关 */
   const [sidePanelOpen, setSidePanelOpen] = useState(false);
@@ -154,6 +154,10 @@ export default function SvgCanvasPage() {
     setHistIdx(idx);
     setSvgContent(history[idx]);
     setCanvasKey((k) => k + 1);
+    setTimeout(() => {
+      const ls = canvasRef.current?.getLayers() || [];
+      setDrawLayers(ls);
+    }, 50);
   };
 
   const undo = () => {
@@ -257,17 +261,52 @@ export default function SvgCanvasPage() {
     }
   };
 
+  /** 全局快捷键：Ctrl+Z/Y 撤销重做，Ctrl+C/V 复制粘贴 */
+  const undoRedoRef = useRef({ undo: () => {}, redo: () => {} });
+  undoRedoRef.current = { undo, redo };
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const active = (document.activeElement?.tagName || '').toLowerCase();
+      if (active === 'input' || active === 'textarea') return;
+      const ctrl = e.ctrlKey || e.metaKey;
+      if (!ctrl) return;
+      const k = e.key.toLowerCase();
+      if (k === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) undoRedoRef.current.redo();
+        else undoRedoRef.current.undo();
+        return;
+      }
+      if (k === 'y') {
+        e.preventDefault();
+        undoRedoRef.current.redo();
+        return;
+      }
+      if (k === 'c') {
+        canvasRef.current?.copySelected();
+        return;
+      }
+      if (k === 'v') {
+        e.preventDefault();
+        canvasRef.current?.pasteClipboard();
+        return;
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, []);
   const renderToolButton = ({ key, label, icon: Icon }: { key: DrawTool; label: string; icon: typeof MousePointer2 }) => (
     <button
       key={key}
       onClick={() => setTool(key)}
-      className={'px-4 py-2 rounded-lg text-xs flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors ' +
+      // 【修复 2026-10-12】固定宽度 w-[80px]，切换工具不重排
+      className={'w-[80px] px-2 py-2 rounded-lg text-xs flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors ' +
         (tool === key
           ? 'bg-[#f9cf00]/15 border border-[#f9cf00]/50 text-[#f9cf00]'
           : 'bg-white/5 border border-white/10 text-white/70 hover:bg-white/10')}
     >
-      <Icon className="w-3.5 h-3.5" />
-      {label}
+      <Icon className="w-3.5 h-3.5 shrink-0" />
+      <span className="truncate">{label}</span>
     </button>
   );
 
@@ -296,14 +335,17 @@ export default function SvgCanvasPage() {
           <div className="relative">
             <button
               onClick={() => setShapeMenuOpen((v) => !v)}
-              className={"px-3 py-2 rounded-lg text-xs flex items-center gap-1.5 transition-colors " + (tool === 'shape' ? "bg-[#f9cf00]/15 border border-[#f9cf00]/50 text-[#f9cf00]" : "bg-white/5 border border-white/10 text-white/70 hover:bg-white/10")}
+              // 【修复 2026-10-12】固定宽度 w-[100px]，切换形状不重排
+              className={"w-[100px] px-2 py-2 rounded-lg text-xs flex items-center justify-center gap-1.5 transition-colors " + (tool === 'shape' ? "bg-[#f9cf00]/15 border border-[#f9cf00]/50 text-[#f9cf00]" : "bg-white/5 border border-white/10 text-white/70 hover:bg-white/10")}
             >
-              <Square className="w-3.5 h-3.5" />
-              {(() => {
-                const cur = SHAPE_CATEGORIES.flatMap((c) => c.shapes).find((s) => s.key === shapeKey);
-                return cur ? cur.label : '形状';
-              })()}
-              <ChevronDown className="w-3 h-3" />
+              <ShapePreviewMini shapeKey={shapeKey} size={14} />
+              <span className="truncate">
+                {(() => {
+                  const cur = SHAPE_CATEGORIES.flatMap((c) => c.shapes).find((s) => s.key === shapeKey);
+                  return cur ? cur.label : '形状';
+                })()}
+              </span>
+              <ChevronDown className="w-3 h-3 shrink-0" />
             </button>
             {shapeMenuOpen && (
               <div className="absolute top-full left-0 mt-1 z-[100] bg-[#15161a] rounded-lg shadow-2xl border border-white/10 py-2 w-[220px] max-h-[520px] overflow-y-auto">
@@ -526,85 +568,203 @@ export default function SvgCanvasPage() {
                   属性
                 </button>
                 {!styleCollapsed && (selectedStyle ? (
-                  <div className="space-y-3">
-                    <div>
-                      <label className="text-xs text-white/70 block mb-1.5">填充色</label>
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="color"
-                          value={selectedStyle.fill === "none" ? "#ffffff" : selectedStyle.fill}
-                          onChange={(e) => {
-                            canvasRef.current?.setSelectedFill(e.target.value);
-                            setSelectedStyle({ ...selectedStyle, fill: e.target.value });
-                          }}
-                          className="w-10 h-10 rounded cursor-pointer bg-transparent border border-white/15"
-                        />
-                        <input
-                          type="text"
-                          value={selectedStyle.fill === "none" ? "无" : selectedStyle.fill.toUpperCase()}
-                          onChange={(e) => {
-                            const v = e.target.value.trim();
-                            if (/^#[0-9A-Fa-f]{6}$/.test(v)) {
-                              canvasRef.current?.setSelectedFill(v);
-                              setSelectedStyle({ ...selectedStyle, fill: v });
-                            }
-                          }}
-                          className="w-24 px-2 py-1.5 rounded text-xs bg-white/5 border border-white/15 text-white/70 font-mono"
-                          placeholder="#FFFFFF"
-                        />
-                        <button
-                          onClick={() => {
-                            canvasRef.current?.setSelectedFill("none");
-                            setSelectedStyle({ ...selectedStyle, fill: "none" });
-                          }}
-                          className="flex-1 py-1.5 rounded text-xs bg-white/5 border border-white/10 text-white/70 hover:bg-white/10"
-                        >
+                  <div className="space-y-4">
+                    {/* ▼ 填充 */}
+                    <div className="space-y-2">
+                      <div className="text-[11px] font-medium text-white/60 uppercase tracking-wide">填充</div>
+                      <div className="flex flex-col gap-1.5 text-xs">
+                        <label className="flex items-center gap-1.5 cursor-pointer text-white/80 hover:text-white">
+                          <input
+                            type="radio"
+                            name="fill-mode"
+                            checked={selectedStyle.fill === 'none'}
+                            onChange={() => {
+                              canvasRef.current?.setSelectedFill('none');
+                              setSelectedStyle({ ...selectedStyle, fill: 'none' });
+                            }}
+                            className="accent-[#f9cf00]"
+                          />
                           无填充
-                        </button>
+                        </label>
+                        <label className="flex items-center gap-1.5 cursor-pointer text-white/80 hover:text-white">
+                          <input
+                            type="radio"
+                            name="fill-mode"
+                            checked={selectedStyle.fill !== 'none'}
+                            onChange={() => {
+                              const c = selectedStyle.fill === 'none' ? '#ffffff' : selectedStyle.fill;
+                              canvasRef.current?.setSelectedFill(c);
+                              setSelectedStyle({ ...selectedStyle, fill: c });
+                            }}
+                            className="accent-[#f9cf00]"
+                          />
+                          纯色填充
+                        </label>
                       </div>
+                      {selectedStyle.fill !== 'none' && (
+                        <>
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs text-white/60 w-12 shrink-0">颜色</span>
+                            <input
+                              type="color"
+                              value={selectedStyle.fill}
+                              onChange={(e) => {
+                                canvasRef.current?.setSelectedFill(e.target.value);
+                                setSelectedStyle({ ...selectedStyle, fill: e.target.value });
+                              }}
+                              className="w-7 h-7 rounded cursor-pointer bg-transparent border border-white/15 shrink-0"
+                            />
+                            <input
+                              type="text"
+                              value={selectedStyle.fill.toUpperCase()}
+                              onChange={(e) => {
+                                const v = e.target.value.trim();
+                                if (/^#[0-9A-Fa-f]{6}$/.test(v)) {
+                                  canvasRef.current?.setSelectedFill(v);
+                                  setSelectedStyle({ ...selectedStyle, fill: v });
+                                }
+                              }}
+                              className="flex-1 min-w-0 px-2 py-1 rounded text-xs bg-white/5 border border-white/15 text-white/70 font-mono"
+                              placeholder="#FFFFFF"
+                            />
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs text-white/60 w-12 shrink-0">透明度</span>
+                            <input
+                              type="range"
+                              min="0"
+                              max="100"
+                              step="1"
+                              value={Math.round((selectedStyle.fillOpacity ?? 1) * 100)}
+                              onChange={(e) => {
+                                const v = parseInt(e.target.value, 10) / 100;
+                                canvasRef.current?.setSelectedFillOpacity(v);
+                                setSelectedStyle({ ...selectedStyle, fillOpacity: v });
+                              }}
+                              className="flex-1 accent-[#f9cf00]"
+                            />
+                            <span className="text-xs text-white/70 w-10 text-right shrink-0">{Math.round((selectedStyle.fillOpacity ?? 1) * 100)}%</span>
+                          </div>
+                        </>
+                      )}
                     </div>
-                    <div>
-                      <label className="text-xs text-white/70 block mb-1.5">描边色</label>
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="color"
-                          value={selectedStyle.stroke}
-                          onChange={(e) => {
-                            canvasRef.current?.setSelectedStroke(e.target.value);
-                            setSelectedStyle({ ...selectedStyle, stroke: e.target.value });
-                          }}
-                          className="w-10 h-10 rounded cursor-pointer bg-transparent border border-white/15"
-                        />
-                        <input
-                          type="text"
-                          value={selectedStyle.stroke.toUpperCase()}
-                          onChange={(e) => {
-                            const v = e.target.value.trim();
-                            if (/^#[0-9A-Fa-f]{6}$/.test(v)) {
-                              canvasRef.current?.setSelectedStroke(v);
-                              setSelectedStyle({ ...selectedStyle, stroke: v });
-                            }
-                          }}
-                          className="w-24 px-2 py-1.5 rounded text-xs bg-white/5 border border-white/15 text-white/70 font-mono"
-                          placeholder="#000000"
-                        />
+
+                    {/* ▼ 线条 */}
+                    <div className="space-y-2 border-t border-white/10 pt-3">
+                      <div className="text-[11px] font-medium text-white/60 uppercase tracking-wide">线条</div>
+                      <div className="flex flex-col gap-1.5 text-xs">
+                        <label className="flex items-center gap-1.5 cursor-pointer text-white/80 hover:text-white">
+                          <input
+                            type="radio"
+                            name="stroke-mode"
+                            checked={selectedStyle.stroke === 'none'}
+                            onChange={() => {
+                              canvasRef.current?.setSelectedStroke('none');
+                              setSelectedStyle({ ...selectedStyle, stroke: 'none' });
+                            }}
+                            className="accent-[#f9cf00]"
+                          />
+                          无线条
+                        </label>
+                        <label className="flex items-center gap-1.5 cursor-pointer text-white/80 hover:text-white">
+                          <input
+                            type="radio"
+                            name="stroke-mode"
+                            checked={selectedStyle.stroke !== 'none' && !selectedStyle.strokeDasharray}
+                            onChange={() => {
+                              const c = selectedStyle.stroke === 'none' ? '#333333' : selectedStyle.stroke;
+                              canvasRef.current?.setSelectedStroke(c);
+                              canvasRef.current?.setSelectedDash(false);
+                              setSelectedStyle({ ...selectedStyle, stroke: c, strokeDasharray: '' });
+                            }}
+                            className="accent-[#f9cf00]"
+                          />
+                          实线
+                        </label>
+                        <label className="flex items-center gap-1.5 cursor-pointer text-white/80 hover:text-white">
+                          <input
+                            type="radio"
+                            name="stroke-mode"
+                            checked={selectedStyle.stroke !== 'none' && !!selectedStyle.strokeDasharray}
+                            onChange={() => {
+                              const c = selectedStyle.stroke === 'none' ? '#333333' : selectedStyle.stroke;
+                              canvasRef.current?.setSelectedStroke(c);
+                              canvasRef.current?.setSelectedDash(true);
+                              setSelectedStyle({ ...selectedStyle, stroke: c, strokeDasharray: '6 4' });
+                            }}
+                            className="accent-[#f9cf00]"
+                          />
+                          虚线
+                        </label>
                       </div>
+                      {selectedStyle.stroke !== 'none' && (
+                        <>
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs text-white/60 w-12 shrink-0">颜色</span>
+                            <input
+                              type="color"
+                              value={selectedStyle.stroke}
+                              onChange={(e) => {
+                                canvasRef.current?.setSelectedStroke(e.target.value);
+                                setSelectedStyle({ ...selectedStyle, stroke: e.target.value });
+                              }}
+                              className="w-7 h-7 rounded cursor-pointer bg-transparent border border-white/15 shrink-0"
+                            />
+                            <input
+                              type="text"
+                              value={selectedStyle.stroke.toUpperCase()}
+                              onChange={(e) => {
+                                const v = e.target.value.trim();
+                                if (/^#[0-9A-Fa-f]{6}$/.test(v)) {
+                                  canvasRef.current?.setSelectedStroke(v);
+                                  setSelectedStyle({ ...selectedStyle, stroke: v });
+                                }
+                              }}
+                              className="flex-1 min-w-0 px-2 py-1 rounded text-xs bg-white/5 border border-white/15 text-white/70 font-mono"
+                              placeholder="#333333"
+                            />
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs text-white/60 w-12 shrink-0">透明度</span>
+                            <input
+                              type="range"
+                              min="0"
+                              max="100"
+                              step="1"
+                              value={Math.round((selectedStyle.strokeOpacity ?? 1) * 100)}
+                              onChange={(e) => {
+                                const v = parseInt(e.target.value, 10) / 100;
+                                canvasRef.current?.setSelectedStrokeOpacity(v);
+                                setSelectedStyle({ ...selectedStyle, strokeOpacity: v });
+                              }}
+                              className="flex-1 accent-[#f9cf00]"
+                            />
+                            <span className="text-xs text-white/70 w-10 text-right shrink-0">{Math.round((selectedStyle.strokeOpacity ?? 1) * 100)}%</span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs text-white/60 w-12 shrink-0">宽度</span>
+                            <input
+                              type="range"
+                              min="0.5"
+                              max="7.5"
+                              step="0.5"
+                              value={selectedStyle.strokeWidth}
+                              onChange={(e) => {
+                                const w = parseFloat(e.target.value);
+                                canvasRef.current?.setSelectedStrokeWidth(w);
+                                setSelectedStyle({ ...selectedStyle, strokeWidth: w });
+                              }}
+                              className="flex-1 accent-[#f9cf00]"
+                            />
+                            <span className="text-xs text-white/70 w-10 text-right shrink-0">{selectedStyle.strokeWidth}</span>
+                          </div>
+                        </>
+                      )}
                     </div>
-                    <div>
-                      <label className="text-xs text-white/70 block mb-1.5">线宽 {selectedStyle.strokeWidth}</label>
-                      <input
-                        type="range" min="1" max="20" step="1"
-                        value={selectedStyle.strokeWidth}
-                        onChange={(e) => {
-                          const w = parseInt(e.target.value, 10);
-                          canvasRef.current?.setSelectedStrokeWidth(w);
-                          setSelectedStyle({ ...selectedStyle, strokeWidth: w });
-                        }}
-                        className="w-full accent-[#f9cf00]"
-                      />
-                    </div>
+
+                    {/* ▼ 层级 */}
                     <div className="border-t border-white/10 pt-3">
-                      <label className="text-xs text-white/70 block mb-1.5">层级</label>
+                      <div className="text-[11px] font-medium text-white/60 uppercase tracking-wide mb-2">层级</div>
                       <div className="flex gap-1.5">
                         <button
                           onClick={() => canvasRef.current?.raiseSelected()}
@@ -629,6 +789,7 @@ export default function SvgCanvasPage() {
           )}
         </div>
       </main>
+
 
       <input
         ref={fileInputRef}
@@ -707,13 +868,13 @@ export default function SvgCanvasPage() {
 }
 
 /** 形状预览小图标 */
-function ShapePreviewMini({ shapeKey }: { shapeKey: string }) {
+function ShapePreviewMini({ shapeKey, size = 16 }: { shapeKey: string; size?: number }) {
   const def = SHAPE_CATEGORIES.flatMap((c) => c.shapes).find((s) => s.key === shapeKey);
   if (!def) return <Square className="w-3 h-3" />;
-  const { tag, attrs } = def.generate(16, 16);
+  const { tag, attrs } = def.generate(size, size);
   const common = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, vectorEffect: 'non-scaling-stroke' as const };
   return (
-    <svg width="16" height="16" viewBox="0 0 16 16" style={{ display: 'block' }}>
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} style={{ display: 'block' }}>
       {tag === 'rect' && <rect x={attrs.x} y={attrs.y} width={attrs.width} height={attrs.height} rx={attrs.rx} {...common} />}
       {tag === 'circle' && <circle cx={attrs.cx} cy={attrs.cy} r={attrs.r} {...common} />}
       {tag === 'ellipse' && <ellipse cx={attrs.cx} cy={attrs.cy} rx={attrs.rx} ry={attrs.ry} {...common} />}

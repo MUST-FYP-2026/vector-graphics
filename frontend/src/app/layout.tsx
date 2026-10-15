@@ -3,6 +3,8 @@ import './globals.css';
 import { Providers } from '@/components/providers';
 import { AttractorBackground } from '@/components/background/attractor-background';
 import { BackgroundSettings } from '@/components/background/background-settings';
+import { ToastContainer } from '@/components/ui/toast-container';
+import { ConfirmContainer } from '@/components/ui/confirm-container';
 
 export const metadata: Metadata = {
   title: 'Vector Graphics',
@@ -18,6 +20,8 @@ export default function RootLayout({
         <AttractorBackground />
         <Providers>{children}</Providers>
         <BackgroundSettings />
+        <ToastContainer />
+        <ConfirmContainer />
       </body>
     </html>
   );

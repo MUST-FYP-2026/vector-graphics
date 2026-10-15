@@ -7,7 +7,7 @@ import { RequireAdmin } from '@/components/require-admin';
 import { ImageCropper } from '@/components/image-cropper';
 import { assetUrl } from '@/lib/api/client';
 import {
-  adminListUsers, adminUpdateUserStatus,
+  adminListUsers, adminUpdateUserStatus, adminDeleteUser,
   adminListPosts, adminUpdatePostStatus, adminDeletePost,
   adminListComments, adminUpdateCommentStatus, adminDeleteComment,
   adminUpdateAnnouncement,
@@ -21,6 +21,8 @@ import {
   Search, ChevronLeft, ChevronRight, Ban, CheckCircle2, Eye, Hash, X,
   EyeOff, Trash2, Save, AlertCircle,
 } from 'lucide-react';
+import { toast } from '@/lib/toast-store';
+import { confirm } from '@/lib/confirm-store';
 
 type TabKey = 'users' | 'posts' | 'comments' | 'tags' | 'announcement';
 
@@ -123,12 +125,35 @@ function UsersTab() {
   useEffect(() => { load(); }, [load]);
 
   const handleStatus = async (userId: number, newStatus: string) => {
-    if (!confirm(newStatus === 'disabled' ? '确认封禁这个用户？' : '确认解封这个用户？')) return;
+    const ok = await confirm({
+      title: newStatus === 'disabled' ? '确认封禁用户' : '确认解封用户',
+      message: newStatus === 'disabled' ? '封禁后该用户将无法登录。' : '解封后该用户可以正常使用。',
+      danger: newStatus === 'disabled',
+      confirmText: newStatus === 'disabled' ? '封禁' : '解封',
+    });
+    if (!ok) return;
     try {
       await adminUpdateUserStatus(userId, newStatus);
       load();
     } catch (err) {
-      alert(err instanceof Error ? err.message : '操作失败');
+      toast.error(err instanceof Error ? err.message : '操作失败');
+    }
+  };
+
+  const handleDelete = async (userId: number, username: string) => {
+    const ok = await confirm({
+      title: '删除用户',
+      message: `确认删除用户「${username}」？此操作不可恢复，用户的所有帖子、评论等数据将一并清理。`,
+      danger: true,
+      confirmText: '删除',
+    });
+    if (!ok) return;
+    try {
+      await adminDeleteUser(userId);
+      toast.success('已删除');
+      load();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '删除失败');
     }
   };
 
@@ -191,7 +216,15 @@ function UsersTab() {
         </div>
       ) : (
         <div className="glass-card overflow-hidden">
-          <table className="w-full text-sm">
+          <table className="w-full text-sm table-fixed">
+            <colgroup>
+              <col className="w-16" />
+              <col className="w-[200px]" />
+              <col />
+              <col className="w-24" />
+              <col className="w-24" />
+              <col className="w-[190px]" />
+            </colgroup>
             <thead>
               <tr className="border-b border-white/10 text-[#f2f2f2]/50 text-xs">
                 <th className="text-left px-4 py-3">ID</th>
@@ -215,7 +248,7 @@ function UsersTab() {
                           u.username[0].toUpperCase()
                         )}
                       </div>
-                      <Link href={`/profile/${u.username}`} className="hover:text-[#f9cf00] transition-colors">
+                      <Link href={`/profile/${u.username}`} className="hover:text-[#f9cf00] transition-colors truncate" title={u.username}>
                         {u.username}
                       </Link>
                     </div>
@@ -242,24 +275,34 @@ function UsersTab() {
                     )}
                   </td>
                   <td className="px-4 py-3 text-right">
-                    {u.role === 'admin' ? (
-                      <span className="text-xs text-white/30">—</span>
-                    ) : u.status === 'active' ? (
-                      <button
-                        onClick={() => handleStatus(u.id, 'disabled')}
-                        className="px-3 py-1 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-xs hover:bg-red-500/20 transition-colors"
-                      >
-                        封禁
-                      </button>
-                    ) : (
-                      <button
-                        onClick={() => handleStatus(u.id, 'active')}
-                        className="px-3 py-1 rounded-lg bg-green-500/10 border border-green-500/30 text-green-400 text-xs hover:bg-green-500/20 transition-colors"
-                      >
-                        解封
-                      </button>
-                    )}
-                  </td>
+                      {u.role === 'admin' ? (
+                        <span className="text-xs text-white/30">—</span>
+                      ) : (
+                        <div className="flex items-center justify-end gap-2">
+                          {u.status === 'active' ? (
+                            <button
+                              onClick={() => handleStatus(u.id, 'disabled')}
+                              className="px-3 py-1 rounded-lg bg-orange-500/10 border border-orange-500/30 text-orange-400 text-xs hover:bg-orange-500/20 transition-colors"
+                            >
+                              封禁
+                            </button>
+                          ) : (
+                            <button
+                              onClick={() => handleStatus(u.id, 'active')}
+                              className="px-3 py-1 rounded-lg bg-green-500/10 border border-green-500/30 text-green-400 text-xs hover:bg-green-500/20 transition-colors"
+                            >
+                              解封
+                            </button>
+                          )}
+                          <button
+                            onClick={() => handleDelete(u.id, u.username)}
+                            className="px-3 py-1 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-xs hover:bg-red-500/20 transition-colors"
+                          >
+                            删除
+                          </button>
+                        </div>
+                      )}
+                    </td>
                 </tr>
               ))}
             </tbody>
@@ -328,7 +371,13 @@ function PostsTab() {
     const labels: Record<string, string> = {
       hidden: '隐藏', normal: '恢复', deleted: '删除',
     };
-    if (!confirm(`确认${labels[newStatus]}这个作品？`)) return;
+    const ok = await confirm({
+      title: `确认${labels[newStatus]}作品`,
+      message: `确认${labels[newStatus]}这个作品？`,
+      danger: newStatus === 'deleted',
+      confirmText: labels[newStatus],
+    });
+    if (!ok) return;
     try {
       if (newStatus === 'deleted') {
         await adminDeletePost(postId);
@@ -337,7 +386,7 @@ function PostsTab() {
       }
       load();
     } catch (err) {
-      alert(err instanceof Error ? err.message : '操作失败');
+      toast.error(err instanceof Error ? err.message : '操作失败');
     }
   };
 
@@ -525,7 +574,13 @@ function CommentsTab() {
     const labels: Record<string, string> = {
       hidden: '隐藏', normal: '恢复', deleted: '删除',
     };
-    if (!confirm(`确认${labels[newStatus]}这条评论？`)) return;
+    const ok = await confirm({
+      title: `确认${labels[newStatus]}评论`,
+      message: `确认${labels[newStatus]}这条评论？`,
+      danger: newStatus === 'deleted',
+      confirmText: labels[newStatus],
+    });
+    if (!ok) return;
     try {
       if (newStatus === 'deleted') {
         await adminDeleteComment(commentId);
@@ -534,7 +589,7 @@ function CommentsTab() {
       }
       load();
     } catch (err) {
-      alert(err instanceof Error ? err.message : '操作失败');
+      toast.error(err instanceof Error ? err.message : '操作失败');
     }
   };
 
@@ -699,7 +754,7 @@ function AnnouncementTab() {
   });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [toast, setToast] = useState('');
+  const [banner, setBanner] = useState('');
 
   useEffect(() => {
     getAnnouncement()
@@ -709,22 +764,22 @@ function AnnouncementTab() {
   }, []);
 
   useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(''), 2000);
+    if (!banner) return;
+    const t = setTimeout(() => setBanner(''), 2000);
     return () => clearTimeout(t);
-  }, [toast]);
+  }, [banner]);
 
   const handleSave = async () => {
     if (!data.title.trim()) {
-      alert('标题不能为空');
+      toast.error('标题不能为空');
       return;
     }
     setSaving(true);
     try {
       await adminUpdateAnnouncement(data);
-      setToast('✅ 公告已更新');
+      setBanner('✅ 公告已更新');
     } catch (err) {
-      alert(err instanceof Error ? err.message : '保存失败');
+      toast.error(err instanceof Error ? err.message : '保存失败');
     } finally {
       setSaving(false);
     }
@@ -803,32 +858,33 @@ function AnnouncementTab() {
               </div>
             </div>
           </div>
-                    <div>
-            <label className="block text-xs text-[#f2f2f2]/60 mb-2">背景图</label>
-            <div className="flex items-center gap-2">
-              <input
-                type="file"
-                accept="image/*"
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (!f) return;
-                  const reader = new FileReader();
-                  reader.onload = () => setCropSrc(reader.result as string);
-                  reader.readAsDataURL(f);
-                  e.target.value = '';
-                }}
-                className="flex-1 text-xs text-white/60 file:mr-2 file:px-3 file:py-1.5 file:rounded file:border-0 file:bg-white/10 file:text-white/80 file:cursor-pointer"
-              />
-              {data.bgImageUrl && (
-                <button
-                  onClick={() => setData({ ...data, bgImageUrl: null })}
-                  className="px-3 py-1.5 rounded bg-red-500/10 border border-red-500/30 text-red-400 text-xs"
-                >
-                  移除
-                </button>
-              )}
+            <div>
+              <label className="block text-xs text-[#f2f2f2]/60 mb-2">背景图</label>
+              <div className="flex items-center gap-2">
+                <label className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-white/5 border border-white/10 hover:bg-white/10 hover:border-[#f9cf00]/50 cursor-pointer transition-colors text-sm text-white/80">
+                  <ImageIcon className="w-4 h-4" />
+                  {data.bgImageUrl ? '更换背景图' : '选择背景图'}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (!f) return;
+                      const reader = new FileReader();
+                      reader.onload = () => setCropSrc(reader.result as string);
+                      reader.readAsDataURL(f);
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+                {data.bgImageUrl && (
+                  <button onClick={() => setData({ ...data, bgImageUrl: null })} className="px-3 py-1.5 rounded bg-red-500/10 border border-red-500/30 text-red-400 text-xs">
+                    移除
+                  </button>
+                )}
+              </div>
             </div>
-          </div>
 
           {data.bgImageUrl && (
             <div>
@@ -903,7 +959,7 @@ function AnnouncementTab() {
               const r = await adminUploadAnnouncementImage(f);
               setData({ ...data, bgImageUrl: r.url });
             } catch (err) {
-              alert(err instanceof Error ? err.message : '上传失败');
+              toast.error(err instanceof Error ? err.message : '上传失败');
             }
           }}
         />
@@ -911,7 +967,7 @@ function AnnouncementTab() {
 
       {toast && (
         <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[80] px-5 py-2.5 rounded-lg bg-[#f9cf00] text-black font-bold text-sm shadow-2xl">
-          {toast}
+          {banner}
         </div>
       )}
     </div>
@@ -942,17 +998,24 @@ function TagsTab() {
       setNewName('');
       load();
     } catch (err) {
-      alert(err instanceof Error ? err.message : '创建失败');
+      toast.error(err instanceof Error ? err.message : '创建失败');
     }
   };
 
   const handleDelete = async (tag: PostTag) => {
-    if (!confirm(`删除标签「${tag.name}」？作品本身不会被删，仅移除关联。`)) return;
+    const ok = await confirm({
+      title: '删除标签',
+      message: `删除标签「${tag.name}」？`,
+      hint: '作品本身不会被删，仅移除关联',
+      danger: true,
+      confirmText: '删除',
+    });
+    if (!ok) return;
     try {
       await adminDeleteTag(tag.id);
       load();
     } catch (err) {
-      alert(err instanceof Error ? err.message : '删除失败');
+      toast.error(err instanceof Error ? err.message : '删除失败');
     }
   };
 

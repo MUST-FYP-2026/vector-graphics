@@ -1,5 +1,8 @@
 package com.svgplatform.modules.admin.service;
 
+import com.svgplatform.common.constant.CacheNames;
+import org.springframework.cache.annotation.CacheEvict;
+
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.svgplatform.common.constant.ErrorCode;
@@ -13,6 +16,7 @@ import com.svgplatform.modules.community.entity.PostTag;
 import com.svgplatform.modules.community.entity.Tag;
 import com.svgplatform.modules.community.repository.PostFileMapper;
 import com.svgplatform.modules.community.repository.PostMapper;
+import com.svgplatform.modules.community.repository.CommentMapper;
 import com.svgplatform.modules.community.repository.PostTagMapper;
 import com.svgplatform.modules.community.repository.TagMapper;
 import com.svgplatform.modules.user.entity.User;
@@ -39,6 +43,7 @@ public class AdminPostService {
     private final PostMapper postMapper;
     private final PostFileMapper postFileMapper;
     private final PostTagMapper postTagMapper;
+    private final CommentMapper commentMapper;
     private final TagMapper tagMapper;
     private final UserMapper userMapper;
 
@@ -79,6 +84,7 @@ public class AdminPostService {
 
     /** 隐藏 / 恢复（软操作，status 字段） */
     @Transactional
+    @CacheEvict(value = { CacheNames.POST_LIST, CacheNames.POST_DETAIL, "ranking" }, allEntries = true)
     public void updateStatus(Long postId, String newStatus) {
         if (!Arrays.asList("normal", "hidden").contains(newStatus)) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "状态只能是 normal / hidden");
@@ -96,6 +102,7 @@ public class AdminPostService {
      * 真删除：物理删除帖子 + 关联 + 标签统计 -1。
      */
     @Transactional
+    @CacheEvict(value = { CacheNames.POST_LIST, CacheNames.POST_DETAIL, "ranking" }, allEntries = true)
     public void delete(Long postId) {
         Post post = postMapper.selectById(postId);
         if (post == null) {
@@ -114,6 +121,12 @@ public class AdminPostService {
         }
 
         // 删关联
+        // 2026-10-13 软删除评论（改 status），保留方便后续审计
+        com.svgplatform.modules.community.entity.Comment commentUpdate = new com.svgplatform.modules.community.entity.Comment();
+        commentUpdate.setStatus("deleted");
+        commentMapper.update(commentUpdate,
+                new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<com.svgplatform.modules.community.entity.Comment>()
+                        .eq(com.svgplatform.modules.community.entity.Comment::getPostId, postId));
         postTagMapper.delete(new LambdaQueryWrapper<PostTag>().eq(PostTag::getPostId, postId));
         postFileMapper.delete(new LambdaQueryWrapper<PostFile>().eq(PostFile::getPostId, postId));
 

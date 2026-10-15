@@ -2,6 +2,7 @@
 
 import { useEffect, useState, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
+import { useCommunityRefresh } from '@/stores/community-refresh-store';
 import Link from 'next/link';
 import { Header } from '@/components/layout/header';
 import { searchPagedPosts, listAllTags } from '@/lib/api/community';
@@ -45,7 +46,9 @@ function PostsContent() {
 
   const [sort, setSort] = useState<string>('latest');
   const [order, setOrder] = useState<string>('desc');
-  const [tagId, setTagId] = useState<number | null>(null);
+  const communityVersion = useCommunityRefresh((s) => s.version);
+  const urlTagId = searchParams.get('tagId');
+  const tagId = urlTagId ? Number(urlTagId) : null;
   const [page, setPage] = useState(1);
   const [size, setSize] = useState(24);
 
@@ -55,12 +58,6 @@ function PostsContent() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [sortOpen, setSortOpen] = useState(false);
-
-  // URL 参数：tagId
-  useEffect(() => {
-    const tid = searchParams.get('tagId');
-    if (tid) setTagId(Number(tid));
-  }, [searchParams]);
 
   // 加载标签
   useEffect(() => {
@@ -90,14 +87,13 @@ function PostsContent() {
         if (!cancelled) setLoading(false);
       });
     return () => { cancelled = true; };
-  }, [sort, order, tagId, page, size]);
+  }, [sort, order, tagId, page, size, communityVersion]);
 
   const totalPages = Math.max(1, Math.ceil(total / size));
   const currentSort = SORT_OPTIONS.find((s) => s.key === sort)?.label || '最新发布';
   const currentTag = tags.find((t) => t.id === tagId);
 
   const clearTag = () => {
-    setTagId(null);
     setPage(1);
     router.replace('/community/posts');
   };
@@ -211,7 +207,10 @@ function PostsContent() {
                 {tags.map((t) => (
                   <button
                     key={t.id}
-                    onClick={() => { setTagId(t.id); setPage(1); }}
+                    onClick={() => {
+                      setPage(1);
+                      router.replace(`/community/posts?tagId=${t.id}`, { scroll: false });
+                    }}
                     className={`shrink-0 px-3 py-1 rounded-full text-xs transition-colors ${
                       tagId === t.id
                         ? 'bg-[#f9cf00] text-black'

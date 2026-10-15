@@ -1,5 +1,9 @@
 server:
   port: 8080
+  compression:
+    enabled: true
+    mime-types: application/json,application/xml,text/html,text/plain,text/css,text/javascript,application/javascript,image/svg+xml
+    min-response-size: 1024
 
 spring:
   application:
@@ -8,8 +12,8 @@ spring:
     active: dev
   servlet:
     multipart:
-      max-file-size: 10MB
-      max-request-size: 20MB
+      max-file-size: 50MB
+      max-request-size: 100MB
   codec:
     max-in-memory-size: 200MB
 
@@ -20,12 +24,23 @@ mybatis-plus:
     map-underscore-to-camel-case: true
     log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
 
+# 2026-10-13 prod safety: default OFF. Override in application-dev.yml for local dev.
 springdoc:
-  swagger-ui:
-    path: /swagger-ui.html
   api-docs:
+    enabled: false
     path: /v3/api-docs
+  swagger-ui:
+    enabled: false
+    path: /swagger-ui.html
 
 logging:
   level:
     com.svgplatform: DEBUG
+# 存储清理配置（孤儿文件自动清理）
+app:
+  cleanup:
+    enabled: true
+    # 宽限期：文件修改时间在此之内的不动（小时）
+    grace-period-hours: 24
+    # trash 保留天数，超期真删
+    trash-retention-days: 7

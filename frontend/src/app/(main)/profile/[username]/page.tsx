@@ -1,6 +1,11 @@
 'use client';
 
+import { confirm } from '@/lib/confirm-store';
+
+import { toast } from '@/lib/toast-store';
+
 import { useEffect, useState } from 'react';
+import { useCommunityRefresh } from '@/stores/community-refresh-store';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { Header } from '@/components/layout/header';
@@ -33,6 +38,7 @@ const ACTIVITY_TABS = [
 type ActivityTabKey = typeof ACTIVITY_TABS[number]['key'];
 
 export default function ProfilePage() {
+  const communityVersion = useCommunityRefresh((s) => s.version);
   const params = useParams();
   const username = params.username as string;
   const currentUser = useAuthStore((s) => s.user);
@@ -65,7 +71,7 @@ export default function ProfilePage() {
       .then(setUser)
       .catch((err) => setError(err instanceof Error ? err.message : '加载失败'))
       .finally(() => setLoading(false));
-  }, [username]);
+  }, [username, communityVersion]);
 
   // 加载统计（依赖 user.id，每次进入页面或切换用户时触发）
   useEffect(() => {
@@ -77,7 +83,7 @@ export default function ProfilePage() {
       })
       .catch(() => {});
     return () => { cancelled = true; };
-  }, [user]);
+  }, [user, communityVersion]);
 
   // 加载 Tab 内容
   useEffect(() => {
@@ -217,13 +223,19 @@ export default function ProfilePage() {
                   ) : (
                     <button
                       onClick={async () => {
-                        if (!confirm(`确认封禁用户 ${user.username}？`)) return;
+                        const ok = await confirm({
+                          title: '封禁用户',
+                          message: `确认封禁用户 ${user.username}？`,
+                          danger: true,
+                          confirmText: '封禁',
+                        });
+                        if (!ok) return;
                         try {
                           await adminUpdateUserStatus(user.id, 'disabled');
                           // 刷新页面
                           window.location.reload();
                         } catch (err) {
-                          alert(err instanceof Error ? err.message : '操作失败');
+                          toast.error(err instanceof Error ? err.message : '操作失败');
                         }
                       }}
                       className="mt-5 w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-sm hover:bg-red-500/20 transition-colors"

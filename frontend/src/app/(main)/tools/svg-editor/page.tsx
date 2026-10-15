@@ -91,6 +91,7 @@ export default function SvgEditorPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [svgContent, setSvgContent] = useState<string>('');
+  const [loadingInitial, setLoadingInitial] = useState(false);
   const [baseName, setBaseName] = useState<string>('edited');
   const [customName, setCustomName] = useState<string>('');
 
@@ -236,6 +237,7 @@ export default function SvgEditorPage() {
     if (isNaN(id)) return;
 
     (async () => {
+      setLoadingInitial(true);
       try {
         const allFiles = await getMyFiles();
         const found = allFiles.find((x) => x.id === id);
@@ -248,6 +250,8 @@ export default function SvgEditorPage() {
         resetEditState(found.name.replace(/\.svg$/i, ''), text);
       } catch {
         setMsg({ type: 'err', text: '加载文件失败' });
+      } finally {
+        setLoadingInitial(false);
       }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -446,7 +450,12 @@ export default function SvgEditorPage() {
         </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-6">
-            {svgContent ? (
+            {loadingInitial ? (
+              <div className="glass-card p-16 flex flex-col items-center justify-center gap-3 text-white/60">
+                <div className="w-8 h-8 border-2 border-white/20 border-t-[#f9cf00] rounded-full animate-spin" />
+                <p className="text-sm">正在加载 SVG…</p>
+              </div>
+            ) : svgContent ? (
               mode === 'path-edit' ? (
                 <PathEditCanvas
                   key={pathCanvasKey}

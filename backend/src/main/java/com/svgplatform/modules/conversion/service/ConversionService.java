@@ -8,6 +8,7 @@ import com.svgplatform.infrastructure.storage.StorageService;
 import com.svgplatform.infrastructure.vectorizer.VectorizerClient;
 import com.svgplatform.infrastructure.esrgan.EsrganClient;
 import com.svgplatform.infrastructure.supersvg.SupersvgClient;
+import com.svgplatform.modules.sse.service.SseEmitterService;
 import com.svgplatform.modules.conversion.dto.ConversionResponse;
 import com.svgplatform.modules.conversion.dto.UpscaleResponse;
 import com.svgplatform.modules.conversion.dto.ConvertResponse;
@@ -46,6 +47,7 @@ public class ConversionService {
     private final VectorizerClient vectorizerClient;
     private final EsrganClient esrganClient;
     private final SupersvgClient supersvgClient;
+    private final SseEmitterService sseService;
 
     /**
      * 统一的「调用远程服务拿 SVG」抽象。
@@ -59,14 +61,14 @@ public class ConversionService {
 
     /** VTracer 矢量化（本机 CPU 服务） */
     @Transactional
-    public ConvertResponse convert(Long userId, MultipartFile file, String params) {
-        return doConvert(userId, file, params, vectorizerClient::vectorize);
+    public ConvertResponse convert(Long userId, MultipartFile file, String params, String taskId) {
+        return doConvert(userId, file, params, taskId, vectorizerClient::vectorize);
     }
 
     /** SuperSVG 矢量化（AutoDL 云机 GPU 服务，经端口转发隧道访问） */
     @Transactional
-    public ConvertResponse convertSupersvg(Long userId, MultipartFile file, String params) {
-        return doConvert(userId, file, params, supersvgClient::vectorize);
+    public ConvertResponse convertSupersvg(Long userId, MultipartFile file, String params, String taskId) {
+        return doConvert(userId, file, params, taskId, supersvgClient::vectorize);
     }
 
     /**
@@ -78,7 +80,8 @@ public class ConversionService {
     }
 
     private ConvertResponse doConvert(Long userId, MultipartFile file, String params,
-                                      SvgProducer producer) {
+                                      String taskId, SvgProducer producer) {
+        sseService.send(taskId, "progress", "{\"percent\":5,\"stage\":\"uploading\"}");
         validate(file);
 
         String originalName = file.getOriginalFilename() == null ? "upload" : file.getOriginalFilename();
@@ -120,6 +123,7 @@ public class ConversionService {
 
         String svg;
         try {
+            sseService.send(taskId, "progress", "{\"percent\":30,\"stage\":\"vectorizing\"}");
             svg = producer.produce(imageBytes, originalName, params);
         // 安全清洗：移除潜在 XSS 载体
         svg = SvgSanitizer.sanitize(svg);
@@ -137,6 +141,7 @@ public class ConversionService {
             return resp;
         }
 
+        sseService.send(taskId, "progress", "{\"percent\":80,\"stage\":\"saving\"}");
         String svgRelative = datePath + "/" + baseName + ".svg";
         storageService.store(svg.getBytes(StandardCharsets.UTF_8), svgRelative);
         String svgUrl = storageService.getPublicUrl(svgRelative);
@@ -225,7 +230,8 @@ public class ConversionService {
     }
 
     @Transactional
-    public UpscaleResponse upscale(Long userId, MultipartFile file, String model) {
+    public UpscaleResponse upscale(Long userId, MultipartFile file, String model, String taskId) {
+        sseService.send(taskId, "progress", "{\"percent\":5,\"stage\":\"uploading\"}");
         validate(file);
 
         String originalName = file.getOriginalFilename() == null ? "upload" : file.getOriginalFilename();
@@ -266,6 +272,7 @@ public class ConversionService {
 
         byte[] upscaledBytes;
         try {
+            sseService.send(taskId, "progress", "{\"percent\":30,\"stage\":\"upscaling\"}");
             upscaledBytes = esrganClient.upscale(imageBytes, originalName, model);
         } catch (BusinessException e) {
             conv.setStatus("failed");
@@ -281,6 +288,7 @@ public class ConversionService {
             return resp;
         }
 
+        sseService.send(taskId, "progress", "{\"percent\":80,\"stage\":\"saving\"}");
         String upscaledRelative = datePath + "/" + baseName + "_upscaled.png";
         storageService.store(upscaledBytes, upscaledRelative);
         String upscaledUrl = storageService.getPublicUrl(upscaledRelative);

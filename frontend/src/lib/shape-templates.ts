@@ -2,6 +2,8 @@
  * 形状模板库。
  *
  * 所有坐标严格在 [0, w] × [0, h] 范围内，留 5%~10% 边距。
+ *
+ * 分类：线条 / 矩形 / 圆形类 / 多边形类 / 形状 / 符号 / 箭头 / 星标 / 标注
  */
 
 export type ShapeCategory = {
@@ -35,6 +37,7 @@ function starPath(cx: number, cy: number, rOuter: number, rInner: number, points
 }
 
 export const SHAPE_CATEGORIES: ShapeCategory[] = [
+  // ============ 线条 ============
   {
     name: '线条',
     shapes: [
@@ -53,8 +56,18 @@ export const SHAPE_CATEGORIES: ShapeCategory[] = [
         label: '斜线',
         generate: (w, h) => ({ tag: 'line', attrs: { x1: String(w * 0.15), y1: String(h * 0.15), x2: String(w * 0.85), y2: String(h * 0.85) } }),
       },
+      {
+        key: 'curve',
+        label: '曲线',
+        generate: (w, h) => {
+          // 一条 S 形贝塞尔曲线，可被"曲线编辑"改造弯曲
+          const d = `M ${w * 0.1} ${h * 0.75} C ${w * 0.35} ${h * 0.15} ${w * 0.65} ${h * 0.85} ${w * 0.9} ${h * 0.25}`;
+          return { tag: 'path', attrs: { d } };
+        },
+      },
     ],
   },
+  // ============ 矩形 ============
   {
     name: '矩形',
     shapes: [
@@ -70,8 +83,9 @@ export const SHAPE_CATEGORIES: ShapeCategory[] = [
       },
     ],
   },
+  // ============ 圆形类 ============
   {
-    name: '基本',
+    name: '圆形类',
     shapes: [
       {
         key: 'circle',
@@ -83,6 +97,12 @@ export const SHAPE_CATEGORIES: ShapeCategory[] = [
         label: '椭圆',
         generate: (w, h) => ({ tag: 'ellipse', attrs: { cx: String(w / 2), cy: String(h / 2), rx: String(w * 0.45), ry: String(h * 0.4) } }),
       },
+    ],
+  },
+  // ============ 多边形类 ============
+  {
+    name: '多边形类',
+    shapes: [
       {
         key: 'triangle',
         label: '三角形',
@@ -109,6 +129,22 @@ export const SHAPE_CATEGORIES: ShapeCategory[] = [
         generate: (w, h) => ({ tag: 'polygon', attrs: { points: polygonPath(w / 2, h / 2, Math.min(w, h) * 0.45, 8, -Math.PI / 2 + Math.PI / 8) } }),
       },
       {
+        key: 'trapezoid',
+        label: '梯形',
+        generate: (w, h) => ({ tag: 'polygon', attrs: { points: `${w * 0.2},${h * 0.85} ${w * 0.8},${h * 0.85} ${w * 0.65},${h * 0.15} ${w * 0.35},${h * 0.15}` } }),
+      },
+      {
+        key: 'parallelogram',
+        label: '平行四边形',
+        generate: (w, h) => ({ tag: 'polygon', attrs: { points: `${w * 0.25},${h * 0.85} ${w * 0.85},${h * 0.85} ${w * 0.75},${h * 0.15} ${w * 0.15},${h * 0.15}` } }),
+      },
+    ],
+  },
+  // ============ 形状 ============
+  {
+    name: '形状',
+    shapes: [
+      {
         key: 'heart',
         label: '心形',
         generate: (w, h) => {
@@ -116,7 +152,7 @@ export const SHAPE_CATEGORIES: ShapeCategory[] = [
           const cy = h / 2;
           const rx = w * 0.42;
           const ry = h * 0.4;
-          const d = `M ${cx} ${cy + ry} C ${cx - rx * 1.6} ${cy} ${cx - rx * 1.2} ${cy - ry * 1.4} ${cx} ${cy - ry * 0.35} C ${cx + rx * 1.2} ${cy - ry * 1.4} ${cx + rx * 1.6} ${cy} ${cx} ${cy + ry} Z`;
+          const d = `M ${cx} ${cy + ry} C ${cx - rx * 1.3} ${cy + ry * 0.3} ${cx - rx * 1.3} ${cy - ry * 0.85} ${cx} ${cy - ry * 0.35} C ${cx + rx * 1.3} ${cy - ry * 0.85} ${cx + rx * 1.3} ${cy + ry * 0.3} ${cx} ${cy + ry} Z`;
           return { tag: 'path', attrs: { d } };
         },
       },
@@ -149,6 +185,35 @@ export const SHAPE_CATEGORIES: ShapeCategory[] = [
       },
     ],
   },
+  // ============ 符号 ============
+  {
+    name: '符号',
+    shapes: [
+      {
+        key: 'cross',
+        label: '十字',
+        generate: (w, h) => ({ tag: 'polygon', attrs: { points: `${w * 0.34},${h * 0.08} ${w * 0.66},${h * 0.08} ${w * 0.66},${h * 0.34} ${w * 0.92},${h * 0.34} ${w * 0.92},${h * 0.66} ${w * 0.66},${h * 0.66} ${w * 0.66},${h * 0.92} ${w * 0.34},${h * 0.92} ${w * 0.34},${h * 0.66} ${w * 0.08},${h * 0.66} ${w * 0.08},${h * 0.34} ${w * 0.34},${h * 0.34}` } }),
+      },
+      {
+        key: 'lightning',
+        label: '闪电',
+        generate: (w, h) => ({ tag: 'polygon', attrs: { points: `${w * 0.55},${h * 0.08} ${w * 0.25},${h * 0.52} ${w * 0.45},${h * 0.52} ${w * 0.38},${h * 0.92} ${w * 0.75},${h * 0.42} ${w * 0.52},${h * 0.42}` } }),
+      },
+      {
+        key: 'map-pin',
+        label: '定位',
+        generate: (w, h) => {
+          const cx = w / 2;
+          const r = Math.min(w, h) * 0.28;
+          const cyT = h * 0.42;
+          const tipY = h * 0.9;
+          const d = `M ${cx} ${tipY} C ${cx - r * 1.4} ${h * 0.58} ${cx - r * 1.2} ${cyT - r} ${cx} ${cyT - r} C ${cx + r * 1.2} ${cyT - r} ${cx + r * 1.4} ${h * 0.58} ${cx} ${tipY} Z`;
+          return { tag: 'path', attrs: { d } };
+        },
+      },
+    ],
+  },
+  // ============ 箭头 ============
   {
     name: '箭头',
     shapes: [
@@ -194,6 +259,7 @@ export const SHAPE_CATEGORIES: ShapeCategory[] = [
       },
     ],
   },
+  // ============ 星标 ============
   {
     name: '星标',
     shapes: [
@@ -219,6 +285,7 @@ export const SHAPE_CATEGORIES: ShapeCategory[] = [
       },
     ],
   },
+  // ============ 标注 ============
   {
     name: '标注',
     shapes: [

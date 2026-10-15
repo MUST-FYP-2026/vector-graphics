@@ -3,7 +3,9 @@ package com.svgplatform.modules.file.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.svgplatform.common.constant.ErrorCode;
 import com.svgplatform.common.exception.BusinessException;
+import com.svgplatform.common.util.DistributedLock;
 import com.svgplatform.common.util.SvgSanitizer;
+import com.svgplatform.modules.queue.producer.TaskProducer;
 import com.svgplatform.infrastructure.storage.StorageService;
 import com.svgplatform.modules.file.entity.FileEntity;
 import com.svgplatform.modules.file.repository.FileMapper;
@@ -38,6 +40,8 @@ public class FileService {
     private final FileMapper fileMapper;
     private final StorageService storageService;
     private final ThumbnailService thumbnailService;
+    private final DistributedLock distributedLock;
+    private final TaskProducer taskProducer;
 
     /**
      * 我的文件列表。只返回 status='normal' 的文件。
@@ -96,7 +100,7 @@ public class FileService {
         file.setStatus("normal");
         fileMapper.updateById(file);
         log.info("提交临时文件: userId={}, fileId={}, name={}", userId, fileId, file.getName());
-        thumbnailService.generateAsync(file);
+        taskProducer.sendThumbnailTask(file.getId());
         return file;
     }
 
@@ -123,8 +127,18 @@ public class FileService {
      * 每 30 分钟跑一次。
      */
     @Scheduled(fixedDelay = 10 * 60 * 1000L, initialDelay = 2 * 60 * 1000L)
-    @Transactional
     public void cleanupExpiredTemp() {
+        // 2026-10-13 改为发 MQ 消息，多实例部署时消费者只执行一次
+        taskProducer.sendCleanupTempTask();
+    }
+
+    /**
+     * 实际的 temp 清理逻辑（由 cleanupExpiredTemp 加锁后调用）。
+     * <p>
+     * 注意：不加 @Transactional——同类内部调用不生效，且清理逻辑主要是
+     * 文件删除 + DB 删除，逐条独立提交无副作用。
+     */
+    public void doCleanupExpiredTemp() {
         LocalDateTime cutoff = LocalDateTime.now().minusMinutes(10);
         List<FileEntity> temps = fileMapper.selectList(
                 new LambdaQueryWrapper<FileEntity>()
@@ -171,7 +185,7 @@ public class FileService {
         fileMapper.insert(file);
 
         log.info("保存编辑 SVG: userId={}, fileId={}, size={}B", userId, file.getId(), bytes.length);
-        thumbnailService.generateAsync(file);
+        taskProducer.sendThumbnailTask(file.getId());
         return file;
     }
 
@@ -216,7 +230,7 @@ public class FileService {
 
         log.info("保存栅格化 PNG: userId={}, fileId={}, size={}B, {}x{}",
                 userId, entity.getId(), bytes.length, width, height);
-        thumbnailService.generateAsync(entity);
+        taskProducer.sendThumbnailTask(entity.getId());
         return entity;
     }
 

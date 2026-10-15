@@ -1,5 +1,7 @@
 'use client';
 
+import { toast } from '@/lib/toast-store';
+
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useDropzone } from 'react-dropzone';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -221,6 +223,9 @@ export default function ImageToSvgPage() {
   const tabParam = searchParams.get('tab');
   const fileIdParam = searchParams.get('fileId');
   const [initialSvgContent, setInitialSvgContent] = useState('');
+  const [initialPreviewUrl, setInitialPreviewUrl] = useState('');
+  const [loadingInitialSvg, setLoadingInitialSvg] = useState(false);
+  const [loadingInitialImg, setLoadingInitialImg] = useState(false);
   const [initialSvgName, setInitialSvgName] = useState('');
   const initialTab: 'img2svg' | 'svg2png' =
     tabParam === 'svg2png' ? 'svg2png' : 'img2svg';
@@ -285,17 +290,35 @@ export default function ImageToSvgPage() {
         }
 
         if (tab === 'img2svg') {
-          const url = assetUrl(found.originalUrl);
-          const res = await fetch(url);
-          const blob = await res.blob();
-          const fileObj = new File([blob], found.name, { type: blob.type });
-          setFile(fileObj);
-          setPreview(URL.createObjectURL(blob));
+          setLoadingInitialImg(true);
+          try {
+            const url = assetUrl(found.originalUrl);
+            const res = await fetch(url);
+            const blob = await res.blob();
+            const fileObj = new File([blob], found.name, { type: blob.type });
+            setFile(fileObj);
+            setPreview(URL.createObjectURL(blob));
+          } finally {
+            setLoadingInitialImg(false);
+          }
         } else if (tab === 'svg2png' && found.svgUrl) {
-          const res = await fetch(assetUrl(found.svgUrl));
-          const text = await res.text();
-          setInitialSvgContent(text);
+          // ① 先立即设缩略图 URL（秒显）
+          setInitialPreviewUrl(
+            found.thumbnailUrl ? assetUrl(found.thumbnailUrl) : ''
+          );
           setInitialSvgName(found.name.replace(/\.svg$/i, ''));
+
+          // ② 后台 fetch 完整 SVG
+          setLoadingInitialSvg(true);
+          try {
+            const res = await fetch(assetUrl(found.svgUrl));
+            const text = await res.text();
+            setInitialSvgContent(text);
+          } catch {
+            setError('加载完整 SVG 失败');
+          } finally {
+            setLoadingInitialSvg(false);
+          }
         }
       } catch {
         setError('加载文件失败');
@@ -463,7 +486,7 @@ export default function ImageToSvgPage() {
         const name = finalName.endsWith('.svg') ? finalName : `${finalName}.svg`;
         await downloadFile(assetUrl(result.svgUrl!), name);
       } catch (err) {
-        alert(err instanceof Error ? err.message : '下载失败');
+        toast.error(err instanceof Error ? err.message : '下载失败');
       } finally {
         setDownloading(false);
       }
@@ -478,7 +501,7 @@ export default function ImageToSvgPage() {
         setSavedMsg('已保存到我的文件');
         setSaved(true);
       } catch (err) {
-        alert(err instanceof Error ? err.message : '保存失败');
+        toast.error(err instanceof Error ? err.message : '保存失败');
       } finally {
         setSaving(false);
       }
@@ -517,7 +540,12 @@ export default function ImageToSvgPage() {
               >
                 <input {...getInputProps()} />
                 <div className="py-16 px-6">
-                  {preview ? (
+                  {loadingInitialImg ? (
+                    <div className="flex flex-col items-center justify-center gap-3 py-16 text-white/60">
+                      <div className="w-8 h-8 border-2 border-white/20 border-t-[#f9cf00] rounded-full animate-spin" />
+                      <p className="text-sm">正在加载图片…</p>
+                    </div>
+                  ) : preview ? (
                     <div className="relative">
                       <img
                         src={preview}
@@ -616,15 +644,16 @@ export default function ImageToSvgPage() {
               <div className="grid md:grid-cols-2 gap-6 mb-6">
                 <div className="flex flex-col">
                   <p className="text-sm text-[#f2f2f2]/50 mb-3">原图</p>
-                  <div className="relative rounded-xl overflow-hidden border border-white/10 bg-white/5 cursor-zoom-in group" style={{ aspectRatio: '1 / 1' }} onClick={() => openViewer(assetUrl(result.originalUrl)!)}>
-                    <img src={assetUrl(result.originalUrl)} alt="原图" decoding="async" className="absolute inset-0 w-full h-full object-contain p-2" />
+                  <div className="relative rounded-xl overflow-hidden border border-white/10 bg-white/5 cursor-zoom-in group"
+                      style={{ aspectRatio: '1 / 1', contain: 'layout paint style' }} onClick={() => openViewer(assetUrl(result.originalUrl)!)}>
+                    <img src={assetUrl(result.originalUrl)} alt="原图" decoding="async" className="absolute inset-0 w-full h-full object-contain p-2 pointer-events-none select-none" />
                     <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100"><ZoomIn className="w-6 h-6" /></div>
                   </div>
                 </div>
                 <div className="flex flex-col">
                   <p className="text-sm text-[#f2f2f2]/50 mb-3">SVG</p>
                   <div className="relative rounded-xl overflow-hidden border border-white/10 bg-white/5 cursor-zoom-in group" style={{ aspectRatio: '1 / 1' }} onClick={() => openViewer(assetUrl(result.svgUrl)!, assetUrl(result.svgUrl)!)}>
-                    <img src={assetUrl(result.svgUrl)} alt="SVG" decoding="async" className="absolute inset-0 w-full h-full object-contain p-2" />
+                    <img src={assetUrl(result.svgUrl)} alt="SVG" decoding="async" className="absolute inset-0 w-full h-full object-contain p-2 pointer-events-none select-none" />
                     <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100"><ZoomIn className="w-6 h-6" /></div>
                   </div>
                 </div>
@@ -701,7 +730,7 @@ export default function ImageToSvgPage() {
             <p className="text-[#f2f2f2]/50">上传 SVG，导出为多倍分辨率位图</p>
           </div>
 
-          <SvgToPngPanel initialSvgContent={initialSvgContent} initialName={initialSvgName} />
+          <SvgToPngPanel initialSvgContent={initialSvgContent} initialName={initialSvgName} initialPreviewUrl={initialPreviewUrl} loadingInitialSvg={loadingInitialSvg} />
         </div>
       </main>
       </>

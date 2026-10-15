@@ -21,23 +21,37 @@ export interface BackgroundParams {
    * 值域 0.3 - 3.0：<1 更近，>1 更远。
    */
   camDist: number;
+
+  /** 目标帧率：60 / 30 / 0（0 = 关闭动画） */
+  targetFps: number;
+  /** 抗锯齿（需重建引擎生效） */
+  antialias: boolean;
+  /** 像素比（需重建引擎生效） */
+  pixelRatio: number;
+  /** 暂停吸引子轨迹：保留相机旋转/星星/极光，粒子不再推进 */
+  paused: boolean;
 }
 
 export const DEFAULT_BACKGROUND_PARAMS: BackgroundParams = {
   enabled: true,
   systemKey: 'Chen-Lee',
-  particleCount: 4,
-  dotSize: 0.5,
+  // 【用户默认 2026-10-13】截图那套参数 + 60fps + 最佳画质
+  particleCount: 30,
+  dotSize: 0.15,
   divergeAmt: 0.08,
-  speedMul: 0.03,
+  speedMul: 0.0002,
   trailLength: 2500,
-  trailOpacity: 0.85,
+  trailOpacity: 0.35,
   reverseRatio: 0.5,
-  bgBrightness: 0.8,
-  trailBrightness: 0.9,
+  bgBrightness: 0.45,
+  trailBrightness: 0.45,
   followMode: false,
   followIdx: 0,
-  camDist: 1.0,
+  camDist: 0.3,
+  targetFps: 60,
+  antialias: true,
+  pixelRatio: 2.0,
+  paused: false,
 };
 
 export const SYSTEM_DEFAULT_OVERRIDES: Record<string, Partial<BackgroundParams>> = {
@@ -212,12 +226,31 @@ export const useBackgroundStore = create<BackgroundState>()(
         }),
     }),
     {
-      name: 'attractor_background_v4',
+      name: 'attractor_background_v5',
       partialize: (s) => ({
         params: s.params,
         perSystem: s.perSystem,
         storedDraft: s.storedDraft,
       }),
+      /**
+       * 从 localStorage 恢复时，用默认值补齐缺失字段。
+       * 场景：新版本加了字段（如 targetFps），但用户 localStorage 里的旧配置没有，
+       * 如果不补齐，新字段会是 undefined，导致逻辑走兜底值或按钮不高亮。
+       */
+      merge: (persisted, current) => {
+        const p = (persisted ?? {}) as Partial<BackgroundState>;
+        const pParams = (p.params ?? {}) as Partial<BackgroundParams>;
+        const pDraft = (p.storedDraft ?? null) as Partial<BackgroundParams> | null;
+        return {
+          ...current,
+          ...p,
+          params: { ...DEFAULT_BACKGROUND_PARAMS, ...pParams },
+          perSystem: p.perSystem ?? {},
+          storedDraft: pDraft
+            ? { ...DEFAULT_BACKGROUND_PARAMS, ...pDraft }
+            : null,
+        };
+      },
     }
   )
 );
