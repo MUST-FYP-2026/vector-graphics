@@ -194,7 +194,7 @@ const OVERLAY_ID = 'draw-transform-overlay';
 const DEFAULT_STYLE = {
   fill: 'none',
   stroke: '#333333',
-  strokeWidth: 2,
+  strokeWidth: 3,
   textFill: '#333333',
   fontSize: 24,
 };
@@ -217,7 +217,8 @@ function applyDefaultStyle(el: SVGElement) {
   el.setAttribute('stroke-width', String(DEFAULT_STYLE.strokeWidth));
   el.setAttribute('stroke-linecap', 'round');
   el.setAttribute('stroke-linejoin', 'round');
-  el.setAttribute('pointer-events', 'visibleStroke');
+  el.setAttribute('vector-effect', 'non-scaling-stroke');
+  el.setAttribute('pointer-events', 'all');
 }
 
 /**
@@ -264,6 +265,20 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
     const shapeKeyRef = useRef(shapeKey);
     shapeKeyRef.current = shapeKey;
     toolRef.current = tool;
+
+    // 2026-10-15 新增：切换到非 select 工具时，取消当前选中并移除 overlay
+    useEffect(() => {
+      if (tool === 'select') return;
+      if (!selectedElRef.current) return;
+      selectedElRef.current = null;
+      const c0 = containerRef.current;
+      const svgEl = c0 ? (c0.querySelector('svg') as SVGSVGElement | null) : null;
+      if (svgEl) {
+        const ov = svgEl.querySelector('#' + OVERLAY_ID);
+        if (ov) ov.remove();
+      }
+      onSelectionChangeRef.current?.();
+    }, [tool]);
     const onShapeAddedRef = useRef(onShapeAdded);
     onShapeAddedRef.current = onShapeAdded;
     const onShapeModifiedRef = useRef(onShapeModified);
@@ -1350,6 +1365,11 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
         if (tag === 'path' && el.getAttribute('data-bezier') === '1') {
           const b = parseBezier(el.getAttribute('d') || '');
           if (b) {
+            // 反向缩放：抵消 overlay 跟随的 el transform，让手柄保持屏幕固定尺寸
+            const _curveTr = el.getAttribute('transform') || '';
+            const _curveSm = _curveTr.match(/scale\(\s*([\d.eE+-]+)[,\s]+([\d.eE+-]+)\s*\)/);
+            const _curveInvSx = _curveSm ? 1 / Math.max(0.0001, Math.abs(parseFloat(_curveSm[1]))) : 1;
+            const _curveInvSy = _curveSm ? 1 / Math.max(0.0001, Math.abs(parseFloat(_curveSm[2]))) : 1;
             // 控制柄连线
             for (let i = 0; i < b.controls.length; i++) {
               const c1 = b.controls[i][0];
@@ -1363,6 +1383,7 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
               line1.setAttribute('y2', String(c1.y));
               line1.setAttribute('stroke', 'rgba(249,207,0,0.6)');
               line1.setAttribute('stroke-width', '1');
+              line1.setAttribute('vector-effect', 'non-scaling-stroke');
               line1.setAttribute('pointer-events', 'none');
               ov.appendChild(line1);
               const line2 = document.createElementNS(ns, 'line');
@@ -1372,6 +1393,7 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
               line2.setAttribute('y2', String(a1.y));
               line2.setAttribute('stroke', 'rgba(249,207,0,0.6)');
               line2.setAttribute('stroke-width', '1');
+              line2.setAttribute('vector-effect', 'non-scaling-stroke');
               line2.setAttribute('pointer-events', 'none');
               ov.appendChild(line2);
             }
@@ -1379,8 +1401,9 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
             for (let i = 0; i < b.anchors.length; i++) {
               const a = b.anchors[i];
               const rect = document.createElementNS(ns, 'rect');
-              rect.setAttribute('x', String(a.x - 5));
-              rect.setAttribute('y', String(a.y - 5));
+              rect.setAttribute('transform', 'translate(' + a.x + ' ' + a.y + ') scale(' + _curveInvSx + ' ' + _curveInvSy + ')');
+              rect.setAttribute('x', '-5');
+              rect.setAttribute('y', '-5');
               rect.setAttribute('width', '10');
               rect.setAttribute('height', '10');
               rect.setAttribute('fill', '#ffffff');
@@ -1396,8 +1419,9 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
               for (let j = 0; j < 2; j++) {
                 const c = b.controls[i][j];
                 const circle = document.createElementNS(ns, 'circle');
-                circle.setAttribute('cx', String(c.x));
-                circle.setAttribute('cy', String(c.y));
+                circle.setAttribute('transform', 'translate(' + c.x + ' ' + c.y + ') scale(' + _curveInvSx + ' ' + _curveInvSy + ')');
+                circle.setAttribute('cx', '0');
+                circle.setAttribute('cy', '0');
                 circle.setAttribute('r', '5');
                 circle.setAttribute('fill', '#f9cf00');
                 circle.setAttribute('stroke', '#000000');
@@ -1506,6 +1530,7 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
         rotLine.setAttribute('y2', String(rotY));
         rotLine.setAttribute('stroke', '#f9cf00');
         rotLine.setAttribute('stroke-width', '1');
+        rotLine.setAttribute('vector-effect', 'non-scaling-stroke');
         ov.appendChild(rotLine);
         const rotHandle = document.createElementNS(ns, 'circle');
         rotHandle.setAttribute('cx', '0');
@@ -1565,16 +1590,25 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
         // 局部坐标（用于 rect/circle/ellipse 属性）
         const LB = ((b as any).__localBBox as { x: number; y: number; width: number; height: number } | undefined) || { x: b.x, y: b.y, width: b.w, height: b.h };
         let nxl = LB.x, nyl = LB.y, nwl = LB.width, nhl = LB.height;
-        if (handle.includes('w')) { nx = b.x + dx; nw = b.w - dx; nxl = LB.x + dx; nwl = LB.width - dx; }
-        if (handle.includes('e')) { nw = b.w + dx; nwl = LB.width + dx; }
-        if (handle.includes('n')) { ny = b.y + dy; nh = b.h - dy; nyl = LB.y + dy; nhl = LB.height - dy; }
-        if (handle.includes('s')) { nh = b.h + dy; nhl = LB.height + dy; }
+        // 2026-10-15 修复：局部属性用局部位移（世界 dx / scale），否则拖手柄会爆炸
+        const _rsm = (el.getAttribute('transform') || '').match(/scale\(\s*([\d.eE+-]+)[,\s]+([\d.eE+-]+)\s*\)/);
+        const _rsx = _rsm ? parseFloat(_rsm[1]) : 1;
+        const _rsy = _rsm ? parseFloat(_rsm[2]) : 1;
+        const _dxL = dx / (_rsx || 1);
+        const _dyL = dy / (_rsy || 1);
+        if (handle.includes('w')) { nx = b.x + dx; nw = b.w - dx; nxl = LB.x + _dxL; nwl = LB.width - _dxL; }
+        if (handle.includes('e')) { nw = b.w + dx; nwl = LB.width + _dxL; }
+        if (handle.includes('n')) { ny = b.y + dy; nh = b.h - dy; nyl = LB.y + _dyL; nhl = LB.height - _dyL; }
+        if (handle.includes('s')) { nh = b.h + dy; nhl = LB.height + _dyL; }
         // 允许负值（支持翻转过冲），只在接近 0 时保护
-        const EPS = 1;
-        if (Math.abs(nw) < EPS) nw = nw < 0 ? -EPS : EPS;
-        if (Math.abs(nh) < EPS) nh = nh < 0 ? -EPS : EPS;
-        if (Math.abs(nwl) < EPS) nwl = nwl < 0 ? -EPS : EPS;
-        if (Math.abs(nhl) < EPS) nhl = nhl < 0 ? -EPS : EPS;
+        // 2026-10-15 修复：局部 EPS 按 scale 换算，否则单位形状（1×1）会被死锁在 1，无法缩小
+        const EPS_WORLD = 1;
+        if (Math.abs(nw) < EPS_WORLD) nw = nw < 0 ? -EPS_WORLD : EPS_WORLD;
+        if (Math.abs(nh) < EPS_WORLD) nh = nh < 0 ? -EPS_WORLD : EPS_WORLD;
+        const EPS_LX = EPS_WORLD / Math.max(0.0001, Math.abs(_rsx));
+        const EPS_LY = EPS_WORLD / Math.max(0.0001, Math.abs(_rsy));
+        if (Math.abs(nwl) < EPS_LX) nwl = nwl < 0 ? -EPS_LX : EPS_LX;
+        if (Math.abs(nhl) < EPS_LY) nhl = nhl < 0 ? -EPS_LY : EPS_LY;
 
         if (tag === 'rect') {
           // 用局部坐标改属性
@@ -1692,26 +1726,47 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
         }
 
         const el = target.closest('circle, ellipse, rect, line, polygon, path, text') as SVGGraphicsElement | null;
-        // 没直接命中时：检测是否靠近某条 line
+        // 没直接命中时：检测是否靠近某条 line 或 path（用屏幕像素距离）
         let lineHit: SVGGraphicsElement | null = null;
         if (!el) {
-          const pt = screenToSvg(e.clientX, e.clientY);
-          if (pt) {
-            const allShapes = getAllShapes();
-            let minDist = 12;
-            for (const s of allShapes) {
-              if (s.tagName.toLowerCase() !== 'line') continue;
+          const allShapes = getAllShapes();
+          const svgEl = getSvg();
+          if (!svgEl) return;
+          let minDist = 20; // 屏幕像素（2026-10-15：12 → 20，提高选中容错）
+          for (const s of allShapes) {
+            const tag = s.tagName.toLowerCase();
+            const ctm = (s as SVGGraphicsElement).getScreenCTM();
+            if (!ctm) continue;
+            if (tag === 'line') {
               const x1 = parseFloat(s.getAttribute('x1') || '0');
               const y1 = parseFloat(s.getAttribute('y1') || '0');
               const x2 = parseFloat(s.getAttribute('x2') || '0');
               const y2 = parseFloat(s.getAttribute('y2') || '0');
-              const dx = x2 - x1, dy = y2 - y1;
+              const p1 = svgEl.createSVGPoint(); p1.x = x1; p1.y = y1;
+              const sp1 = p1.matrixTransform(ctm);
+              const p2 = svgEl.createSVGPoint(); p2.x = x2; p2.y = y2;
+              const sp2 = p2.matrixTransform(ctm);
+              const dx = sp2.x - sp1.x, dy = sp2.y - sp1.y;
               const len2 = dx * dx + dy * dy;
-              let t = len2 > 0 ? ((pt.x - x1) * dx + (pt.y - y1) * dy) / len2 : 0;
-              if (t < 0) t = 0; if (t > 1) t = 1;
-              const px = x1 + t * dx, py = y1 + t * dy;
-              const d = Math.sqrt((pt.x - px) ** 2 + (pt.y - py) ** 2);
-              if (d < minDist) { minDist = d; lineHit = s; }
+              let tt = len2 > 0 ? ((e.clientX - sp1.x) * dx + (e.clientY - sp1.y) * dy) / len2 : 0;
+              if (tt < 0) tt = 0; if (tt > 1) tt = 1;
+              const px = sp1.x + tt * dx, py = sp1.y + tt * dy;
+              const d = Math.sqrt((e.clientX - px) ** 2 + (e.clientY - py) ** 2);
+              if (d < minDist) { minDist = d; lineHit = s as SVGGraphicsElement; }
+            } else if (tag === 'path') {
+              const pathEl = s as SVGPathElement;
+              let totalLen = 0;
+              try { totalLen = pathEl.getTotalLength(); } catch { continue; }
+              if (totalLen <= 0) continue;
+              const steps = Math.min(200, Math.max(20, Math.floor(totalLen / 2)));
+              for (let i = 0; i <= steps; i++) {
+                let pt: DOMPoint;
+                try { pt = pathEl.getPointAtLength((totalLen * i) / steps); } catch { continue; }
+                const sp = svgEl.createSVGPoint(); sp.x = pt.x; sp.y = pt.y;
+                const scr = sp.matrixTransform(ctm);
+                const d = Math.sqrt((e.clientX - scr.x) ** 2 + (e.clientY - scr.y) ** 2);
+                if (d < minDist) { minDist = d; lineHit = s as SVGGraphicsElement; }
+              }
             }
           }
         }
@@ -1744,23 +1799,43 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
 
         // 点空白：启动 pan（按住拖动滚动容器）
         longPressStartRef.current = { x: e.clientX, y: e.clientY, moved: false };
-        {
-          const c0 = containerRef.current;
-          if (c0) {
+        const _c0 = containerRef.current;
+        if (_c0) {
+          const _sx = e.clientX;
+          const _sy = e.clientY;
+          longPressTimerRef.current = window.setTimeout(() => {
+            const st0 = longPressStartRef.current;
+            if (!st0 || st0.moved) { longPressTimerRef.current = null; return; }
+            const c1 = containerRef.current;
+            if (!c1) { longPressTimerRef.current = null; return; }
             (dragStartRef as any).current = {
-              x: e.clientX,
-              y: e.clientY,
+              x: _sx,
+              y: _sy,
               _mode: 'pan',
-              _startScrollLeft: c0.scrollLeft,
-              _startScrollTop: c0.scrollTop,
+              _startScrollLeft: c1.scrollLeft,
+              _startScrollTop: c1.scrollTop,
             };
             isDrawingRef.current = true;
-            c0.style.cursor = 'grabbing';
-          }
+            c1.style.cursor = 'grabbing';
+            longPressTimerRef.current = null;
+          }, 180);
         }
       };
       const handleMove = (e: PointerEvent) => {
-        if (!isDrawingRef.current || toolRef.current !== 'select') return;
+        if (toolRef.current !== 'select') return;
+        // 未进入拖拽态：若移动 > 5px 则取消长按
+        if (!isDrawingRef.current) {
+          if (longPressStartRef.current && longPressTimerRef.current !== null) {
+            const st0 = longPressStartRef.current;
+            const dist = Math.sqrt((e.clientX - st0.x) ** 2 + (e.clientY - st0.y) ** 2);
+            if (dist > 5) {
+              st0.moved = true;
+              clearTimeout(longPressTimerRef.current);
+              longPressTimerRef.current = null;
+            }
+          }
+          return;
+        }
         const st = (dragStartRef as any).current;
         if (!st) return;
         const cur = screenToSvg(e.clientX, e.clientY);
@@ -2017,7 +2092,7 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
         if (!svg) return;
         const dw0 = parseFloat(svg.getAttribute('data-canvas-w') || '') || CANVAS_W;
         const dh0 = parseFloat(svg.getAttribute('data-canvas-h') || '') || CANVAS_H;
-        const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
+        const factor = e.deltaY < 0 ? 1.08 : 1 / 1.08;
         let newZoom = zoomRef.current * factor;
         if (newZoom < 0.1) newZoom = 0.1;
         if (newZoom > 5) newZoom = 5;
