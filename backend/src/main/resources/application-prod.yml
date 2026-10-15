@@ -75,6 +75,10 @@ app:
   esrgan:
     base-url: ${ESRGAN_URL}
     timeout-ms: 300000
+  supersvg:
+    base-url: ${SUPERSVG_URL:http://localhost:8002}
+    timeout-ms: 1800000
+    health-timeout-ms: 5000
   storage:
     type: ${STORAGE_TYPE:local}
     local:

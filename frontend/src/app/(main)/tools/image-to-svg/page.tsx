@@ -8,7 +8,12 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Header } from '@/components/layout/header';
 import { ImageViewer } from '@/components/image-viewer';
 import { ParticleProgress } from '@/components/particle-progress';
-import { convertImage } from '@/lib/api/conversion';
+import {
+  convertImage,
+  convertImageSuperSvg,
+  checkSupersvgHealth,
+  type ConvertEngine,
+} from '@/lib/api/conversion';
 import { getMyFiles } from '@/lib/api/files';
 import { assetUrl } from '@/lib/api/client';
 import { downloadFile } from '@/lib/utils';
@@ -122,6 +127,96 @@ function ModeSelector({ value, onChange }: { value: ModeKey; onChange: (v: ModeK
   );
 }
 
+/** SuperSVG（云 GPU）档位：以 SVG 路径数控制精细度 */
+const SUPERSVG_MODES = {
+  fast: {
+    label: '精简',
+    path_num: 500,
+    estimate: '约 1-2 分钟',
+    description: '路径数少，文件小，转换最快',
+  },
+  normal: {
+    label: '标准',
+    path_num: 1000,
+    estimate: '约 2-4 分钟',
+    description: '论文默认配置，细节与体积均衡',
+  },
+  fine: {
+    label: '精细',
+    path_num: 2000,
+    estimate: '约 4-8 分钟',
+    description: '路径数更多，细节最丰富，耗时最长',
+  },
+} as const;
+
+type SupersvgModeKey = keyof typeof SUPERSVG_MODES;
+const SUPERSVG_MODE_KEYS: SupersvgModeKey[] = ['fast', 'normal', 'fine'];
+
+/** 引擎选择器：VTracer（本机 CPU） / SuperSVG（云 GPU） */
+function EngineSelector({
+  value,
+  onChange,
+}: {
+  value: ConvertEngine;
+  onChange: (v: ConvertEngine) => void;
+}) {
+  const items: { key: ConvertEngine; label: string; hint: string }[] = [
+    { key: 'vtracer', label: 'VTracer', hint: '本机 CPU · 秒级' },
+    { key: 'supersvg', label: 'SuperSVG', hint: '云 GPU · 分钟级' },
+  ];
+  return (
+    <div className="inline-flex rounded-full bg-white/5 border border-white/10 p-1 select-none">
+      {items.map((it) => {
+        const active = it.key === value;
+        return (
+          <button
+            key={it.key}
+            type="button"
+            onClick={(e) => { e.stopPropagation(); onChange(it.key); }}
+            className={`px-3 py-1.5 rounded-full text-sm font-medium transition-colors flex items-center gap-1.5 ${
+              active ? 'bg-[#f9cf00]/15 border border-[#f9cf00]/50 text-[#f9cf00]' : 'text-white/70 hover:text-white'
+            }`}
+          >
+            {it.label}
+            <span className="text-[10px] opacity-60">{it.hint}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** SuperSVG 档位选择器 */
+function SupersvgModeSelector({
+  value,
+  onChange,
+}: {
+  value: SupersvgModeKey;
+  onChange: (v: SupersvgModeKey) => void;
+}) {
+  return (
+    <div className="inline-flex rounded-full bg-white/5 border border-white/10 p-1 select-none">
+      {SUPERSVG_MODE_KEYS.map((key) => {
+        const active = key === value;
+        const m = SUPERSVG_MODES[key];
+        return (
+          <button
+            key={key}
+            type="button"
+            title={`${m.description} · ${m.estimate}`}
+            onClick={(e) => { e.stopPropagation(); onChange(key); }}
+            className={`px-3 py-1.5 rounded-full text-sm font-medium transition-colors ${
+              active ? 'bg-[#f9cf00]/15 border border-[#f9cf00]/50 text-[#f9cf00]' : 'text-white/70 hover:text-white'
+            }`}
+          >
+            {m.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export default function ImageToSvgPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -142,6 +237,10 @@ export default function ImageToSvgPage() {
   const [saved, setSaved] = useState(false);
   const token = useAuthStore((s) => s.token);
   const [mode, setMode] = useState<ModeKey>('standard');
+  // 矢量化引擎：vtracer（本机 CPU） / supersvg（云机 GPU）
+  const [engine, setEngine] = useState<ConvertEngine>('vtracer');
+  const [svgMode, setSvgMode] = useState<SupersvgModeKey>('normal');
+  const [gpuStatus, setGpuStatus] = useState<'checking' | 'online' | 'offline'>('checking');
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string>('');
   const [result, setResult] = useState<ConvertResponse | null>(null);
@@ -157,6 +256,17 @@ export default function ImageToSvgPage() {
   const abortRef = useRef<AbortController | null>(null);
   const pendingResultRef = useRef<ConvertResponse | null>(null);
   const progressTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // 切到 SuperSVG 引擎时探测云机服务是否就绪（云机关机 / 隧道未建立 → offline）
+  useEffect(() => {
+    if (engine !== 'supersvg') return;
+    let cancelled = false;
+    setGpuStatus('checking');
+    checkSupersvgHealth()
+      .then((r) => { if (!cancelled) setGpuStatus(r.available ? 'online' : 'offline'); })
+      .catch(() => { if (!cancelled) setGpuStatus('offline'); });
+    return () => { cancelled = true; };
+  }, [engine]);
 
   // URL 的 tab 参数变化时同步 state（导航栏切换 tab 时生效）
   useEffect(() => {
@@ -267,7 +377,14 @@ export default function ImageToSvgPage() {
 
     setLoading(true);
     try {
-      const res = await convertImage(file, MODES[mode].params, controller.signal);
+      const res =
+        engine === 'supersvg'
+          ? await convertImageSuperSvg(
+              file,
+              { path_num: SUPERSVG_MODES[svgMode].path_num },
+              controller.signal
+            )
+          : await convertImage(file, MODES[mode].params, controller.signal);
       if (res.status === 'success' && res.originalUrl && res.svgUrl) {
         // 先预加载两张图
         try {
@@ -409,7 +526,7 @@ export default function ImageToSvgPage() {
         <div className="relative max-w-5xl mx-auto">
           <div className="text-center mb-10">
             <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/5 border border-white/10 text-sm text-[#f2f2f2]/70 mb-4">
-              <Sparkles className="w-4 h-4 text-[#f9cf00]" /> VTracer 矢量化
+              <Sparkles className="w-4 h-4 text-[#f9cf00]" /> {engine === 'supersvg' ? 'SuperSVG 矢量化（云 GPU）' : 'VTracer 矢量化'}
             </div>
             <h1 className="text-3xl md:text-4xl font-bold mb-3">图片转 SVG</h1>
             <p className="text-[#f2f2f2]/50">上传图片，一键生成矢量图形</p>
@@ -471,14 +588,44 @@ export default function ImageToSvgPage() {
               <div className="border-t border-dashed border-white/15" />
               <div className="p-4 rounded-b-2xl">
                 <div className="flex items-center justify-between gap-4 flex-wrap">
-                  <ModeSelector value={mode} onChange={setMode} />
+                  <div className="flex items-center gap-3 flex-wrap">
+                    <EngineSelector value={engine} onChange={setEngine} />
+                    {engine === 'vtracer' ? (
+                      <ModeSelector value={mode} onChange={setMode} />
+                    ) : (
+                      <SupersvgModeSelector value={svgMode} onChange={setSvgMode} />
+                    )}
+                  </div>
                   <div className="flex items-center gap-4 ml-auto">
                     {file && <span className="text-xs text-[#f2f2f2]/50 truncate max-w-[240px]">{file.name} · {(file.size / 1024).toFixed(1)} KB</span>}
-                    <button onClick={handleConvert} disabled={loading || !file || !!error} className="btn-primary">
+                    <button
+                      onClick={handleConvert}
+                      disabled={loading || !file || !!error || (engine === 'supersvg' && gpuStatus !== 'online')}
+                      className="btn-primary"
+                    >
                       {loading ? <><Loader2 className="w-4 h-4 animate-spin" /> 转换中</> : <>开始生成 <ArrowRight className="w-4 h-4" /></>}
                     </button>
                   </div>
                 </div>
+                {engine === 'supersvg' && (
+                  <div className="mt-3 flex items-center gap-2 text-xs">
+                    {gpuStatus === 'checking' && (
+                      <span className="text-[#f2f2f2]/50 flex items-center gap-1.5">
+                        <Loader2 className="w-3 h-3 animate-spin" /> 正在探测云机 GPU 服务…
+                      </span>
+                    )}
+                    {gpuStatus === 'online' && (
+                      <span className="text-emerald-400 flex items-center gap-1.5">
+                        <Check className="w-3 h-3" /> GPU 服务已就绪 · {SUPERSVG_MODES[svgMode].estimate} · {SUPERSVG_MODES[svgMode].description}
+                      </span>
+                    )}
+                    {gpuStatus === 'offline' && (
+                      <span className="text-amber-400">
+                        云机 GPU 服务未就绪：请先开机 AutoDL 实例，并建立 8002 端口转发隧道后重试
+                      </span>
+                    )}
+                  </div>
+                )}
                 {error && <div className="mt-4 px-4 py-3 rounded-lg bg-red-500/10 border border-red-500/20 text-sm text-red-400">{error}</div>}
               </div>
             </div>
@@ -487,7 +634,7 @@ export default function ImageToSvgPage() {
               <div className="flex items-center justify-between mb-6">
                 <div className="flex items-center gap-3">
                   <h2 className="text-xl font-semibold">转换结果</h2>
-                  <span className="px-2.5 py-0.5 rounded-full bg-[#f9cf00]/15 border border-[#f9cf00]/40 text-[#f9cf00] text-xs font-medium">{MODES[mode].label}</span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-[#f9cf00]/15 border border-[#f9cf00]/40 text-[#f9cf00] text-xs font-medium">{engine === 'supersvg' ? `SuperSVG · ${SUPERSVG_MODES[svgMode].label}` : MODES[mode].label}</span>
                 </div>
                 <button onClick={clearAll} className="text-sm text-[#f2f2f2]/50 hover:text-[#f2f2f2] transition-colors flex items-center gap-1.5">
                   <RefreshCw className="w-3.5 h-3.5" /> 转换新图片
