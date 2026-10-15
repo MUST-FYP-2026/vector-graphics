@@ -34,6 +34,7 @@ const MODES = {
     suitable: '图标、Logo、简单插画',
     output: '文件最小，速度最快',
     estimate: '约 1-5 秒',
+    estSec: 5,
     params: {
       color_precision: 6,
       layer_difference: 16,
@@ -50,6 +51,7 @@ const MODES = {
     suitable: '插画、有渐变的图片',
     output: '文件中等，细节丰富',
     estimate: '约 5-30 秒',
+    estSec: 30,
     params: {
       color_precision: 8,
       layer_difference: 6,
@@ -66,6 +68,7 @@ const MODES = {
     suitable: '需要印刷、专业设计',
     output: '文件最大，渐变最平滑',
     estimate: '约 1-3 分钟',
+    estSec: 120,
     params: {
       color_precision: 8,
       layer_difference: 4,
@@ -382,13 +385,10 @@ export default function ImageToSvgPage() {
       setProgress((p) => {
         if (p >= 90) return 90;
         const elapsed = Date.now() - startTime;
-        // SuperSVG 是分钟级任务，按档位预估时间线性推进，避免早早卡在 90%
-        const target =
-          engine === 'supersvg'
-            ? (elapsed / (SUPERSVG_MODES[svgMode].estSec * 1000)) * 90
-            : elapsed < 5000
-              ? (elapsed / 5000) * 60
-              : 60 + Math.min(30, ((elapsed - 5000) / 20000) * 30);
+        // 两个引擎统一按各自档位的预估耗时线性推进，避免早早卡在 90%
+        const estSec =
+          engine === 'supersvg' ? SUPERSVG_MODES[svgMode].estSec : MODES[mode].estSec;
+        const target = (elapsed / (estSec * 1000)) * 90;
         return Math.min(90, Math.max(p, target));
       });
     }, 200);
