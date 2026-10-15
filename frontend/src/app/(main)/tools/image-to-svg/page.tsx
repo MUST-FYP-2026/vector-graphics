@@ -131,21 +131,36 @@ function ModeSelector({ value, onChange }: { value: ModeKey; onChange: (v: ModeK
 const SUPERSVG_MODES = {
   fast: {
     label: '精简',
-    path_num: 500,
-    estimate: '约 1-2 分钟',
-    description: '路径数少，文件小，转换最快',
+    estimate: '约 3-6 分钟',
+    estSec: 270,
+    description: '路径数 1200 + 40 次微调迭代',
+    params: {
+      path_num: 1200,
+      optimize_iter: 40,
+      refine_paths_per_segment: 20,
+    },
   },
   normal: {
     label: '标准',
-    path_num: 1000,
-    estimate: '约 2-4 分钟',
-    description: '论文默认配置，细节与体积均衡',
+    estimate: '约 8-15 分钟',
+    estSec: 690,
+    description: '路径数 2600 + 70 次微调迭代，细节与体积均衡',
+    params: {
+      path_num: 2600,
+      optimize_iter: 70,
+      refine_paths_per_segment: 40,
+    },
   },
   fine: {
     label: '精细',
-    path_num: 2000,
-    estimate: '约 4-8 分钟',
-    description: '路径数更多，细节最丰富，耗时最长',
+    estimate: '约 20-35 分钟',
+    estSec: 1650,
+    description: '路径数 5000（上限）+ 100 次微调迭代，细节最丰富，耗时最长',
+    params: {
+      path_num: 5000,
+      optimize_iter: 100,
+      refine_paths_per_segment: 64,
+    },
   },
 } as const;
 
@@ -367,7 +382,13 @@ export default function ImageToSvgPage() {
       setProgress((p) => {
         if (p >= 90) return 90;
         const elapsed = Date.now() - startTime;
-        const target = elapsed < 5000 ? (elapsed / 5000) * 60 : 60 + Math.min(30, (elapsed - 5000) / 20000 * 30);
+        // SuperSVG 是分钟级任务，按档位预估时间线性推进，避免早早卡在 90%
+        const target =
+          engine === 'supersvg'
+            ? (elapsed / (SUPERSVG_MODES[svgMode].estSec * 1000)) * 90
+            : elapsed < 5000
+              ? (elapsed / 5000) * 60
+              : 60 + Math.min(30, ((elapsed - 5000) / 20000) * 30);
         return Math.min(90, Math.max(p, target));
       });
     }, 200);
@@ -381,7 +402,8 @@ export default function ImageToSvgPage() {
         engine === 'supersvg'
           ? await convertImageSuperSvg(
               file,
-              { path_num: SUPERSVG_MODES[svgMode].path_num },
+              // SuperSVG 参数由服务端 SuperSvgParams 校验（后端原样透传）
+              { ...SUPERSVG_MODES[svgMode].params },
               controller.signal
             )
           : await convertImage(file, MODES[mode].params, controller.signal);
@@ -703,7 +725,11 @@ export default function ImageToSvgPage() {
           </div>
           <div className="mt-6 text-center">
             <p className="text-lg font-medium text-white mb-2">生成中... {Math.floor(progress)}%</p>
-            <p className="text-sm text-white/40 mb-4">{MODES[mode].label}模式 · 预计 {MODES[mode].estimate.replace('约 ', '')}</p>
+            <p className="text-sm text-white/40 mb-4">
+              {engine === 'supersvg'
+                ? `SuperSVG · ${SUPERSVG_MODES[svgMode].label} · 预计 ${SUPERSVG_MODES[svgMode].estimate.replace('约 ', '')}`
+                : `${MODES[mode].label}模式 · 预计 ${MODES[mode].estimate.replace('约 ', '')}`}
+            </p>
             <button
               onClick={handleCancel}
               className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-white/10 border border-white/15 text-white/80 hover:bg-white/15 transition-colors text-sm"

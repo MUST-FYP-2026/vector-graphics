@@ -68,7 +68,7 @@ app:
   # SuperSVG：实际跑在 AutoDL 云机上，通过端口转发隧道映射到本机 8002
   supersvg:
     base-url: ${SUPERSVG_URL:http://localhost:8002}
-    timeout-ms: 1800000
+    timeout-ms: 3600000
     health-timeout-ms: 5000
   storage:
     type: local

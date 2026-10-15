@@ -101,3 +101,7 @@ setup-*.js
 
 # 数据库备份
 backup-before-*.sql
+
+# ============ 部署打包产物（构建生成，不入库）============
+supersvg-service.zip
+supersvg-service.tar.gz
