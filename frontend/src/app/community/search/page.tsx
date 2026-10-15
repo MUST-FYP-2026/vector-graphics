@@ -1,6 +1,9 @@
 'use client';
 
+import { confirm } from '@/lib/confirm-store';
+
 import { useEffect, useState, Suspense } from 'react';
+import { useCommunityRefresh } from '@/stores/community-refresh-store';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Header } from '@/components/layout/header';
@@ -73,6 +76,7 @@ function clearHistory(): void {
 }
 
 export default function SearchPage() {
+  const communityVersion = useCommunityRefresh((s) => s.version);
   return (
     <Suspense fallback={
       <>
@@ -169,7 +173,7 @@ function SearchContent() {
       });
 
     return () => { cancelled = true; };
-  }, [query, includeTagIds, excludeTagIds, range, source, postPage, postSize, hasAnyFilter]);
+  }, [query, includeTagIds, excludeTagIds, range, source, postPage, postSize, hasAnyFilter, communityVersion]);
 
   const handleSearch = (q?: string) => {
     const kw = (q ?? inputValue).trim();
@@ -179,8 +183,14 @@ function SearchContent() {
     router.push(`/community/search?q=${encodeURIComponent(kw)}`);
   };
 
-  const handleClearHistory = () => {
-    if (!confirm('确认清空所有搜索历史？')) return;
+  const handleClearHistory = async () => {
+    const ok = await confirm({
+      title: '清空搜索历史',
+      message: '确认清空所有搜索历史？',
+      danger: true,
+      confirmText: '清空',
+    });
+    if (!ok) return;
     clearHistory();
     setHistory([]);
   };

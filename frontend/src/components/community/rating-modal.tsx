@@ -1,5 +1,7 @@
 'use client';
 
+import { confirm } from '@/lib/confirm-store';
+
 import { useState } from 'react';
 import type { Rating } from '@/types/api';
 import { X, Star, Loader2 } from 'lucide-react';
@@ -130,7 +132,13 @@ export function RatingModal({ existing, onSubmit, onDelete, onClose }: Props) {
             {existing && onDelete && (
               <button
                 onClick={async () => {
-                  if (!confirm('确认删除你的评分？')) return;
+                  const ok = await confirm({
+                    title: '删除评分',
+                    message: '确认删除你的评分？',
+                    danger: true,
+                    confirmText: '删除',
+                  });
+                  if (!ok) return;
                   await onDelete();
                 }}
                 className="px-3 py-2 rounded-lg text-xs text-red-400 hover:bg-red-500/10 transition-colors"

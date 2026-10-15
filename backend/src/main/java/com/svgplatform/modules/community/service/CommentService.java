@@ -1,5 +1,8 @@
 package com.svgplatform.modules.community.service;
 
+import com.svgplatform.common.constant.CacheNames;
+import org.springframework.cache.annotation.CacheEvict;
+
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.svgplatform.common.constant.ErrorCode;
@@ -44,6 +47,7 @@ public class CommentService {
      * @return 新建的评论（含作者信息）
      */
     @Transactional
+    @CacheEvict(value = { CacheNames.POST_LIST, CacheNames.POST_DETAIL, "ranking" }, allEntries = true)
     public CommentResponse create(Long currentUserId, Long postId, CommentCreateRequest req) {
         Post post = postMapper.selectById(postId);
         if (post == null || !"normal".equals(post.getStatus())) {
@@ -84,6 +88,7 @@ public class CommentService {
      * 删除评论。仅作者本人可删。
      */
     @Transactional
+    @CacheEvict(value = { CacheNames.POST_LIST, CacheNames.POST_DETAIL, "ranking" }, allEntries = true)
     public void delete(Long currentUserId, Long commentId) {
         Comment c = commentMapper.selectById(commentId);
         if (c == null || !"normal".equals(c.getStatus())) {

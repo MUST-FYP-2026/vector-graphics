@@ -1,5 +1,7 @@
 'use client';
 
+import { toast } from '@/lib/toast-store';
+
 import { useEffect, useState } from 'react';
 import { listAllTags } from '@/lib/api/community';
 import { adminAddPostTag, adminRemovePostTag } from '@/lib/api/admin';
@@ -46,7 +48,7 @@ export function TagEditorModal({ postId, currentTags, onClose, onUpdated }: Prop
         await adminRemovePostTag(postId, tag.id);
       } else {
         if (!isAdmin && currentTags.length >= MAX_TAGS) {
-          alert(`最多添加 ${MAX_TAGS} 个标签`);
+          toast.info(`最多添加 ${MAX_TAGS} 个标签`);
           setBusy(false);
           return;
         }
@@ -55,7 +57,7 @@ export function TagEditorModal({ postId, currentTags, onClose, onUpdated }: Prop
       onUpdated();
       reload();
     } catch (err) {
-      alert(err instanceof Error ? err.message : '操作失败');
+      toast.error(err instanceof Error ? err.message : '操作失败');
     } finally {
       setBusy(false);
     }
@@ -65,7 +67,7 @@ export function TagEditorModal({ postId, currentTags, onClose, onUpdated }: Prop
     const n = customName.trim();
     if (!n) return;
     if (!isAdmin && currentTags.length >= MAX_TAGS) {
-      alert(`最多添加 ${MAX_TAGS} 个标签`);
+      toast.info(`最多添加 ${MAX_TAGS} 个标签`);
       return;
     }
     setBusy(true);
@@ -75,7 +77,7 @@ export function TagEditorModal({ postId, currentTags, onClose, onUpdated }: Prop
       onUpdated();
       reload();
     } catch (err) {
-      alert(err instanceof Error ? err.message : '添加失败');
+      toast.error(err instanceof Error ? err.message : '添加失败');
     } finally {
       setBusy(false);
     }

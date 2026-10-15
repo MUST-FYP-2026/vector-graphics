@@ -13,6 +13,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
@@ -41,6 +43,7 @@ public class UserService {
         return user;
     }
 
+    @Cacheable(value = "userProfile", key = "#id")
     public UserResponse getProfile(Long id) {
         return UserConverter.toResponse(getById(id));
     }
@@ -56,6 +59,7 @@ public class UserService {
     }
 
     @Transactional
+    @CacheEvict(value = "userProfile", key = "#userId")
     public UserResponse updateProfile(Long userId, UpdateProfileRequest req) {
         User user = getById(userId);
         if (req.getAvatarUrl() != null) {
@@ -69,6 +73,7 @@ public class UserService {
     }
 
     @Transactional
+    @CacheEvict(value = "userProfile", key = "#userId")
     public UserResponse updateUsername(Long userId, String newUsername) {
         User user = getById(userId);
         if (newUsername.equals(user.getUsername())) {
@@ -96,6 +101,7 @@ public class UserService {
     }
 
     @Transactional
+    @CacheEvict(value = "userProfile", key = "#userId")
     public UserResponse uploadAvatar(Long userId, MultipartFile file) {
         if (file == null || file.isEmpty()) {
             throw new BusinessException("请选择头像文件");

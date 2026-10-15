@@ -16,6 +16,10 @@ export function adminListUsers(params: {
   return request<PageResponse<User>>(`/api/admin/users?${qs.toString()}`);
 }
 
+export function adminDeleteUser(userId: number) {
+  return request<null>(`/api/admin/users/${userId}`, { method: 'DELETE' });
+}
+
 export function adminUpdateUserStatus(userId: number, status: string) {
   return request<User>(`/api/admin/users/${userId}/status`, {
     method: 'PATCH',

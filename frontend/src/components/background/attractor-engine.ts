@@ -387,6 +387,8 @@ export class AttractorEngine {
   private followPos = new THREE.Vector3();
   private rafId = 0;
   private disposed = false;
+  /** 上一帧时间戳，用于帧率限制 */
+  private lastFrameTime = 0;
   private resizeHandler: () => void;
 
   constructor(container: HTMLElement, params: BackgroundParams) {
@@ -398,9 +400,10 @@ export class AttractorEngine {
     const w = container.clientWidth || window.innerWidth;
     const h = container.clientHeight || window.innerHeight;
 
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+    this.renderer = new THREE.WebGLRenderer({ antialias: params.antialias !== false, alpha: false });
     this.renderer.setSize(w, h);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    const pr = params.pixelRatio ?? 1.0;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, pr));
     this.renderer.setClearColor(0x03020a, 1);
     this.renderer.domElement.style.display = 'block';
     this.renderer.domElement.style.width = '100%';
@@ -414,6 +417,7 @@ export class AttractorEngine {
     this.buildNebulaSky();
     this.buildStars();
     this.buildAuroras();
+    this.bindVisibility();
 
     // camDist 是倍率（1.0 = 系统默认距离）
     const initialDist = this.system().camDist * (this.params.camDist ?? 1.0);
@@ -802,7 +806,26 @@ export class AttractorEngine {
   // ==================== 主循环 ====================
 
   private animate = () => {
+    if (typeof document !== 'undefined' && document.hidden) {
+      this.rafId = requestAnimationFrame(this.animate);
+      return;
+    }
     if (this.disposed) return;
+
+    // 帧率限制：按 params.targetFps（0 = 停）
+    const tfp = this.params.targetFps ?? 30;
+    if (tfp <= 0) {
+      // 停止动画（只渲染一次静止画面）
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
+    const interval = 1000 / tfp;
+    const now = performance.now();
+    if (now - this.lastFrameTime < interval) {
+      this.rafId = requestAnimationFrame(this.animate);
+      return;
+    }
+    this.lastFrameTime = now;
 
     // 相机自动缓慢旋转
     this.targetYaw += 0.0008;
@@ -820,8 +843,11 @@ export class AttractorEngine {
       (a.material as THREE.ShaderMaterial).uniforms.uTime.value = this.auroraTime;
     }
 
-    // 粒子释放
-    if (this.activeCount < this.particles.length) {
+    // 暂停：跳过粒子推进和释放，但相机/星星/极光继续
+    const paused = this.params.paused === true;
+
+    // 粒子释放（暂停时跳过）
+    if (!paused && this.activeCount < this.particles.length) {
       this.releaseCounter++;
       if (this.releaseCounter >= RELEASE_INTERVAL) {
         this.releaseCounter = 0;
@@ -835,7 +861,8 @@ export class AttractorEngine {
 
     for (let i = 0; i < this.activeCount; i++) {
       const p = this.particles[i];
-      if (steps > 0) this.stepParticle(p, steps);
+      // 暂停时不推进粒子（轨迹不延长），但保留当前画面
+      if (!paused && steps > 0) this.stepParticle(p, steps);
 
       const geo = this.lineMeshes[i].geometry;
       geo.setDrawRange(0, p.count);
@@ -937,9 +964,28 @@ export class AttractorEngine {
 
   // ==================== 清理 ====================
 
+  private visibilityHandler: (() => void) | null = null;
+
+  /** 绑定 visibilitychange：页面隐藏时彻底停 RAF，切回时恢复 */
+  private bindVisibility() {
+    if (typeof document === 'undefined') return;
+    this.visibilityHandler = () => {
+      if (document.hidden) {
+        cancelAnimationFrame(this.rafId);
+      } else if (!this.disposed) {
+        this.rafId = requestAnimationFrame(this.animate);
+      }
+    };
+    document.addEventListener('visibilitychange', this.visibilityHandler);
+  }
+
   dispose() {
     this.disposed = true;
     cancelAnimationFrame(this.rafId);
+    if (this.visibilityHandler && typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this.visibilityHandler);
+      this.visibilityHandler = null;
+    }
     window.removeEventListener('resize', this.resizeHandler);
 
     for (const line of this.lineMeshes) {

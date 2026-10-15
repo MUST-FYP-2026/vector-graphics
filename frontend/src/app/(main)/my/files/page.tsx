@@ -1,10 +1,12 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Header } from '@/components/layout/header';
 import { ThumbnailImage } from '@/components/thumbnail-image';
+import { toast } from '@/lib/toast-store';
+import { confirm } from '@/lib/confirm-store';
 import { ImageViewer } from '@/components/image-viewer';
 import { getMyFiles, deleteFile, batchDeleteFiles, renameFile } from '@/lib/api/files';
 import { assetUrl } from '@/lib/api/client';
@@ -162,11 +164,11 @@ export default function MyFilesPage() {
   }, []);
 
   // 打开重命名对话框
-  const handleOpenRename = (f: FileItem) => {
+  const handleOpenRename = useCallback((f: FileItem) => {
     setRenameTarget(f);
     setRenameValue(f.name);
     setOpenMenuId(null);
-  };
+  }, []);
 
   // 提交重命名
   const handleConfirmRename = async () => {
@@ -177,7 +179,7 @@ export default function MyFilesPage() {
       setFiles((prev) => prev.map((f) => (f.id === updated.id ? updated : f)));
       setRenameTarget(null);
     } catch (err) {
-      alert(err instanceof Error ? err.message : '重命名失败');
+      toast.error(err instanceof Error ? err.message : '重命名失败');
     } finally {
       setRenaming(false);
     }
@@ -218,7 +220,14 @@ export default function MyFilesPage() {
   };
 
   const handleDeleteOne = async (id: number, name: string) => {
-    if (!confirm(`确认删除「${name}」？此操作不可恢复。`)) return;
+    const ok = await confirm({
+      title: '确认删除',
+      message: `确认删除「${name}」？`,
+      hint: '此操作不可恢复',
+      danger: true,
+      confirmText: '删除',
+    });
+    if (!ok) return;
     try {
       await deleteFile(id);
       setFiles((list) => list.filter((f) => f.id !== id));
@@ -228,31 +237,43 @@ export default function MyFilesPage() {
         return next;
       });
     } catch (err) {
-      alert(err instanceof Error ? err.message : '删除失败');
+      toast.error(err instanceof Error ? err.message : '删除失败');
     }
   };
 
   const handleBatchDelete = async () => {
     if (selected.size === 0) return;
-    if (!confirm(`确认删除选中的 ${selected.size} 个文件？此操作不可恢复。`)) return;
+    const ok = await confirm({
+      title: '确认批量删除',
+      message: `确认删除选中的 ${selected.size} 个文件？`,
+      hint: '此操作不可恢复',
+      danger: true,
+      confirmText: '删除',
+    });
+    if (!ok) return;
     try {
       await batchDeleteFiles(Array.from(selected));
       setFiles((list) => list.filter((f) => !selected.has(f.id)));
       setSelected(new Set());
       setSelectMode(false);
     } catch (err) {
-      alert(err instanceof Error ? err.message : '批量删除失败');
+      toast.error(err instanceof Error ? err.message : '批量删除失败');
     }
   };
 
-  const toggleSelect = (id: number) => {
+  const toggleSelect = useCallback((id: number) => {
     setSelected((s) => {
       const next = new Set(s);
       if (next.has(id)) next.delete(id);
       else next.add(id);
       return next;
     });
-  };
+  }, []);
+
+  /** 切换某个卡片的齿轮菜单（函数式 setState，引用稳定） */
+  const handleToggleMenu = useCallback((id: number) => {
+    setOpenMenuId((prev) => (prev === id ? null : id));
+  }, []);
 
   const toggleSelectAllOnPage = () => {
     const pageIds = pagedFiles.map((f) => f.id);
@@ -272,15 +293,15 @@ export default function MyFilesPage() {
     try {
       await downloadFile(getDownloadUrl(f), getDownloadFilename(f));
     } catch (err) {
-      alert(err instanceof Error ? err.message : '下载失败');
+      toast.error(err instanceof Error ? err.message : '下载失败');
     }
   };
 
   // 打开删除对话框
-  const handleOpenDelete = (f: FileItem) => {
+  const handleOpenDelete = useCallback((f: FileItem) => {
     setDeleteTarget(f);
     setOpenMenuId(null);
-  };
+  }, []);
 
   // 确认删除
   const handleConfirmDelete = async () => {
@@ -292,11 +313,11 @@ export default function MyFilesPage() {
   };
 
   // 打开下载对话框
-  const handleOpenDownload = (f: FileItem) => {
+  const handleOpenDownload = useCallback((f: FileItem) => {
     setDownloadTarget(f);
     setDownloadName(getDownloadFilename(f));
     setOpenMenuId(null);
-  };
+  }, []);
 
   // 确认下载（支持选择路径）
   const handleConfirmDownload = async () => {
@@ -341,17 +362,17 @@ export default function MyFilesPage() {
       setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
       setDownloadTarget(null);
     } catch (err) {
-      alert(err instanceof Error ? err.message : '下载失败');
+      toast.error(err instanceof Error ? err.message : '下载失败');
     } finally {
       setDownloading2(false);
     }
   };
 
-  const openViewer = (f: FileItem) => {
+  const openViewer = useCallback((f: FileItem) => {
     const url = f.svgUrl ? assetUrl(f.svgUrl) : assetUrl(f.originalUrl);
     setViewerSrc(url);
     setViewerDownload(f.svgUrl ? assetUrl(f.svgUrl) : undefined);
-  };
+  }, []);
 
   return (
     <>
@@ -508,122 +529,21 @@ export default function MyFilesPage() {
             className="grid gap-5"
             style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${cardWidth}px, 1fr))` }}
           >
-            {pagedFiles.map((f) => {
-              const isSelected = selected.has(f.id);
-              // 优先缩略图（小、快），降级用 SVG / 原图
-              const imgSrc = f.thumbnailUrl
-                ? assetUrl(f.thumbnailUrl)
-                : f.svgUrl
-                ? assetUrl(f.svgUrl)
-                : assetUrl(f.originalUrl);
-              const categoryKey = getFileCategory(f);
-              return (
-                <div
-                  key={f.id}
-                  className={`glass-card transition-all ${isSelected ? 'ring-2 ring-[#f9cf00]' : ''}`}
-                >
-                  <div className="relative aspect-square bg-white/5 border-b border-white/5 overflow-hidden group rounded-t-2xl">
-                    <ThumbnailImage
-                      src={imgSrc}
-                      alt={f.name}
-                      fallbackSrc={f.svgUrl ? assetUrl(f.svgUrl) : assetUrl(f.originalUrl)}
-                      className={`w-full h-full object-contain cursor-zoom-in transition-all group-hover:scale-[1.02] ${openMenuId === f.id ? 'opacity-30' : ''}`}
-                      onClick={() => openViewer(f)}
-                    />
-
-                    {!selectMode && (
-                      <div
-                        className="absolute top-2 left-2 z-20"
-                        data-file-menu
-                      >
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setOpenMenuId(openMenuId === f.id ? null : f.id);
-                          }}
-                          className={`w-8 h-8 rounded-full bg-black/60 backdrop-blur flex items-center justify-center transition-all hover:bg-black/80 ${
-                            openMenuId === f.id ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
-                          }`}
-                          title="操作"
-                        >
-                          <Settings className="w-4 h-4" />
-                        </button>
-                        {openMenuId === f.id && (
-                          <div
-                            className="absolute top-full left-0 mt-1 w-32 rounded-lg bg-[#15161a] border border-white/10 shadow-2xl overflow-hidden"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            <button
-                              onClick={() => handleOpenRename(f)}
-                              className="w-full flex items-center gap-2 px-3 py-2 text-xs text-white/80 hover:bg-white/5 transition-colors text-left"
-                            >
-                              <Pencil className="w-3.5 h-3.5" /> 重命名
-                            </button>
-                            <button
-                              onClick={() => handleOpenDownload(f)}
-                              className="w-full flex items-center gap-2 px-3 py-2 text-xs text-white/80 hover:bg-white/5 transition-colors text-left border-t border-white/5"
-                            >
-                              <Download className="w-3.5 h-3.5" /> 下载
-                            </button>
-                            <button
-                              onClick={() => handleOpenDelete(f)}
-                              className="w-full flex items-center gap-2 px-3 py-2 text-xs text-red-400 hover:bg-red-500/10 transition-colors text-left border-t border-white/5"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" /> 删除
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    {selectMode && (
-                      <button
-                        onClick={(e) => { e.stopPropagation(); toggleSelect(f.id); }}
-                        className={`absolute top-2 left-2 w-7 h-7 rounded-md flex items-center justify-center border-2 transition-all ${
-                          isSelected
-                            ? 'bg-[#f9cf00] border-[#f9cf00] text-black'
-                            : 'bg-black/40 border-white/40 hover:border-white'
-                        }`}
-                      >
-                        {isSelected && <Check className="w-4 h-4" />}
-                      </button>
-                    )}
-
-                    {/* 分类徽章 */}
-                    <div className="absolute bottom-2 left-2 flex gap-1.5">
-                      {categoryKey === 'SVG' && (
-                        <div className="px-2 py-0.5 rounded-full bg-[#f9cf00] text-black text-[10px] font-bold">
-                          SVG
-                        </div>
-                      )}
-                      {categoryKey === 'PNG' && (
-                        <div className="px-2 py-0.5 rounded-full bg-blue-500 text-white text-[10px] font-bold">
-                          PNG
-                        </div>
-                      )}
-                      {categoryKey === 'JPG' && (
-                        <div className="px-2 py-0.5 rounded-full bg-green-500 text-white text-[10px] font-bold">
-                          JPG
-                        </div>
-                      )}
-                      {categoryKey === 'OTHER' && (
-                        <div className="px-2 py-0.5 rounded-full bg-gray-500 text-white text-[10px] font-bold">
-                          {f.format}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="p-4">
-                    <p className="font-medium truncate text-sm mb-1" title={f.name}>{f.name}</p>
-                    <p className="text-xs text-[#f2f2f2]/40">
-                      {f.format} · {(f.size / 1024).toFixed(1)} KB
-                      {f.width && f.height && ` · ${f.width}×${f.height}`}
-                    </p>
-                  </div>
-                </div>
-              );
-            })}
+            {pagedFiles.map((f) => (
+              <FileCard
+                key={f.id}
+                file={f}
+                isSelected={selected.has(f.id)}
+                isMenuOpen={openMenuId === f.id}
+                selectMode={selectMode}
+                onToggleMenu={handleToggleMenu}
+                onRename={handleOpenRename}
+                onDownload={handleOpenDownload}
+                onDelete={handleOpenDelete}
+                onToggleSelect={toggleSelect}
+                onOpenViewer={openViewer}
+              />
+            ))}
           </div>
 
           {filteredFiles.length > 0 && (
@@ -818,9 +738,7 @@ export default function MyFilesPage() {
                 autoFocus
                 className="w-full px-3 py-2.5 rounded-lg bg-white/5 border border-white/10 text-white text-sm focus:outline-none focus:border-[#f9cf00]/50"
               />
-              <p className="text-xs text-white/40 mt-2">
-                点击下载后可选保存位置（Chrome / Edge 支持）
-              </p>
+
             </div>
             <div className="px-5 py-4 border-t border-white/10 flex gap-2 justify-end">
               <button
@@ -949,3 +867,133 @@ function generatePageNumbers(current: number, total: number): (number | string)[
   pages.push(total);
   return pages;
 }
+
+// ==================== 文件卡片（React.memo） ====================
+
+/**
+ * 单个文件卡片。
+ * <p>
+ * 用 React.memo 包裹：其他卡片选中/菜单开关时，本卡片 props 未变 → 跳过重渲染。
+ */
+const FileCard = memo(function FileCard({
+  file,
+  isSelected,
+  isMenuOpen,
+  selectMode,
+  onToggleMenu,
+  onRename,
+  onDownload,
+  onDelete,
+  onToggleSelect,
+  onOpenViewer,
+}: {
+  file: FileItem;
+  isSelected: boolean;
+  isMenuOpen: boolean;
+  selectMode: boolean;
+  onToggleMenu: (id: number) => void;
+  onRename: (f: FileItem) => void;
+  onDownload: (f: FileItem) => void;
+  onDelete: (f: FileItem) => void;
+  onToggleSelect: (id: number) => void;
+  onOpenViewer: (f: FileItem) => void;
+}) {
+  const imgSrc = file.thumbnailUrl
+    ? assetUrl(file.thumbnailUrl)
+    : file.svgUrl
+    ? assetUrl(file.svgUrl)
+    : assetUrl(file.originalUrl);
+  const categoryKey = getFileCategory(file);
+
+  return (
+    <div className={`glass-card transition-all ${isSelected ? 'ring-2 ring-[#f9cf00]' : ''}`}>
+      <div className="relative aspect-square bg-white/5 border-b border-white/5 overflow-hidden group rounded-t-2xl">
+        <ThumbnailImage
+          src={imgSrc}
+          alt={file.name}
+          fallbackSrc={file.svgUrl ? assetUrl(file.svgUrl) : assetUrl(file.originalUrl)}
+          className={`w-full h-full object-contain cursor-zoom-in transition-all group-hover:scale-[1.02] ${isMenuOpen ? 'opacity-30' : ''}`}
+          onClick={() => onOpenViewer(file)}
+        />
+
+        {!selectMode && (
+          <div className="absolute top-2 left-2 z-20" data-file-menu>
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleMenu(file.id);
+              }}
+              className={`w-8 h-8 rounded-full bg-black/60 backdrop-blur flex items-center justify-center transition-all hover:bg-black/80 ${
+                isMenuOpen ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+              }`}
+              title="操作"
+            >
+              <Settings className="w-4 h-4" />
+            </button>
+            {isMenuOpen && (
+              <div
+                className="absolute top-full left-0 mt-1 w-32 rounded-lg bg-[#15161a] border border-white/10 shadow-2xl overflow-hidden"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <button
+                  onClick={() => onRename(file)}
+                  className="w-full flex items-center gap-2 px-3 py-2 text-xs text-white/80 hover:bg-white/5 transition-colors text-left"
+                >
+                  <Pencil className="w-3.5 h-3.5" /> 重命名
+                </button>
+                <button
+                  onClick={() => onDownload(file)}
+                  className="w-full flex items-center gap-2 px-3 py-2 text-xs text-white/80 hover:bg-white/5 transition-colors text-left border-t border-white/5"
+                >
+                  <Download className="w-3.5 h-3.5" /> 下载
+                </button>
+                <button
+                  onClick={() => onDelete(file)}
+                  className="w-full flex items-center gap-2 px-3 py-2 text-xs text-red-400 hover:bg-red-500/10 transition-colors text-left border-t border-white/5"
+                >
+                  <Trash2 className="w-3.5 h-3.5" /> 删除
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {selectMode && (
+          <button
+            onClick={(e) => { e.stopPropagation(); onToggleSelect(file.id); }}
+            className={`absolute top-2 left-2 w-7 h-7 rounded-md flex items-center justify-center border-2 transition-all ${
+              isSelected
+                ? 'bg-[#f9cf00] border-[#f9cf00] text-black'
+                : 'bg-black/40 border-white/40 hover:border-white'
+            }`}
+          >
+            {isSelected && <Check className="w-4 h-4" />}
+          </button>
+        )}
+
+        <div className="absolute bottom-2 left-2 flex gap-1.5">
+          {categoryKey === 'SVG' && (
+            <div className="px-2 py-0.5 rounded-full bg-[#f9cf00] text-black text-[10px] font-bold">SVG</div>
+          )}
+          {categoryKey === 'PNG' && (
+            <div className="px-2 py-0.5 rounded-full bg-blue-500 text-white text-[10px] font-bold">PNG</div>
+          )}
+          {categoryKey === 'JPG' && (
+            <div className="px-2 py-0.5 rounded-full bg-green-500 text-white text-[10px] font-bold">JPG</div>
+          )}
+          {categoryKey === 'OTHER' && (
+            <div className="px-2 py-0.5 rounded-full bg-gray-500 text-white text-[10px] font-bold">{file.format}</div>
+          )}
+        </div>
+      </div>
+
+      <div className="p-4">
+        <p className="font-medium truncate text-sm mb-1" title={file.name}>{file.name}</p>
+        <p className="text-xs text-[#f2f2f2]/40">
+          {file.format} · {(file.size / 1024).toFixed(1)} KB
+          {file.width && file.height && ` · ${file.width}×${file.height}`}
+        </p>
+      </div>
+    </div>
+  );
+});

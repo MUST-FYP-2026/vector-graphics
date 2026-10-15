@@ -666,3 +666,61 @@ pointerup
 | **多选** | `page.tsx` 的 `selectedLayerId` 改成 `Set<string>` |
 | **图层上下移动** | `layer-panel.tsx` 加按钮 + `path-edit-canvas.tsx` 加 `moveLayer(id, dir)` |
 | **SVG 画板** | 新建 `app/(main)/tools/svg-canvas/page.tsx` |
+
+
+
+---
+
+## 附录：2026-10-07 新增定位
+
+### 一、SVG 编辑器（`/tools/svg-editor`）
+
+**功能定位**：针对已有 SVG 改形状（旋转/缩放/裁剪/翻转/曲线编辑）
+
+| 层 | 文件 |
+|---|---|
+| 页面 | `app/(main)/tools/svg-editor/page.tsx` |
+| 图像变换画布 | `components/svg-editor/svg-canvas.tsx` |
+| 曲线编辑画布 | `components/svg-editor/path-edit-canvas.tsx` |
+| 图层列表 | `components/svg-editor/layer-panel.tsx` |
+| 路径解析工具 | `lib/svg-path-parser.ts` |
+
+### 二、SVG 画板（`/tools/svg-canvas`）
+
+**功能定位**：从零创建 SVG（形状库 + 画笔 + 曲线）
+
+| 层 | 文件 |
+|---|---|
+| 页面 | `app/(main)/tools/svg-canvas/page.tsx` |
+| 画布 | `components/svg-canvas/draw-canvas.tsx` |
+| 形状模板库 | `lib/shape-templates.ts` |
+
+### 三、文件保存接口
+
+| 功能 | 后端文件 |
+|---|---|
+| save-svg | `modules/file/controller/FileController.java#saveSvg` |
+| save-png | `modules/file/controller/FileController.java#savePng` |
+| 业务 | `modules/file/service/FileService.java#saveSvg / #savePng` |
+
+### 四、快速定位补充
+
+| 想改什么 | 打开哪个文件 |
+|---|---|
+| 形状库新增形状 | `lib/shape-templates.ts` 的 `SHAPE_CATEGORIES` |
+| 形状分类 | 同上（每个分类的 `name` 字段） |
+| 手柄大小 / 反缩放 | `draw-canvas.tsx` 的 `drawOverlay`（`_invSx / _invSy`） |
+| 双击插入锚点阈值 | `draw-canvas.tsx` 的 `onPointerDown`（350ms / 8px） |
+| 滚轮缩放系数 | `draw-canvas.tsx` 的 `onWheel`（`1.03`） |
+| 曲线编辑锚点半径 | `path-edit-canvas.tsx` 的 `POINT_SCREEN_RADIUS`（4） |
+| 画板保存按钮 | `page.tsx` 的 `handleSave` |
+| 文件保存 API | `modules/file/controller/FileController.java` |
+
+### 五、前端工具页清单（实际 4 个）
+
+| 路由 | 页面文件 |
+|---|---|
+| `/tools/image-to-svg` | `app/(main)/tools/image-to-svg/page.tsx` |
+| `/tools/image-upscale` | `app/(main)/tools/image-upscale/page.tsx` |
+| `/tools/svg-editor` | `app/(main)/tools/svg-editor/page.tsx` |
+| `/tools/svg-canvas` | `app/(main)/tools/svg-canvas/page.tsx` |
