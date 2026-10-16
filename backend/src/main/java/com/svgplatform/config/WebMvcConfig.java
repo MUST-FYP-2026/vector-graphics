@@ -4,6 +4,7 @@ import com.svgplatform.infrastructure.storage.StorageProperties;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.CacheControl;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
@@ -11,6 +12,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.concurrent.TimeUnit;
 
 @Slf4j
 @Configuration
@@ -38,7 +40,17 @@ public class WebMvcConfig implements WebMvcConfigurer {
         String prefix = storageProperties.getLocal().getPublicPrefix();
         if (!prefix.endsWith("/")) prefix = prefix + "/";
 
+        long maxAge = storageProperties.getLocal().getCacheMaxAgeSeconds();
+        // 2026-10-16 新增：静态资源缓存头（配合 CDN 加速）
+        // - public：允许 CDN / 中间代理缓存
+        // - immutable：明确告诉浏览器此 URL 内容永不变（UUID 文件名保证）
+        CacheControl cc = CacheControl.maxAge(maxAge, TimeUnit.SECONDS)
+                .cachePublic()
+                .immutable();
+        log.info("静态资源缓存策略: prefix={}, maxAge={}s", prefix, maxAge);
+
         registry.addResourceHandler(prefix + "**")
-                .addResourceLocations(baseDir);
+                .addResourceLocations(baseDir)
+                .setCacheControl(cc);
     }
 }
