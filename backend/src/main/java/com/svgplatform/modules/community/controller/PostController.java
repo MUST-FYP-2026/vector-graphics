@@ -1,5 +1,6 @@
 package com.svgplatform.modules.community.controller;
 
+import com.svgplatform.common.annotation.RateLimit;
 import com.svgplatform.common.response.ApiResponse;
 import com.svgplatform.common.response.PageResponse;
 import com.svgplatform.modules.community.dto.*;
@@ -156,6 +157,7 @@ public class PostController {
     /**
      * 发布作品。
      */
+    @RateLimit(dimension = RateLimit.Dimension.USER, key = "post-create", limit = 5, windowSeconds = 60)
     @PostMapping
     public ApiResponse<PostDetailResponse> create(@Valid @RequestBody PostCreateRequest req) {
         return ApiResponse.success(postService.create(SecurityUtils.currentUserId(), req));
