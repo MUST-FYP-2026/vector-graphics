@@ -32,6 +32,12 @@
             <artifactId>spring-boot-starter-web</artifactId>
         </dependency>
 
+        <!-- AOP：接口限流注解切面（2026-10-16 新增） -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-aop</artifactId>
+        </dependency>
+
         <!-- WebClient：调用矢量化服务用，不引入 webflux starter 避免与 web 冲突 -->
         <dependency>
             <groupId>org.springframework</groupId>

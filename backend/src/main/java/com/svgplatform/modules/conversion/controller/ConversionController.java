@@ -1,5 +1,6 @@
 package com.svgplatform.modules.conversion.controller;
 
+import com.svgplatform.common.annotation.RateLimit;
 import com.svgplatform.common.response.ApiResponse;
 import com.svgplatform.modules.conversion.dto.ConversionResponse;
 import com.svgplatform.modules.conversion.dto.ConvertResponse;
@@ -25,6 +26,7 @@ public class ConversionController {
 
     private final ConversionService conversionService;
 
+    @RateLimit(dimension = RateLimit.Dimension.USER, key = "convert", limit = 10, windowSeconds = 60)
     @PostMapping("/convert")
     public ApiResponse<ConvertResponse> convert(
             @RequestParam("file") MultipartFile file,
@@ -39,6 +41,7 @@ public class ConversionController {
      * SuperSVG 矢量化（调用 AutoDL 云机 GPU 服务）。
      * params 示例：{"path_num":1000,"optimize_iter":0}
      */
+    @RateLimit(dimension = RateLimit.Dimension.USER, key = "convert-supersvg", limit = 5, windowSeconds = 60)
     @PostMapping("/convert-supersvg")
     public ApiResponse<ConvertResponse> convertSupersvg(
             @RequestParam("file") MultipartFile file,
@@ -57,6 +60,7 @@ public class ConversionController {
         return ApiResponse.success(data);
     }
 
+    @RateLimit(dimension = RateLimit.Dimension.USER, key = "upscale", limit = 5, windowSeconds = 60)
     @PostMapping("/upscale")
     public ApiResponse<UpscaleResponse> upscale(
             @RequestParam("file") MultipartFile file,
