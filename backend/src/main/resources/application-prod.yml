@@ -84,6 +84,7 @@ app:
     local:
       base-dir: ${STORAGE_BASE_DIR:./data/uploads}
       public-prefix: /static/uploads
+      cache-max-age-seconds: ${STORAGE_CACHE_MAX_AGE:31536000}   # 默认 1 年
 
 logging:
   level:
