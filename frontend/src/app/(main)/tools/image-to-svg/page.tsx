@@ -18,7 +18,7 @@ import { getMyFiles } from '@/lib/api/files';
 import { assetUrl } from '@/lib/api/client';
 import { downloadFile } from '@/lib/utils';
 import { preloadImage } from '@/lib/utils/preload';
-import { MIN_PROGRESS_MS, PROGRESS_FINISH_BUFFER_MS } from '@/lib/constants';
+import { useGenerationProgress } from '@/hooks/use-generation-progress';
 import { useAuthStore } from '@/stores/auth-store';
 import type { ConvertResponse } from '@/types/api';
 import { ImagePlus, FolderUp, Download, X, ArrowRight, Loader2, ZoomIn, RefreshCw, Sparkles, Clock, StopCircle, Check, FileImage } from 'lucide-react';
@@ -251,11 +251,9 @@ export default function ImageToSvgPage() {
   const [downloading, setDownloading] = useState(false);
 
   // 进度条
-  const [progress, setProgress] = useState(0);
-  const [showProgress, setShowProgress] = useState(false);
+  const genProgress = useGenerationProgress();
   const abortRef = useRef<AbortController | null>(null);
   const pendingResultRef = useRef<ConvertResponse | null>(null);
-  const progressTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // 切到 SuperSVG 引擎时探测云机服务是否就绪（云机关机 / 隧道未建立 → offline）
   useEffect(() => {
@@ -355,22 +353,8 @@ export default function ImageToSvgPage() {
 
     // 重置所有状态（防止上次残留）
     pendingResultRef.current = null;
-    setProgress(0);
     setError('');
-    // 让进度条重新挂载
-    setShowProgress(false);
-    await new Promise((r) => setTimeout(r, 50));
-    setShowProgress(true);
-    const startTime = Date.now();
-    if (progressTimerRef.current) clearInterval(progressTimerRef.current);
-    progressTimerRef.current = setInterval(() => {
-      setProgress((p) => {
-        if (p >= 90) return 90;
-        const elapsed = Date.now() - startTime;
-        const target = elapsed < 5000 ? (elapsed / 5000) * 60 : 60 + Math.min(30, (elapsed - 5000) / 20000 * 30);
-        return Math.min(90, Math.max(p, target));
-      });
-    }, 200);
+    await genProgress.start();
 
     const controller = new AbortController();
     abortRef.current = controller;
@@ -390,40 +374,18 @@ export default function ImageToSvgPage() {
         try {
           await Promise.all([preloadImage(assetUrl(res.originalUrl)), preloadImage(assetUrl(res.svgUrl))]);
         } catch (err) { console.warn('预加载失败', err); }
-        // 进度到 100%，粒子开始重组
-        // 保底补差：等进度条动画至少播完 MIN_PROGRESS_MS
-        const elapsed = Date.now() - startTime;
-        const remaining = Math.max(0, MIN_PROGRESS_MS - elapsed);
-        if (remaining > 0) {
-          await new Promise((r) => setTimeout(r, remaining));
-        }
-        // 进度到 100%，粒子开始重组
-        setProgress(100);
-        // 缓冲，让用户看到 100%
-        await new Promise((r) => setTimeout(r, PROGRESS_FINISH_BUFFER_MS));
+        await genProgress.complete();
         setResult(res);
-        setShowProgress(false);
+        genProgress.close();
         setLoading(false);
-        if (progressTimerRef.current) {
-          clearInterval(progressTimerRef.current);
-          progressTimerRef.current = null;
-        }
       } else {
         setError(res.message || '转换失败');
-        if (progressTimerRef.current) {
-          clearInterval(progressTimerRef.current);
-          progressTimerRef.current = null;
-        }
+        genProgress.close();
         setLoading(false);
-        setShowProgress(false);
       }
     } catch (err) {
-      if (progressTimerRef.current) {
-        clearInterval(progressTimerRef.current);
-        progressTimerRef.current = null;
-      }
+      genProgress.close();
       setLoading(false);
-      setShowProgress(false);
       if (err instanceof Error && err.name === 'AbortError') {
         // 用户主动取消
       } else {
@@ -435,18 +397,13 @@ export default function ImageToSvgPage() {
   };
 
   const handleRegatherComplete = () => {
-    if (progressTimerRef.current) {
-      clearInterval(progressTimerRef.current);
-      progressTimerRef.current = null;
-    }
     const res = pendingResultRef.current;
     if (res) {
       setResult(res);
       pendingResultRef.current = null;
     }
     setLoading(false);
-    setShowProgress(false);
-    setProgress(0);
+    genProgress.close();
   };
 
   const handleCancel = () => {
@@ -454,13 +411,8 @@ export default function ImageToSvgPage() {
       abortRef.current.abort();
       abortRef.current = null;
     }
-    if (progressTimerRef.current) {
-      clearInterval(progressTimerRef.current);
-      progressTimerRef.current = null;
-    }
     pendingResultRef.current = null;
-    setProgress(0);
-    setShowProgress(false);
+    genProgress.close();
     setLoading(false);
   };
 
@@ -689,7 +641,7 @@ export default function ImageToSvgPage() {
       </main>
 
       {/* 粒子进度条遮罩 */}
-      {showProgress && preview && (
+      {genProgress.visible && preview && (
         <div className="fixed inset-0 z-[200] bg-black/88 backdrop-blur-md flex flex-col items-center justify-center px-4">
           <div
             className="w-full max-w-[900px]"
@@ -697,12 +649,12 @@ export default function ImageToSvgPage() {
           >
             <ParticleProgress
               imageUrl={preview}
-              progress={progress}
+              progress={genProgress.progress}
               onRegatherComplete={handleRegatherComplete}
             />
           </div>
           <div className="mt-6 text-center">
-            <p className="text-lg font-medium text-white mb-2">生成中... {Math.floor(progress)}%</p>
+            <p className="text-lg font-medium text-white mb-2">生成中... {Math.floor(genProgress.progress)}%</p>
             <p className="text-sm text-white/40 mb-4">{MODES[mode].label}模式 · 预计 {MODES[mode].estimate.replace('约 ', '')}</p>
             <button
               onClick={handleCancel}

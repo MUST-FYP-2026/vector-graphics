@@ -7,7 +7,7 @@ import { svgToPng } from '@/lib/utils/svg-to-png';
 import { getMyFiles, savePng } from '@/lib/api/files';
 import { assetUrl } from '@/lib/api/client';
 import { downloadFile } from '@/lib/utils';
-import { MIN_PROGRESS_MS, PROGRESS_FINISH_BUFFER_MS } from '@/lib/constants';
+import { useGenerationProgress } from '@/hooks/use-generation-progress';
 import { ParticleProgress } from '@/components/particle-progress';
 import { SaveNameDialog } from '@/components/save-name-dialog';
 import { ImageViewer } from '@/components/image-viewer';
@@ -131,8 +131,7 @@ export function SvgToPngPanel({ initialSvgContent, initialName, initialPreviewUr
   const [scale, setScale] = useState<ScaleValue>(1);
   const [stage, setStage] = useState<Stage>('idle');
   const [viewerSrc, setViewerSrc] = useState<string | null>(null);
-  const [progress, setProgress] = useState(0);
-  const progressTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const genProgress = useGenerationProgress({ rampMs: 1500, postRampMs: 3000, tickMs: 100 });
   const cancelledRef = useRef(false);
 
   // 生成结果
@@ -221,22 +220,8 @@ export function SvgToPngPanel({ initialSvgContent, initialName, initialPreviewUr
     setMsg(null);
     setSaved(false);
     setSavedMsg('');
-    setProgress(0);
     setStage('generating');
-
-    const startTime = Date.now();
-    if (progressTimerRef.current) clearInterval(progressTimerRef.current);
-    progressTimerRef.current = setInterval(() => {
-      setProgress((p) => {
-        if (p >= 90) return 90;
-        const elapsed = Date.now() - startTime;
-        const target =
-          elapsed < 1500
-            ? (elapsed / 1500) * 60
-            : 60 + Math.min(30, ((elapsed - 1500) / 3000) * 30);
-        return Math.min(90, Math.max(p, target));
-      });
-    }, 100);
+    await genProgress.start();
 
     try {
       const blob = await svgToPng(source.content, {
@@ -252,36 +237,22 @@ export function SvgToPngPanel({ initialSvgContent, initialName, initialPreviewUr
       setPngBlob(blob);
       setPngUrl(url);
 
-      // 多重判定：
       // 1) 等图都加载完成
-      // 2) 等进度条动画至少播完 MIN_PROGRESS_MS
-      const imgReady = Promise.all([
+      await Promise.all([
         waitImageLoaded(svgPreviewUrl),
         waitImageLoaded(url),
       ]);
-      const minWait = new Promise((r) =>
-        setTimeout(r, Math.max(0, MIN_PROGRESS_MS - (Date.now() - startTime)))
-      );
-      await Promise.all([imgReady, minWait]);
-      if (cancelledRef.current) return;
+      if (cancelledRef.current) { genProgress.close(); return; }
 
-      setProgress(100);
-      await new Promise((r) => setTimeout(r, PROGRESS_FINISH_BUFFER_MS));
-      if (cancelledRef.current) return;
+      // 2) hook 内部处理：等 minMs → 100 → 等 finishBufferMs
+      await genProgress.complete();
+      if (cancelledRef.current) { genProgress.close(); return; }
 
-      if (progressTimerRef.current) {
-        clearInterval(progressTimerRef.current);
-        progressTimerRef.current = null;
-      }
       setStage('result');
-      setProgress(0);
+      genProgress.close();
     } catch (e) {
-      if (progressTimerRef.current) {
-        clearInterval(progressTimerRef.current);
-        progressTimerRef.current = null;
-      }
+      genProgress.close();
       setStage('idle');
-      setProgress(0);
       setMsg({
         type: 'err',
         text: e instanceof Error ? e.message : '生成失败',
@@ -291,11 +262,7 @@ export function SvgToPngPanel({ initialSvgContent, initialName, initialPreviewUr
 
   const handleCancel = () => {
     cancelledRef.current = true;
-    if (progressTimerRef.current) {
-      clearInterval(progressTimerRef.current);
-      progressTimerRef.current = null;
-    }
-    setProgress(0);
+    genProgress.close();
     setStage('idle');
   };
 
@@ -601,12 +568,12 @@ export function SvgToPngPanel({ initialSvgContent, initialName, initialPreviewUr
           >
             <ParticleProgress
               imageUrl={svgPreviewUrl}
-              progress={progress}
+              progress={genProgress.progress}
             />
           </div>
           <div className="mt-6 text-center">
             <p className="text-lg font-medium text-white mb-2">
-              生成中... {Math.floor(progress)}%
+              生成中... {Math.floor(genProgress.progress)}%
             </p>
             <p className="text-sm text-white/40 mb-4">
               {scale}x 分辨率 · {outW} × {outH} px
