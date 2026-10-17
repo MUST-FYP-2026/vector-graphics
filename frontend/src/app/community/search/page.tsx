@@ -76,7 +76,6 @@ function clearHistory(): void {
 }
 
 export default function SearchPage() {
-  const communityVersion = useCommunityRefresh((s) => s.version);
   return (
     <Suspense fallback={
       <>
@@ -92,6 +91,7 @@ export default function SearchPage() {
 }
 
 function SearchContent() {
+  const communityVersion = useCommunityRefresh((s) => s.version);
   const router = useRouter();
   const searchParams = useSearchParams();
   const initialQ = searchParams.get('q') || '';
