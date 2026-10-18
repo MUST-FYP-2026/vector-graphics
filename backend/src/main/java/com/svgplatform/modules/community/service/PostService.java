@@ -1,5 +1,9 @@
 package com.svgplatform.modules.community.service;
 
+import com.svgplatform.security.SecurityUtils;
+
+import com.svgplatform.common.constant.CacheNames;
+
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -53,7 +57,7 @@ public class PostService {
     // ==================== 发布 ====================
 
     @Transactional
-    @CacheEvict(value = "tags", allEntries = true)
+    @CacheEvict(value = { "tags", CacheNames.POST_LIST }, allEntries = true)
     public PostDetailResponse create(Long userId, PostCreateRequest req) {
         List<FileEntity> files = loadOwnedFiles(userId, req.getFileIds());
 
@@ -78,13 +82,15 @@ public class PostService {
     // ==================== 编辑 ====================
 
     @Transactional
-    @CacheEvict(value = "tags", allEntries = true)
+    @CacheEvict(value = { "tags", CacheNames.POST_LIST, CacheNames.POST_DETAIL }, allEntries = true)
     public PostDetailResponse update(Long userId, Long postId, PostUpdateRequest req) {
         Post post = postMapper.selectById(postId);
         if (post == null || !"normal".equals(post.getStatus())) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "作品不存在");
         }
-        if (!post.getUserId().equals(userId)) {
+        // 2026-10-13 admin can delete any post
+        boolean isAdmin = "admin".equalsIgnoreCase(SecurityUtils.currentUser().getRole());
+        if (!post.getUserId().equals(userId) && !isAdmin) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "只能编辑自己的作品");
         }
 
@@ -107,6 +113,7 @@ public class PostService {
     // ==================== 删除 ====================
 
     @Transactional
+    @CacheEvict(value = { CacheNames.POST_LIST, CacheNames.POST_DETAIL }, allEntries = true)
     public void delete(Long userId, Long postId) {
         Post post = postMapper.selectById(postId);
         if (post == null || !"normal".equals(post.getStatus())) {
@@ -134,6 +141,7 @@ public class PostService {
 
     // ==================== 列表 ====================
 
+    @Cacheable(value = CacheNames.POST_LIST, key = "(#sort ?: 'new') + ':' + #page + ':' + #size + ':' + (#tagId ?: 0)")
     public PageResponse<PostResponse> list(String sort, int page, int size, Long tagId) {
         int p = Math.max(1, page);
         int s = Math.min(Math.max(1, size), MAX_PAGE_SIZE);
@@ -214,6 +222,7 @@ public class PostService {
      * 下载次数 +1。前端点击下载时调用。无需登录。
      */
     @Transactional
+    @CacheEvict(value = CacheNames.POST_DETAIL, allEntries = true)
     public void incrementDownload(Long postId) {
         postMapper.update(null,
                 new LambdaUpdateWrapper<Post>()
@@ -225,6 +234,7 @@ public class PostService {
      * 浏览量 +1。前端详情页挂载时调用一次。
      */
     @Transactional
+    @CacheEvict(value = { CacheNames.POST_LIST, CacheNames.POST_DETAIL, CacheNames.SEARCH_RESULT }, allEntries = true)
     public void incrementView(Long postId) {
         postMapper.update(null,
                 new LambdaUpdateWrapper<Post>()
@@ -441,6 +451,7 @@ public class PostService {
      * @param page    页码，从 1 开始
      * @param size    每页条数
      */
+    @Cacheable(value = CacheNames.SEARCH_RESULT, key = "(#sort ?: '') + ':' + (#order ?: '') + ':' + (#range ?: '') + ':' + (#tagId ?: 0) + ':' + (#source ?: '') + ':' + (#page ?: 0) + ':' + (#size ?: 0)")
     public PageResponse<PostResponse> searchPaged(String sort, String order, String range,
                                                   Long tagId, String source, int page, int size) {
         int p = Math.max(1, page);

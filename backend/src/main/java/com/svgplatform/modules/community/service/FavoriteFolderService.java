@@ -1,5 +1,9 @@
 package com.svgplatform.modules.community.service;
 
+import com.svgplatform.common.constant.CacheNames;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.CacheEvict;
+
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.svgplatform.common.constant.ErrorCode;
@@ -31,6 +35,7 @@ public class FavoriteFolderService {
     /**
      * 列出某用户的全部收藏夹（按创建时间倒序）。
      */
+    @Cacheable(value = CacheNames.FAVORITE_FOLDER, key = "#userId")
     public List<FavoriteFolderResponse> listByUser(Long userId) {
         List<FavoriteFolder> folders = folderMapper.selectList(
                 new LambdaQueryWrapper<FavoriteFolder>()
@@ -43,6 +48,7 @@ public class FavoriteFolderService {
      * 创建收藏夹。同一用户名下不能重名。
      */
     @Transactional
+    @CacheEvict(value = CacheNames.FAVORITE_FOLDER, key = "#userId")
     public FavoriteFolderResponse create(Long userId, FavoriteFolderCreateRequest req) {
         // 重名检查
         Long exists = folderMapper.selectCount(
@@ -68,6 +74,7 @@ public class FavoriteFolderService {
      * 编辑收藏夹。
      */
     @Transactional
+    @CacheEvict(value = CacheNames.FAVORITE_FOLDER, key = "#userId")
     public FavoriteFolderResponse update(Long userId, Long folderId, FavoriteFolderCreateRequest req) {
         FavoriteFolder folder = folderMapper.selectById(folderId);
         if (folder == null || !folder.getUserId().equals(userId)) {
@@ -97,6 +104,7 @@ public class FavoriteFolderService {
      * 夹内收藏全部归到默认收藏夹（folder_id = null）。
      */
     @Transactional
+    @CacheEvict(value = CacheNames.FAVORITE_FOLDER, key = "#userId")
     public void delete(Long userId, Long folderId) {
         FavoriteFolder folder = folderMapper.selectById(folderId);
         if (folder == null || !folder.getUserId().equals(userId)) {

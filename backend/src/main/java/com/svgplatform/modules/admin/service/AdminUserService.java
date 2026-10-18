@@ -46,6 +46,7 @@ public class AdminUserService {
         if (role != null && !role.isEmpty()) {
             qw.eq(User::getRole, role);
         }
+        qw.ne(User::getStatus, "deleted");
         qw.orderByDesc(User::getCreatedAt);
 
         Page<User> pager = new Page<>(p, s);
@@ -87,5 +88,28 @@ public class AdminUserService {
         log.info("管理员 {} 将用户 {} 状态改为 {}", currentAdminId, targetUserId, newStatus);
 
         return UserConverter.toResponse(user);
+    }
+
+    /**
+     * 2026-10-13 管理员删除用户（软删除）。
+     * 用 status='deleted' + username/email 加后缀，不物理删除避免级联问题。
+     */
+    @org.springframework.transaction.annotation.Transactional
+    public void deleteUser(Long currentAdminId, Long targetUserId) {
+        if (currentAdminId.equals(targetUserId)) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "\u4e0d\u80fd\u5220\u9664\u81ea\u5df1");
+        }
+        User target = userMapper.selectById(targetUserId);
+        if (target == null || "deleted".equals(target.getStatus())) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "\u7528\u6237\u4e0d\u5b58\u5728");
+        }
+        if ("admin".equalsIgnoreCase(target.getRole())) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "\u4e0d\u80fd\u5220\u9664\u7ba1\u7406\u5458\u8d26\u53f7");
+        }
+        String suffix = "_del_" + System.currentTimeMillis();
+        target.setStatus("deleted");
+        target.setUsername(target.getUsername() + suffix);
+        target.setEmail(target.getEmail() + suffix);
+        userMapper.updateById(target);
     }
 }

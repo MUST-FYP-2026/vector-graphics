@@ -225,7 +225,7 @@ export default function PublishPage() {
               <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-3">
                 {files.map((f) => {
                   const selected = selectedFileIds.includes(f.id);
-                  const thumb = f.svgUrl ? assetUrl(f.svgUrl) : assetUrl(f.originalUrl);
+                  const thumb = f.thumbnailUrl ? assetUrl(f.thumbnailUrl) : (f.svgUrl ? assetUrl(f.svgUrl) : assetUrl(f.originalUrl));
                   const idx = selectedFileIds.indexOf(f.id);
                   return (
                     <button

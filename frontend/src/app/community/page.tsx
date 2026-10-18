@@ -4,20 +4,20 @@ import { toast } from '@/lib/toast-store';
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useCommunityRefresh } from '@/stores/community-refresh-store';
 import Link from 'next/link';
 import { Header } from '@/components/layout/header';
 import { listPosts, getRandomPostId, getAnnouncement } from '@/lib/api/community';
 import { assetUrl } from '@/lib/api/client';
 
 import type { PostItem, PageResponse, Announcement } from '@/types/api';
-import {
-  Heart, MessageCircle, Eye, Loader2, Plus,
+import { Heart, MessageCircle, Eye, Loader2, Plus, Bookmark,
   ImageOff, Flame, Sparkles, Search as SearchIcon, Star,
-  Hash, LayoutGrid, ChevronRight, Dices,
-} from 'lucide-react';
+  Hash, LayoutGrid, ChevronRight, Dices, ThumbsUp } from 'lucide-react';
 
 export default function CommunityPage() {
   const router = useRouter();
+  const communityVersion = useCommunityRefresh((s) => s.version);
 
   const [announcement, setAnnouncement] = useState<Announcement | null>(null);
   const [posts, setPosts] = useState<PostItem[]>([]);
@@ -44,7 +44,7 @@ export default function CommunityPage() {
         if (!cancelled) setLoading(false);
       });
     return () => { cancelled = true; };
-  }, []);
+  }, [communityVersion]);
 
   const handleRandom = async () => {
     if (randomLoading) return;
@@ -117,6 +117,14 @@ export default function CommunityPage() {
                         <Dices className="w-4 h-4" />
                       )}
                     </button>
+
+                    <Link
+                      href="/community/ranking"
+                      className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-white/5 border border-white/10 text-white/70 hover:bg-white/10 hover:text-[#f9cf00] transition-colors"
+                      title="热度排行"
+                    >
+                      <Flame className="w-4 h-4" />
+                    </Link>
                   </div>
                 </div>
               </div>
@@ -281,7 +289,10 @@ function PostCard({ post }: { post: PostItem }) {
             <Eye className="w-3.5 h-3.5" /> {post.viewCount}
           </span>
           <span className="flex items-center gap-1">
-            <Heart className="w-3.5 h-3.5" /> {post.likeCount}
+            <ThumbsUp className="w-3.5 h-3.5" /> {post.likeCount}
+          </span>
+          <span className="flex items-center gap-1">
+            <Heart className="w-3.5 h-3.5" /> {post.favoriteCount}
           </span>
           <span className="flex items-center gap-1">
             <MessageCircle className="w-3.5 h-3.5" /> {post.commentCount}

@@ -7,6 +7,8 @@ import com.svgplatform.common.exception.BusinessException;
 import com.svgplatform.infrastructure.storage.StorageService;
 import com.svgplatform.infrastructure.vectorizer.VectorizerClient;
 import com.svgplatform.infrastructure.esrgan.EsrganClient;
+import com.svgplatform.infrastructure.supersvg.SupersvgClient;
+import com.svgplatform.modules.sse.service.SseEmitterService;
 import com.svgplatform.modules.conversion.dto.ConversionResponse;
 import com.svgplatform.modules.conversion.dto.UpscaleResponse;
 import com.svgplatform.modules.conversion.dto.ConvertResponse;
@@ -37,16 +39,49 @@ import java.util.regex.Pattern;
 public class ConversionService {
 
     private static final Set<String> ALLOWED_FORMATS = Set.of("PNG", "JPEG", "JPG", "WEBP");
-    private static final long MAX_SIZE = 10 * 1024 * 1024L;
+    private static final long MAX_SIZE = 50 * 1024 * 1024L;
 
     private final FileMapper fileMapper;
     private final ConversionMapper conversionMapper;
     private final StorageService storageService;
     private final VectorizerClient vectorizerClient;
     private final EsrganClient esrganClient;
+    private final SupersvgClient supersvgClient;
+    private final SseEmitterService sseService;
 
+    /**
+     * 统一的「调用远程服务拿 SVG」抽象。
+     * VTracer 跑在本机 8000，SuperSVG 跑在云机 8002，两者接口契约一致，
+     * 因此共用一套落库 / 清洗 / 存储流程。
+     */
+    @FunctionalInterface
+    private interface SvgProducer {
+        String produce(byte[] imageBytes, String filename, String params);
+    }
+
+    /** VTracer 矢量化（本机 CPU 服务） */
     @Transactional
-    public ConvertResponse convert(Long userId, MultipartFile file, String params) {
+    public ConvertResponse convert(Long userId, MultipartFile file, String params, String taskId) {
+        return doConvert(userId, file, params, taskId, vectorizerClient::vectorize);
+    }
+
+    /** SuperSVG 矢量化（AutoDL 云机 GPU 服务，经端口转发隧道访问） */
+    @Transactional
+    public ConvertResponse convertSupersvg(Long userId, MultipartFile file, String params, String taskId) {
+        return doConvert(userId, file, params, taskId, supersvgClient::vectorize);
+    }
+
+    /**
+     * 探测云机 GPU 服务是否就绪。
+     * 云机关机、隧道未建立时返回 false，前端可据此提示用户先开机。
+     */
+    public boolean isSupersvgAvailable() {
+        return supersvgClient.isAvailable();
+    }
+
+    private ConvertResponse doConvert(Long userId, MultipartFile file, String params,
+                                      String taskId, SvgProducer producer) {
+        sseService.send(taskId, "progress", "{\"percent\":5,\"stage\":\"uploading\"}");
         validate(file);
 
         String originalName = file.getOriginalFilename() == null ? "upload" : file.getOriginalFilename();
@@ -88,7 +123,8 @@ public class ConversionService {
 
         String svg;
         try {
-            svg = vectorizerClient.vectorize(imageBytes, originalName, params);
+            sseService.send(taskId, "progress", "{\"percent\":30,\"stage\":\"vectorizing\"}");
+            svg = producer.produce(imageBytes, originalName, params);
         // 安全清洗：移除潜在 XSS 载体
         svg = SvgSanitizer.sanitize(svg);
         } catch (BusinessException e) {
@@ -105,6 +141,7 @@ public class ConversionService {
             return resp;
         }
 
+        sseService.send(taskId, "progress", "{\"percent\":80,\"stage\":\"saving\"}");
         String svgRelative = datePath + "/" + baseName + ".svg";
         storageService.store(svg.getBytes(StandardCharsets.UTF_8), svgRelative);
         String svgUrl = storageService.getPublicUrl(svgRelative);
@@ -165,7 +202,7 @@ public class ConversionService {
             throw new BusinessException("文件不能为空");
         }
         if (file.getSize() > MAX_SIZE) {
-            throw new BusinessException("文件超过 10MB");
+            throw new BusinessException("文件超过 50MB");
         }
         String name = file.getOriginalFilename();
         String ext = extractExt(name);
@@ -193,7 +230,8 @@ public class ConversionService {
     }
 
     @Transactional
-    public UpscaleResponse upscale(Long userId, MultipartFile file, String model) {
+    public UpscaleResponse upscale(Long userId, MultipartFile file, String model, String taskId) {
+        sseService.send(taskId, "progress", "{\"percent\":5,\"stage\":\"uploading\"}");
         validate(file);
 
         String originalName = file.getOriginalFilename() == null ? "upload" : file.getOriginalFilename();
@@ -234,6 +272,7 @@ public class ConversionService {
 
         byte[] upscaledBytes;
         try {
+            sseService.send(taskId, "progress", "{\"percent\":30,\"stage\":\"upscaling\"}");
             upscaledBytes = esrganClient.upscale(imageBytes, originalName, model);
         } catch (BusinessException e) {
             conv.setStatus("failed");
@@ -249,6 +288,7 @@ public class ConversionService {
             return resp;
         }
 
+        sseService.send(taskId, "progress", "{\"percent\":80,\"stage\":\"saving\"}");
         String upscaledRelative = datePath + "/" + baseName + "_upscaled.png";
         storageService.store(upscaledBytes, upscaledRelative);
         String upscaledUrl = storageService.getPublicUrl(upscaledRelative);

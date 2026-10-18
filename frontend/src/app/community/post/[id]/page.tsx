@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback, useRef } from 'react';
+import { useCommunityRefresh } from '@/stores/community-refresh-store';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -38,6 +39,7 @@ import type { StatsOverview } from '@/types/api';
 export default function PostDetailPage() {
   const params = useParams();
   const router = useRouter();
+  const bumpCommunity = useCommunityRefresh((s) => s.bump);
   const postId = Number(params?.id);
 
   const token = useAuthStore((s) => s.token);
@@ -101,38 +103,50 @@ export default function PostDetailPage() {
   const [showDistribution, setShowDistribution] = useState(false);
 
   // ==================== 加载详情 ====================
-  const loadDetail = useCallback(() => {
+  /**
+   * 加载详情。
+   *
+   * 2026-10-14 修复：先上报浏览（仅一次），等后端 viewCount 提交后再拉详情，
+   * 避免 viewPost 与 getPostDetail 竞态导致详情页显示旧值。
+   */
+  const loadDetail = useCallback(async () => {
     if (!postId || isNaN(postId)) {
       setError('无效的作品 ID');
       setLoading(false);
       return;
     }
     setLoading(true);
-    getPostDetail(postId)
-      .then((res) => {
-        setPost(res);
-        setLiked(res.liked);
-        setFavorited(res.favorited);
-        setLikeCount(res.likeCount);
-        setFavoriteCount(res.favoriteCount);
-        setCommentCount(res.commentCount);
-        setImageIndex(0);
-      })
-      .catch((err) => setError(err instanceof Error ? err.message : '加载失败'))
-      .finally(() => setLoading(false));
-  }, [postId]);
+    setError('');
+    try {
+      // 1. 浏览上报（仅一次）
+      if (!viewReportedRef.current) {
+        viewReportedRef.current = true;
+        try {
+          await viewPost(postId);
+          bumpCommunity();
+        } catch {
+          // 上报失败不阻塞详情加载
+        }
+      }
+      // 2. 拉详情（此时后端 viewCount 已 +1）
+      const res = await getPostDetail(postId);
+      setPost(res);
+      setLiked(res.liked);
+      setFavorited(res.favorited);
+      setLikeCount(res.likeCount);
+      setFavoriteCount(res.favoriteCount);
+      setCommentCount(res.commentCount);
+      setImageIndex(0);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '加载失败');
+    } finally {
+      setLoading(false);
+    }
+  }, [postId, bumpCommunity]);
 
   useEffect(() => {
     loadDetail();
   }, [loadDetail, token]);
-
-  // 浏览量上报（仅一次）
-  useEffect(() => {
-    if (!postId || isNaN(postId)) return;
-    if (viewReportedRef.current) return;
-    viewReportedRef.current = true;
-    viewPost(postId).catch(() => {});
-  }, [postId]);
 
   // 加载评论
   const loadComments = useCallback(() => {
@@ -178,6 +192,7 @@ export default function PostDetailPage() {
     try {
       if (nextLiked) await likePost(postId);
       else await unlikePost(postId);
+      bumpCommunity();
     } catch {
       setLiked(!nextLiked);
       setLikeCount(likeCount);
@@ -201,6 +216,7 @@ export default function PostDetailPage() {
         setFavoriteCount((c) => Math.max(0, c - 1));
         try {
           await unfavoritePost(postId);
+          bumpCommunity();
         } catch {
           setFavorited(true);
           setFavoriteCount((c) => c + 1);
@@ -233,6 +249,7 @@ export default function PostDetailPage() {
     setShowFolderPicker(false);
     try {
       await favoritePost(postId, folderId ?? undefined);
+      bumpCommunity();
     } catch {
       setFavorited(false);
       setFavoriteCount((c) => Math.max(0, c - 1));

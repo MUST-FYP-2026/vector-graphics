@@ -14,7 +14,7 @@ import { upscaleImage } from '@/lib/api/upscale';
 import { assetUrl } from '@/lib/api/client';
 import { downloadFile } from '@/lib/utils';
 import { preloadImage } from '@/lib/utils/preload';
-import { MIN_PROGRESS_MS, PROGRESS_FINISH_BUFFER_MS } from '@/lib/constants';
+import { useGenerationProgress } from '@/hooks/use-generation-progress';
 import { useAuthStore } from '@/stores/auth-store';
 import type { UpscaleResponse } from '@/types/api';
 import { ImagePlus, FolderUp, Download, X, ArrowRight, Loader2, ZoomIn, RefreshCw, Sparkles, Clock, StopCircle , Check } from 'lucide-react';
@@ -99,7 +99,7 @@ export default function ImageUpscalePage() {
   const [viewerDownload, setViewerDownload] = useState<string | undefined>();
   const [downloading, setDownloading] = useState(false);
 
-  const [progress, setProgress] = useState(0);
+  const genProgress = useGenerationProgress({ rampMs: 3000 });
   const [loadingInitial, setLoadingInitial] = useState(false);
 
   // 需求 8：从 URL 的 fileId 加载文件
@@ -130,10 +130,8 @@ export default function ImageUpscalePage() {
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fileIdParam, token]);
-  const [showProgress, setShowProgress] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const pendingResultRef = useRef<UpscaleResponse | null>(null);
-  const progressTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const onDrop = useCallback((accepted: File[]) => {
     const f = accepted[0];
@@ -151,7 +149,7 @@ export default function ImageUpscalePage() {
     onDrop,
     accept: { 'image/png': ['.png'], 'image/jpeg': ['.jpg', '.jpeg'], 'image/webp': ['.webp'] },
     maxFiles: 1,
-    maxSize: 10 * 1024 * 1024,
+    maxSize: 50 * 1024 * 1024,
   });
 
   const handleUpscale = async (e: React.MouseEvent) => {
@@ -160,21 +158,8 @@ export default function ImageUpscalePage() {
     if (!file) { setError('请先选择图片'); return; }
 
     pendingResultRef.current = null;
-    setProgress(0);
     setError('');
-    setShowProgress(false);
-    await new Promise((r) => setTimeout(r, 50));
-    setShowProgress(true);
-    const startTime = Date.now();
-    if (progressTimerRef.current) clearInterval(progressTimerRef.current);
-    progressTimerRef.current = setInterval(() => {
-      setProgress((p) => {
-        if (p >= 90) return 90;
-        const elapsed = Date.now() - startTime;
-        const target = elapsed < 3000 ? (elapsed / 3000) * 60 : 60 + Math.min(30, (elapsed - 3000) / 10000 * 30);
-        return Math.min(90, Math.max(p, target));
-      });
-    }, 200);
+    await genProgress.start();
 
     const controller = new AbortController();
     abortRef.current = controller;
@@ -186,39 +171,18 @@ export default function ImageUpscalePage() {
         try {
           await Promise.all([preloadImage(assetUrl(res.originalUrl)), preloadImage(assetUrl(res.resultUrl))]);
         } catch (err) { console.warn('预加载失败', err); }
-        // 保底补差：等进度条动画至少播完 MIN_PROGRESS_MS
-        const elapsed = Date.now() - startTime;
-        const remaining = Math.max(0, MIN_PROGRESS_MS - elapsed);
-        if (remaining > 0) {
-          await new Promise((r) => setTimeout(r, remaining));
-        }
-        // 进度到 100%，粒子开始重组
-        setProgress(100);
-        // 缓冲，让用户看到 100%
-        await new Promise((r) => setTimeout(r, PROGRESS_FINISH_BUFFER_MS));
+        await genProgress.complete();
         setResult(res);
-        setShowProgress(false);
+        genProgress.close();
         setLoading(false);
-        if (progressTimerRef.current) {
-          clearInterval(progressTimerRef.current);
-          progressTimerRef.current = null;
-        }
       } else {
         setError(res.message || '超分失败');
-        if (progressTimerRef.current) {
-          clearInterval(progressTimerRef.current);
-          progressTimerRef.current = null;
-        }
+        genProgress.close();
         setLoading(false);
-        setShowProgress(false);
       }
     } catch (err) {
-      if (progressTimerRef.current) {
-        clearInterval(progressTimerRef.current);
-        progressTimerRef.current = null;
-      }
+      genProgress.close();
       setLoading(false);
-      setShowProgress(false);
       if (err instanceof Error && err.name === 'AbortError') {
         // 用户主动取消
       } else {
@@ -230,18 +194,13 @@ export default function ImageUpscalePage() {
   };
 
   const handleRegatherComplete = () => {
-    if (progressTimerRef.current) {
-      clearInterval(progressTimerRef.current);
-      progressTimerRef.current = null;
-    }
     const res = pendingResultRef.current;
     if (res) {
       setResult(res);
       pendingResultRef.current = null;
     }
     setLoading(false);
-    setShowProgress(false);
-    setProgress(0);
+    genProgress.close();
   };
 
   const handleCancel = () => {
@@ -249,13 +208,8 @@ export default function ImageUpscalePage() {
       abortRef.current.abort();
       abortRef.current = null;
     }
-    if (progressTimerRef.current) {
-      clearInterval(progressTimerRef.current);
-      progressTimerRef.current = null;
-    }
     pendingResultRef.current = null;
-    setProgress(0);
-    setShowProgress(false);
+    genProgress.close();
     setLoading(false);
   };
 
@@ -363,7 +317,7 @@ export default function ImageUpscalePage() {
                         <span className={`absolute inset-0 flex items-center justify-center text-lg font-medium transition-opacity duration-500 ${isDragActive ? 'opacity-0' : 'opacity-100 group-hover/upload:opacity-0'}`}>快速生成图片</span>
                         <span className={`absolute inset-0 flex items-center justify-center text-lg font-medium transition-opacity duration-500 ${isDragActive ? 'opacity-100' : 'opacity-0 group-hover/upload:opacity-100'}`}>{isDragActive ? '松开以上传' : '点击、拖拽或粘贴图片至此'}</span>
                       </div>
-                      <p className="text-sm text-[#f2f2f2]/40">支持 PNG / JPG / WebP · 最大 10MB</p>
+                      <p className="text-sm text-[#f2f2f2]/40">支持 PNG / JPG / WebP · 最大 50MB</p>
                     </div>
                   )}
                 </div>
@@ -397,15 +351,16 @@ export default function ImageUpscalePage() {
               <div className="grid md:grid-cols-2 gap-6 mb-6">
                 <div className="flex flex-col">
                   <p className="text-sm text-[#f2f2f2]/50 mb-3">原图</p>
-                  <div className="relative rounded-xl overflow-hidden border border-white/10 bg-white/5 cursor-zoom-in group" style={{ aspectRatio: '1 / 1' }} onClick={() => openViewer(assetUrl(result.originalUrl)!)}>
-                    <img src={assetUrl(result.originalUrl)} alt="原图" decoding="async" className="absolute inset-0 w-full h-full object-contain p-2" />
+                  <div className="relative rounded-xl overflow-hidden border border-white/10 bg-white/5 cursor-zoom-in group"
+                      style={{ aspectRatio: '1 / 1', contain: 'layout paint style' }} onClick={() => openViewer(assetUrl(result.originalUrl)!)}>
+                    <img src={assetUrl(result.originalUrl)} alt="原图" decoding="async" className="absolute inset-0 w-full h-full object-contain p-2 pointer-events-none select-none" />
                     <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100"><ZoomIn className="w-6 h-6" /></div>
                   </div>
                 </div>
                 <div className="flex flex-col">
                   <p className="text-sm text-[#f2f2f2]/50 mb-3">超分后</p>
                   <div className="relative rounded-xl overflow-hidden border border-white/10 bg-white/5 cursor-zoom-in group" style={{ aspectRatio: '1 / 1' }} onClick={() => openViewer(assetUrl(result.resultUrl)!, assetUrl(result.resultUrl)!)}>
-                    <img src={assetUrl(result.resultUrl)} alt="超分后" decoding="async" className="absolute inset-0 w-full h-full object-contain p-2" />
+                    <img src={assetUrl(result.resultUrl)} alt="超分后" decoding="async" className="absolute inset-0 w-full h-full object-contain p-2 pointer-events-none select-none" />
                     <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100"><ZoomIn className="w-6 h-6" /></div>
                   </div>
                 </div>
@@ -442,13 +397,13 @@ export default function ImageUpscalePage() {
         </div>
       </main>
 
-      {showProgress && preview && (
+      {genProgress.visible && preview && (
         <div className="fixed inset-0 z-[200] bg-black/88 backdrop-blur-md flex flex-col items-center justify-center px-4">
           <div className="w-full max-w-[900px]" style={{ height: 'min(65vh, 600px)' }}>
-            <ParticleProgress imageUrl={preview} progress={progress} onRegatherComplete={handleRegatherComplete} />
+            <ParticleProgress imageUrl={preview} progress={genProgress.progress} onRegatherComplete={handleRegatherComplete} />
           </div>
           <div className="mt-6 text-center">
-            <p className="text-lg font-medium text-white mb-2">生成中... {Math.floor(progress)}%</p>
+            <p className="text-lg font-medium text-white mb-2">生成中... {Math.floor(genProgress.progress)}%</p>
             <p className="text-sm text-white/40 mb-4">{MODES[mode].label}模式 · 预计 {MODES[mode].estimate.replace('约 ', '')}</p>
             <button onClick={handleCancel} className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-white/10 border border-white/15 text-white/80 hover:bg-white/15 transition-colors text-sm">
               <StopCircle className="w-4 h-4" /> 终止转换

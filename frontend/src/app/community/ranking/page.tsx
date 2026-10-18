@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useCommunityRefresh } from '@/stores/community-refresh-store';
 import Link from 'next/link';
 import { Header } from '@/components/layout/header';
 import { getRanking } from '@/lib/api/community';
@@ -23,6 +24,7 @@ type PeriodKey = typeof PERIODS[number]['key'];
 
 export default function RankingPage() {
   const [period, setPeriod] = useState<PeriodKey>('day');
+  const communityVersion = useCommunityRefresh((s) => s.version);
   const [posts, setPosts] = useState<PostItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -42,7 +44,7 @@ export default function RankingPage() {
         if (!cancelled) setLoading(false);
       });
     return () => { cancelled = true; };
-  }, [period]);
+  }, [period, communityVersion]);
 
   // 前三名单独展示，其余按列表展示
   const top3 = posts.slice(0, 3);
@@ -69,9 +71,7 @@ export default function RankingPage() {
               <Flame className="w-8 h-8 text-[#f9cf00]" />
               热度排行
             </h1>
-            <p className="text-sm text-[#f2f2f2]/50">
-              热度 = 点赞 × 3 + 收藏 × 5 + 评论 × 4
-            </p>
+
           </div>
 
           {/* 时间维度切换 */}

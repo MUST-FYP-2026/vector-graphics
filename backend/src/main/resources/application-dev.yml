@@ -58,18 +58,24 @@ redisson:
 
 app:
   jwt:
-    secret: local-dev-secret-key-change-in-production-please-32bytes
+    secret: aTbo/S091MZldQvMT92M3/GyrXsVHKyaeYM//fIX0XGOFqiPVZXAKcO0TSeIbM0lW+R2m5Y49ANxKv+1hu0EBA==
     expiration: 604800000
   vectorizer:
     base-url: http://localhost:8000
   esrgan:
     base-url: http://localhost:8001
     timeout-ms: 300000
+  # SuperSVG：实际跑在 AutoDL 云机上，通过端口转发隧道映射到本机 8002
+  supersvg:
+    base-url: ${SUPERSVG_URL:http://localhost:8002}
+    timeout-ms: 1800000
+    health-timeout-ms: 5000
   storage:
     type: local
     local:
       base-dir: ./data/uploads
       public-prefix: /static/uploads
+      cache-max-age-seconds: 60   # dev 短缓存，方便调试
 
 
 # 临时 DEBUG（排查 RabbitMQ 后删除）
@@ -77,3 +83,10 @@ logging:
   level:
     org.springframework.amqp: DEBUG
     com.rabbitmq: DEBUG
+
+# dev: enable swagger for local debugging
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true

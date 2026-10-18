@@ -3,6 +3,7 @@
 import { confirm } from '@/lib/confirm-store';
 
 import { useEffect, useState, Suspense } from 'react';
+import { useCommunityRefresh } from '@/stores/community-refresh-store';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Header } from '@/components/layout/header';
@@ -90,6 +91,7 @@ export default function SearchPage() {
 }
 
 function SearchContent() {
+  const communityVersion = useCommunityRefresh((s) => s.version);
   const router = useRouter();
   const searchParams = useSearchParams();
   const initialQ = searchParams.get('q') || '';
@@ -171,7 +173,7 @@ function SearchContent() {
       });
 
     return () => { cancelled = true; };
-  }, [query, includeTagIds, excludeTagIds, range, source, postPage, postSize, hasAnyFilter]);
+  }, [query, includeTagIds, excludeTagIds, range, source, postPage, postSize, hasAnyFilter, communityVersion]);
 
   const handleSearch = (q?: string) => {
     const kw = (q ?? inputValue).trim();
