@@ -149,7 +149,7 @@ export default function ImageUpscalePage() {
     onDrop,
     accept: { 'image/png': ['.png'], 'image/jpeg': ['.jpg', '.jpeg'], 'image/webp': ['.webp'] },
     maxFiles: 1,
-    maxSize: 10 * 1024 * 1024,
+    maxSize: 50 * 1024 * 1024,
   });
 
   const handleUpscale = async (e: React.MouseEvent) => {
@@ -317,7 +317,7 @@ export default function ImageUpscalePage() {
                         <span className={`absolute inset-0 flex items-center justify-center text-lg font-medium transition-opacity duration-500 ${isDragActive ? 'opacity-0' : 'opacity-100 group-hover/upload:opacity-0'}`}>快速生成图片</span>
                         <span className={`absolute inset-0 flex items-center justify-center text-lg font-medium transition-opacity duration-500 ${isDragActive ? 'opacity-100' : 'opacity-0 group-hover/upload:opacity-100'}`}>{isDragActive ? '松开以上传' : '点击、拖拽或粘贴图片至此'}</span>
                       </div>
-                      <p className="text-sm text-[#f2f2f2]/40">支持 PNG / JPG / WebP · 最大 10MB</p>
+                      <p className="text-sm text-[#f2f2f2]/40">支持 PNG / JPG / WebP · 最大 50MB</p>
                     </div>
                   )}
                 </div>
