@@ -6,7 +6,7 @@ class Settings(BaseSettings):
     app_name: str = "Real-ESRGAN Service"
     debug: bool = False
 
-    max_upload_size: int = 10 * 1024 * 1024
+    max_upload_size: int = 50 * 1024 * 1024
     allowed_formats: set = {"PNG", "JPEG", "JPG", "WEBP"}
 
     base_dir: Path = Path(__file__).resolve().parent.parent.parent

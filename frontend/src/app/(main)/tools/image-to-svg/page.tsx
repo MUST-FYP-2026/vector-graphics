@@ -287,19 +287,32 @@ export default function ImageToSvgPage() {
           return;
         }
 
-        if (tab === 'img2svg') {
-          setLoadingInitialImg(true);
-          try {
-            const url = assetUrl(found.originalUrl);
-            const res = await fetch(url);
-            const blob = await res.blob();
-            const fileObj = new File([blob], found.name, { type: blob.type });
-            setFile(fileObj);
-            setPreview(URL.createObjectURL(blob));
-          } finally {
-            setLoadingInitialImg(false);
-          }
-        } else if (tab === 'svg2png' && found.svgUrl) {
+          if (tab === 'img2svg') {
+            // 2026-10-18 修复：如果是超分（AI增强）保存的文件，真正的图在 svgUrl 里
+            const isUpscaled = found.source === 'upscale' && !!found.svgUrl;
+            const targetUrl = isUpscaled ? found.svgUrl : found.originalUrl;
+            
+            if (targetUrl) {
+              setLoadingInitialImg(true);
+              try {
+                const url = assetUrl(targetUrl);
+                const res = await fetch(url);
+                const blob = await res.blob();
+                
+                // 超分结果是 PNG，确保传给后端时文件名后缀正确
+                let fileName = found.name;
+                if (isUpscaled && !fileName.toLowerCase().endsWith('.png')) {
+                  fileName = fileName.replace(/\.[^.]+$/, '') + '.png';
+                }
+                
+                const fileObj = new File([blob], fileName, { type: blob.type });
+                setFile(fileObj);
+                setPreview(URL.createObjectURL(blob));
+              } finally {
+                setLoadingInitialImg(false);
+              }
+            }
+          } else if (tab === 'svg2png' && found.svgUrl) {
           // ① 先立即设缩略图 URL（秒显）
           setInitialPreviewUrl(
             found.thumbnailUrl ? assetUrl(found.thumbnailUrl) : ''
@@ -343,7 +356,7 @@ export default function ImageToSvgPage() {
     onDrop,
     accept: { 'image/png': ['.png'], 'image/jpeg': ['.jpg', '.jpeg'], 'image/webp': ['.webp'] },
     maxFiles: 1,
-    maxSize: 10 * 1024 * 1024,
+    maxSize: 50 * 1024 * 1024,
   });
 
   const handleConvert = async (e: React.MouseEvent) => {
@@ -532,7 +545,7 @@ export default function ImageToSvgPage() {
                         <span className={`absolute inset-0 flex items-center justify-center text-lg font-medium transition-opacity duration-500 ${isDragActive ? 'opacity-0' : 'opacity-100 group-hover/upload:opacity-0'}`}>快速生成图片</span>
                         <span className={`absolute inset-0 flex items-center justify-center text-lg font-medium transition-opacity duration-500 ${isDragActive ? 'opacity-100' : 'opacity-0 group-hover/upload:opacity-100'}`}>{isDragActive ? '松开以上传' : '点击、拖拽或粘贴图片至此'}</span>
                       </div>
-                      <p className="text-sm text-[#f2f2f2]/40">支持 PNG / JPG / WebP · 最大 10MB</p>
+                      <p className="text-sm text-[#f2f2f2]/40">支持 PNG / JPG / WebP · 最大 50MB</p>
                     </div>
                   )}
                 </div>

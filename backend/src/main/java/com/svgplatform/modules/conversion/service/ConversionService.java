@@ -39,7 +39,7 @@ import java.util.regex.Pattern;
 public class ConversionService {
 
     private static final Set<String> ALLOWED_FORMATS = Set.of("PNG", "JPEG", "JPG", "WEBP");
-    private static final long MAX_SIZE = 10 * 1024 * 1024L;
+    private static final long MAX_SIZE = 50 * 1024 * 1024L;
 
     private final FileMapper fileMapper;
     private final ConversionMapper conversionMapper;
@@ -202,7 +202,7 @@ public class ConversionService {
             throw new BusinessException("文件不能为空");
         }
         if (file.getSize() > MAX_SIZE) {
-            throw new BusinessException("文件超过 10MB");
+            throw new BusinessException("文件超过 50MB");
         }
         String name = file.getOriginalFilename();
         String ext = extractExt(name);

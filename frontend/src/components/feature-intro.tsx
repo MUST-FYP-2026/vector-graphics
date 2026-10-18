@@ -22,7 +22,7 @@ export const FEATURE_DETAILS: Record<string, FeatureData> = {
     features: [
       { name: '三档精度', desc: '标准 / 高精度 / 超高清，按需平衡文件体积和细节' },
       { name: '11 项参数可调', desc: '颜色精度、图层差异、曲线拟合、噪点过滤等' },
-      { name: '多格式支持', desc: 'PNG / JPG / JPEG / WebP，单文件最大 10MB' },
+      { name: '多格式支持', desc: 'PNG / JPG / JPEG / WebP，单文件最大 50MB' },
       { name: '安全清洗', desc: '自动过滤 script / on* 事件等 XSS 载体' },
     ],
     useCases: ['图标设计', 'Logo 矢量化', '插画转矢量', '印刷品制作', '徽章与印章'],
