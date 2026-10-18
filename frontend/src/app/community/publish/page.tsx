@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useEffect, useState, Suspense } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { Header } from '@/components/layout/header';
 import { useAuthStore } from '@/stores/auth-store';
@@ -27,11 +27,32 @@ const MAX_TITLE = 100;
 const MAX_DESC = 2000;
 
 export default function PublishPage() {
+  return (
+    <Suspense
+      fallback={
+        <>
+          <Header />
+          <main className="min-h-screen flex items-center justify-center text-[#f2f2f2]/50">
+            <Loader2 className="w-5 h-5 animate-spin" />
+          </main>
+        </>
+      }
+    >
+      <PublishContent />
+    </Suspense>
+  );
+}
+
+function PublishContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const urlFileId = searchParams.get('fileId');
+  const urlTitle = searchParams.get('title');
+
   const token = useAuthStore((s) => s.token);
   const hydrated = useAuthStore((s) => s.hydrated);
 
-  const [title, setTitle] = useState('');
+  const [title, setTitle] = useState(urlTitle || '');
   const [description, setDescription] = useState('');
   const [selectedFileIds, setSelectedFileIds] = useState<number[]>([]);
   const [tags, setTags] = useState<string[]>([]);
@@ -46,19 +67,30 @@ export default function PublishPage() {
   useEffect(() => {
     if (!hydrated) return;
     if (!token) {
-      router.replace('/login?redirect=/community/publish');
+      const redirectUrl = urlFileId
+        ? `/community/publish?fileId=${urlFileId}${urlTitle ? `&title=${encodeURIComponent(urlTitle)}` : ''}`
+        : '/community/publish';
+      router.replace(`/login?redirect=${encodeURIComponent(redirectUrl)}`);
     }
-  }, [hydrated, token, router]);
+  }, [hydrated, token, router, urlFileId, urlTitle]);
 
   // 加载我的文件
   useEffect(() => {
     if (!token) return;
     setLoadingFiles(true);
     getMyFiles()
-      .then(setFiles)
+      .then((data) => {
+        setFiles(data);
+        if (urlFileId) {
+          const parsedId = Number(urlFileId);
+          if (!isNaN(parsedId) && data.some((f) => f.id === parsedId)) {
+            setSelectedFileIds((prev) => (prev.includes(parsedId) ? prev : [...prev, parsedId]));
+          }
+        }
+      })
       .catch((err) => setError(err instanceof Error ? err.message : '加载文件失败'))
       .finally(() => setLoadingFiles(false));
-  }, [token]);
+  }, [token, urlFileId]);
 
   // 切换文件选中
   const toggleFile = (id: number) => {

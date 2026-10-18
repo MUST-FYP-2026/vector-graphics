@@ -37,6 +37,7 @@ public class CommentService {
     private final CommentMapper commentMapper;
     private final PostMapper postMapper;
     private final UserMapper userMapper;
+    private final com.svgplatform.modules.notification.service.NotificationService notificationService;
 
     /**
      * 发表评论。
@@ -55,8 +56,9 @@ public class CommentService {
         }
 
         // 回复场景：校验父评论是否存在且属于同一作品
+        Comment parent = null;
         if (req.getParentId() != null) {
-            Comment parent = commentMapper.selectById(req.getParentId());
+            parent = commentMapper.selectById(req.getParentId());
             if (parent == null || !"normal".equals(parent.getStatus())
                     || !parent.getPostId().equals(postId)) {
                 throw new BusinessException(ErrorCode.BAD_REQUEST, "父评论不存在");
@@ -80,6 +82,27 @@ public class CommentService {
                 new LambdaUpdateWrapper<Post>()
                         .eq(Post::getId, postId)
                         .setSql("comment_count = comment_count + 1"));
+
+        // 发送通知
+        if (parent != null) {
+            notificationService.sendNotification(
+                    parent.getUserId(),
+                    currentUserId,
+                    "COMMENT",
+                    "收到了新的回复",
+                    "回复了你：" + c.getContent(),
+                    "POST",
+                    postId);
+        } else {
+            notificationService.sendNotification(
+                    post.getUserId(),
+                    currentUserId,
+                    "COMMENT",
+                    "作品收到了新评论",
+                    "评论了你的作品《" + post.getTitle() + "》：" + c.getContent(),
+                    "POST",
+                    postId);
+        }
 
         return toResponse(c, userMapper.selectById(currentUserId), currentUserId, List.of());
     }

@@ -18,6 +18,7 @@ import { PathEditCanvas, type PathEditCanvasHandle } from '@/components/svg-edit
 import { ThumbnailImage } from '@/components/thumbnail-image';
 import { getMyFiles, saveSvg } from '@/lib/api/files';
 import { assetUrl } from '@/lib/api/client';
+import { useAuthStore } from '@/stores/auth-store';
 import type { FileItem } from '@/types/api';
 import {
   Upload,
@@ -43,8 +44,11 @@ import {
   Sliders,
   ChevronDown,
   RefreshCw,
+  Share2,
+  Sparkles,
 } from 'lucide-react';
 
+const EDITOR_DRAFT_KEY = 'vg_editor_draft_v1';
 const MAX_CANVAS_W = 800;
 const MAX_CANVAS_H = 600;
 
@@ -94,6 +98,8 @@ export default function SvgEditorPage() {
   const [loadingInitial, setLoadingInitial] = useState(false);
   const [baseName, setBaseName] = useState<string>('edited');
   const [customName, setCustomName] = useState<string>('');
+  const [publishing, setPublishing] = useState(false);
+  const token = useAuthStore((s) => s.token);
 
   const [transform, setTransform] = useState<Transform>(INIT_TRANSFORM);
   const [crop, setCrop] = useState<CropRect | null>(null);
@@ -189,6 +195,68 @@ export default function SvgEditorPage() {
   const [msg, setMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(
     null
   );
+  const [draftInfo, setDraftInfo] = useState<{
+    updatedAt: number;
+    svg: string;
+    baseName?: string;
+    customName?: string;
+    mode?: 'transform' | 'path-edit';
+  } | null>(null);
+
+  // 挂载时检测是否有未保存草稿（仅在没有从 URL 指定 fileId 时提示）
+  useEffect(() => {
+    if (fileIdParam) return;
+    try {
+      const raw = localStorage.getItem(EDITOR_DRAFT_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed?.svg && typeof parsed.svg === 'string' && parsed.svg.trim().length > 0) {
+          setDraftInfo({
+            updatedAt: parsed.updatedAt || Date.now(),
+            svg: parsed.svg,
+            baseName: parsed.baseName,
+            customName: parsed.customName,
+            mode: parsed.mode,
+          });
+        }
+      }
+    } catch {}
+  }, [fileIdParam]);
+
+  // 编辑内容变更时，防抖自动保存至 localStorage
+  useEffect(() => {
+    if (!svgContent) return;
+    const timer = setTimeout(() => {
+      try {
+        localStorage.setItem(
+          EDITOR_DRAFT_KEY,
+          JSON.stringify({
+            svg: svgContent,
+            baseName,
+            customName,
+            mode,
+            updatedAt: Date.now(),
+          })
+        );
+      } catch {}
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [svgContent, baseName, customName, mode]);
+
+  const restoreDraft = () => {
+    if (!draftInfo) return;
+    resetEditState(draftInfo.customName || draftInfo.baseName || 'edited', draftInfo.svg);
+    if (draftInfo.mode) setMode(draftInfo.mode);
+    setDraftInfo(null);
+    setMsg({ type: 'ok', text: '已恢复上次编辑的草稿' });
+  };
+
+  const discardDraft = () => {
+    try {
+      localStorage.removeItem(EDITOR_DRAFT_KEY);
+    } catch {}
+    setDraftInfo(null);
+  };
 
   const resetEditState = (name: string, content: string) => {
     setSvgContent(content);
@@ -410,14 +478,28 @@ export default function SvgEditorPage() {
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${canvasW} ${canvasH}" width="${canvasW}" height="${canvasH}">${cropDefs}${adjustDefs}${openClip}<g transform="${transformStr}"${adjustAttr}>${inner}</g>${closeClip}</svg>`;
   };
 
+  const getCurrentSvg = useCallback(() => {
+    if (mode === 'path-edit') {
+      return pathEditCanvasRef.current?.getCurrentSvg() || null;
+    }
+    return buildExportSvg();
+  }, [mode, buildExportSvg]);
+
   const handleSave = async () => {
-    if (!svgContent) return;
+    const svg = getCurrentSvg();
+    if (!svg) {
+      setMsg({ type: 'err', text: '没有可保存的内容' });
+      return;
+    }
     setSaving(true);
     setMsg(null);
     try {
-      const svg = buildExportSvg();
       const finalName = (customName || baseName || 'edited').trim();
       const result = await saveSvg(finalName, svg);
+      try {
+        localStorage.removeItem(EDITOR_DRAFT_KEY);
+      } catch {}
+      setDraftInfo(null);
       setMsg({ type: 'ok', text: `已保存：${result.name}` });
       setTimeout(() => router.push('/my/files'), 1200);
     } catch (e) {
@@ -427,6 +509,39 @@ export default function SvgEditorPage() {
       });
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handlePublish = async () => {
+    if (!token) {
+      setMsg({ type: 'err', text: '请先登录后再发布作品' });
+      setTimeout(() => router.push('/login?redirect=' + encodeURIComponent('/tools/svg-editor')), 1200);
+      return;
+    }
+    const svg = getCurrentSvg();
+    if (!svg) {
+      setMsg({ type: 'err', text: '没有可发布的内容' });
+      return;
+    }
+    setPublishing(true);
+    setMsg(null);
+    try {
+      const finalName = (customName || baseName || 'edited').trim();
+      const result = await saveSvg(finalName, svg);
+      try {
+        localStorage.removeItem(EDITOR_DRAFT_KEY);
+      } catch {}
+      setDraftInfo(null);
+      setMsg({ type: 'ok', text: '已保存至文件，正在跳转到社区发布...' });
+      setTimeout(() => {
+        router.push(`/community/publish?fileId=${result.id}&title=${encodeURIComponent(result.name)}`);
+      }, 500);
+    } catch (e) {
+      setMsg({
+        type: 'err',
+        text: e instanceof Error ? e.message : '保存失败',
+      });
+      setPublishing(false);
     }
   };
 
@@ -447,9 +562,70 @@ export default function SvgEditorPage() {
             </button>
             <h1 className="text-2xl font-bold text-white">SVG 编辑器</h1>
           </div>
+
+          {svgContent && (
+            <div className="flex items-center gap-2">
+              <button
+                onClick={handleSave}
+                disabled={saving || publishing}
+                className="px-3 py-2 rounded-lg bg-[#f9cf00]/15 border border-[#f9cf00]/50 text-[#f9cf00] text-xs font-medium hover:bg-[#f9cf00]/25 disabled:opacity-50 transition-colors flex items-center gap-1.5"
+              >
+                {saving ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" /> 保存中...
+                  </>
+                ) : (
+                  <>
+                    <Save className="w-3.5 h-3.5" /> 保存到我的文件
+                  </>
+                )}
+              </button>
+              <button
+                onClick={handlePublish}
+                disabled={saving || publishing}
+                className="px-3 py-2 rounded-lg bg-[#f9cf00] text-black text-xs font-semibold hover:bg-[#f9cf00]/90 disabled:opacity-50 transition-colors flex items-center gap-1.5 shadow-sm"
+                title="保存并直接发布到社区广场"
+              >
+                {publishing ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" /> 发布中...
+                  </>
+                ) : (
+                  <>
+                    <Share2 className="w-3.5 h-3.5" /> 发布作品
+                  </>
+                )}
+              </button>
+            </div>
+          )}
         </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-6">
+        {draftInfo && !svgContent && (
+          <div className="flex items-center justify-between px-4 py-3 mb-6 rounded-xl bg-[#f9cf00]/10 border border-[#f9cf00]/30 text-xs text-white/90">
+            <div className="flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-[#f9cf00] shrink-0" />
+              <span>
+                检测到上次未保存的编辑草稿（{draftInfo.customName || draftInfo.baseName || '文件'}，{new Date(draftInfo.updatedAt).toLocaleTimeString()}），是否恢复？
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={restoreDraft}
+                className="px-3 py-1.5 rounded-lg bg-[#f9cf00] text-black font-semibold hover:bg-[#f9cf00]/90 transition-colors shadow-sm"
+              >
+                恢复草稿
+              </button>
+              <button
+                onClick={discardDraft}
+                className="px-2.5 py-1.5 rounded-lg hover:bg-white/10 text-white/60 hover:text-white transition-colors"
+              >
+                丢弃
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-6">
             {loadingInitial ? (
               <div className="glass-card p-16 flex flex-col items-center justify-center gap-3 text-white/60">
                 <div className="w-8 h-8 border-2 border-white/20 border-t-[#f9cf00] rounded-full animate-spin" />
@@ -558,6 +734,39 @@ export default function SvgEditorPage() {
                         <RotateCcw className="w-3.5 h-3.5" /> 恢复原图
                       </button>
                     </div>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={handleSave}
+                      disabled={saving || publishing}
+                      className="btn-primary flex-1 py-3 flex items-center justify-center gap-2 text-xs"
+                    >
+                      {saving ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin" /> 保存中...
+                        </>
+                      ) : (
+                        <>
+                          <Save className="w-4 h-4" /> 保存文件
+                        </>
+                      )}
+                    </button>
+                    <button
+                      onClick={handlePublish}
+                      disabled={saving || publishing}
+                      className="px-4 py-3 rounded-xl bg-white/10 hover:bg-white/15 border border-white/20 text-white font-medium flex items-center justify-center gap-2 text-xs transition-colors"
+                      title="保存并发布到社区"
+                    >
+                      {publishing ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin" /> 发布中...
+                        </>
+                      ) : (
+                        <>
+                          <Share2 className="w-4 h-4 text-[#f9cf00]" /> 发布作品
+                        </>
+                      )}
+                    </button>
                   </div>
                   <div className="relative" ref={reselectRef}>
                     <button
@@ -926,21 +1135,39 @@ export default function SvgEditorPage() {
                 {showOriginal ? '松开回编辑' : '按住查看原图'}
               </button>
 
-              <button
-                onClick={handleSave}
-                disabled={saving}
-                className="btn-primary py-3 flex items-center justify-center gap-2"
-              >
-                {saving ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" /> 保存中...
-                  </>
-                ) : (
-                  <>
-                    <Save className="w-4 h-4" /> 保存到我的文件
-                  </>
-                )}
-              </button>
+              <div className="flex gap-2">
+                <button
+                  onClick={handleSave}
+                  disabled={saving || publishing}
+                  className="btn-primary flex-1 py-3 flex items-center justify-center gap-2 text-xs"
+                >
+                  {saving ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" /> 保存中...
+                    </>
+                  ) : (
+                    <>
+                      <Save className="w-4 h-4" /> 保存文件
+                    </>
+                  )}
+                </button>
+                <button
+                  onClick={handlePublish}
+                  disabled={saving || publishing}
+                  className="px-4 py-3 rounded-xl bg-white/10 hover:bg-white/15 border border-white/20 text-white font-medium flex items-center justify-center gap-2 text-xs transition-colors"
+                  title="保存并发布到社区"
+                >
+                  {publishing ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" /> 发布中...
+                    </>
+                  ) : (
+                    <>
+                      <Share2 className="w-4 h-4 text-[#f9cf00]" /> 发布作品
+                    </>
+                  )}
+                </button>
+              </div>
 
               <div className="relative" ref={reselectRef}>
                 <button

@@ -28,12 +28,16 @@ public class TaskProducer {
      */
     public void sendThumbnailTask(Long fileId) {
         if (fileId == null) return;
-        log.debug("[MQ] 发送缩略图任务: fileId={}", fileId);
-        rabbitTemplate.convertAndSend(
-                QueueNames.EXCHANGE,
-                QueueNames.THUMBNAIL_ROUTING_KEY,
-                fileId
-        );
+        try {
+            log.debug("[MQ] 发送缩略图任务: fileId={}", fileId);
+            rabbitTemplate.convertAndSend(
+                    QueueNames.EXCHANGE,
+                    QueueNames.THUMBNAIL_ROUTING_KEY,
+                    fileId
+            );
+        } catch (Exception e) {
+            log.warn("[MQ] 发送缩略图任务失败 (RabbitMQ 未就绪或连接异常，降级忽略): fileId={}, error={}", fileId, e.getMessage());
+        }
     }
 
     /**
@@ -43,11 +47,15 @@ public class TaskProducer {
      * 但 RabbitMQ 保证同一条消息只被一个消费者拿到 → 只有一个实例执行清理。
      */
     public void sendCleanupTempTask() {
-        log.debug("[MQ] 发送 temp 清理任务");
-        rabbitTemplate.convertAndSend(
-                QueueNames.EXCHANGE,
-                QueueNames.CLEANUP_ROUTING_KEY,
-                "cleanup"
-        );
+        try {
+            log.debug("[MQ] 发送 temp 清理任务");
+            rabbitTemplate.convertAndSend(
+                    QueueNames.EXCHANGE,
+                    QueueNames.CLEANUP_ROUTING_KEY,
+                    "cleanup"
+            );
+        } catch (Exception e) {
+            log.warn("[MQ] 发送 temp 清理任务失败 (RabbitMQ 未就绪或连接异常，降级忽略): error={}", e.getMessage());
+        }
     }
 }

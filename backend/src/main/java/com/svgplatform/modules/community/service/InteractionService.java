@@ -34,13 +34,17 @@ public class InteractionService {
     private final FavoriteMapper favoriteMapper;
     private final FavoriteFolderMapper folderMapper;
     private final PostMapper postMapper;
+    private final com.svgplatform.modules.notification.service.NotificationService notificationService;
 
     // ==================== 点赞 ====================
 
     @Transactional
     @CacheEvict(value = { CacheNames.POST_LIST, CacheNames.POST_DETAIL, "ranking" }, allEntries = true)
     public void like(Long userId, Long postId) {
-        ensurePostExists(postId);
+        Post post = postMapper.selectById(postId);
+        if (post == null || !"normal".equals(post.getStatus())) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "作品不存在");
+        }
 
         Long count = likeMapper.selectCount(
                 new LambdaQueryWrapper<Like>()
@@ -57,6 +61,15 @@ public class InteractionService {
                 new LambdaUpdateWrapper<Post>()
                         .eq(Post::getId, postId)
                         .setSql("like_count = like_count + 1"));
+
+        notificationService.sendNotification(
+                post.getUserId(),
+                userId,
+                "LIKE",
+                "收到了新的点赞",
+                "赞了你的作品《" + post.getTitle() + "》",
+                "POST",
+                postId);
     }
 
     @Transactional
@@ -142,6 +155,18 @@ public class InteractionService {
                 new LambdaUpdateWrapper<Post>()
                         .eq(Post::getId, postId)
                         .setSql("favorite_count = favorite_count + 1"));
+
+        Post post = postMapper.selectById(postId);
+        if (post != null) {
+            notificationService.sendNotification(
+                    post.getUserId(),
+                    userId,
+                    "FAVORITE",
+                    "作品被收藏",
+                    "收藏了你的作品《" + post.getTitle() + "》",
+                    "POST",
+                    postId);
+        }
     }
 
     @Transactional

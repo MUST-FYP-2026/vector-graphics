@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useAuthStore } from '@/stores/auth-store';
 import { useBackgroundStore } from '@/stores/background-store';
 import { assetUrl } from '@/lib/api/client';
+import { NotificationMenu } from './notification-menu';
 import { Sparkles, User, LogOut, ChevronDown, Search, Star, Palette, Shield } from 'lucide-react';
 
 type NavChild = { href: string; label: string; desc: string };
@@ -132,6 +133,8 @@ export function Header() {
           >
             <Search className="w-4 h-4" />
           </Link>
+
+          {hydrated && user && <NotificationMenu />}
 
           {hydrated && user ? (
             <div className="relative" ref={menuRef}>
