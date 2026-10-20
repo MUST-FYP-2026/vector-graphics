@@ -12,6 +12,8 @@ import com.svgplatform.modules.user.repository.UserMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import com.svgplatform.common.constant.CacheNames;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -95,6 +97,7 @@ public class AdminUserService {
      * 用 status='deleted' + username/email 加后缀，不物理删除避免级联问题。
      */
     @org.springframework.transaction.annotation.Transactional
+    @CacheEvict(value = CacheNames.STATS_OVERVIEW, allEntries = true)
     public void deleteUser(Long currentAdminId, Long targetUserId) {
         if (currentAdminId.equals(targetUserId)) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "\u4e0d\u80fd\u5220\u9664\u81ea\u5df1");

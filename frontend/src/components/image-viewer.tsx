@@ -87,6 +87,9 @@ export function ImageViewer({ src, alt, downloadUrl, downloadFilename, onClose }
   // ============ 初始化标记 ============
   const initDoneRef = useRef(false);
 
+  // ============ 记录已渲染的最高清晰度（避免缩小时重复渲染） ============
+  const maxRasterizedScaleRef = useRef(1);
+
   // ============ 工具函数 ============
   const getStage = () => (stageIsARef.current ? canvasARef.current : canvasBRef.current);
   const getBuffer = () => (stageIsARef.current ? canvasBRef.current : canvasARef.current);
@@ -156,11 +159,18 @@ export function ImageViewer({ src, alt, downloadUrl, downloadFilename, onClose }
     if (!stage || !buffer) return;
 
     const s = scaleRef.current;
+
+    // 核心优化：如果当前缩放倍率 <= 已渲染的最高倍率，跳过重绘，直接复用高清缓存
+    if (s <= maxRasterizedScaleRef.current + 0.01) {
+      return;
+    }
+
     const p = posRef.current;
 
     // 光栅化 buffer 到当前 scale
     const ok = rasterizeTo(buffer, s);
     if (!ok) return;
+    maxRasterizedScaleRef.current = s; // 记录新的最高倍率
 
     // buffer 位置与 stage 视觉对齐
     buffer.style.transform = `translate(calc(-50% + ${p.x}px), calc(-50% + ${p.y}px)) scale(${s})`;
@@ -245,6 +255,7 @@ export function ImageViewer({ src, alt, downloadUrl, downloadFilename, onClose }
         h = Math.round(h * k);
       }
       baseSizeRef.current = { w, h };
+      maxRasterizedScaleRef.current = 1;
 
       // 初始化 stage
       const stage = getStage();
