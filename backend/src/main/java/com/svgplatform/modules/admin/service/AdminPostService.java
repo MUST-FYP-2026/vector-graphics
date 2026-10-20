@@ -84,7 +84,7 @@ public class AdminPostService {
 
     /** 隐藏 / 恢复（软操作，status 字段） */
     @Transactional
-    @CacheEvict(value = { CacheNames.POST_LIST, CacheNames.POST_DETAIL, "ranking" }, allEntries = true)
+    @CacheEvict(value = { CacheNames.POST_LIST, CacheNames.POST_DETAIL, "ranking", CacheNames.STATS_OVERVIEW }, allEntries = true)
     public void updateStatus(Long postId, String newStatus) {
         if (!Arrays.asList("normal", "hidden").contains(newStatus)) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "状态只能是 normal / hidden");
@@ -102,7 +102,7 @@ public class AdminPostService {
      * 真删除：物理删除帖子 + 关联 + 标签统计 -1。
      */
     @Transactional
-    @CacheEvict(value = { CacheNames.POST_LIST, CacheNames.POST_DETAIL, "ranking" }, allEntries = true)
+    @CacheEvict(value = { CacheNames.POST_LIST, CacheNames.POST_DETAIL, "ranking", CacheNames.STATS_OVERVIEW }, allEntries = true)
     public void delete(Long postId) {
         Post post = postMapper.selectById(postId);
         if (post == null) {

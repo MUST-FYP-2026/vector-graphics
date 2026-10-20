@@ -20,13 +20,13 @@ public class AuthController {
 
     private final AuthService authService;
 
-    @RateLimit(dimension = RateLimit.Dimension.IP, key = "register", limit = 3, windowSeconds = 60)
+    @RateLimit(dimension = RateLimit.Dimension.IP, key = "register", limit = 10, windowSeconds = 60)
     @PostMapping("/register")
     public ApiResponse<LoginResponse> register(@Valid @RequestBody RegisterRequest req) {
         return ApiResponse.success(authService.register(req));
     }
 
-    @RateLimit(dimension = RateLimit.Dimension.IP, key = "login", limit = 5, windowSeconds = 60)
+    @RateLimit(dimension = RateLimit.Dimension.IP, key = "login", limit = 15, windowSeconds = 60)
     @PostMapping("/login")
     public ApiResponse<LoginResponse> login(@Valid @RequestBody LoginRequest req) {
         return ApiResponse.success(authService.login(req));
