@@ -1,8 +1,9 @@
-fastapi==0.115.5
+﻿fastapi==0.115.5
 uvicorn[standard]==0.32.1
 python-multipart==0.0.19
 pydantic==2.10.3
 pydantic-settings==2.6.1
 pillow==11.0.0
 vtracer==0.6.11
-opencv-python-headless>=4.8.0
+opencv-contrib-python-headless>=4.8.0
+
