@@ -82,19 +82,25 @@ export function useGenerationProgress(
     startTimeRef.current = Date.now();
     timerRef.current = setInterval(() => {
       setProgress((p) => {
-        if (p >= softCeiling) return softCeiling;
+        if (p >= 99.9) return 99.9;
         const elapsed = Date.now() - startTimeRef.current;
-        const target =
-          elapsed < rampMs
-            ? (elapsed / rampMs) * rampTarget
-            : rampTarget +
-              Math.min(
-                softCeiling - rampTarget,
-                ((elapsed - rampMs) / postRampMs) * (softCeiling - rampTarget)
-              );
-        return Math.min(softCeiling, Math.max(p, target));
+        
+        if (elapsed < 5000) {
+          // 前 5 秒：快速到 50%
+          return Math.min(50, (elapsed / 5000) * 50);
+        } else if (elapsed < 20000) {
+          // 5-20 秒：从 50% 到 80%
+          return 50 + ((elapsed - 5000) / 15000) * 30;
+        } else if (elapsed < 60000) {
+          // 20-60 秒：从 80% 到 95%
+          return 80 + ((elapsed - 20000) / 40000) * 15;
+        } else {
+          // 超过 60 秒：每 5 秒加 0.5%，无限逼近 99%
+          const extra = ((elapsed - 60000) / 5000) * 0.5;
+          return Math.min(99, 95 + extra);
+        }
       });
-    }, tickMs);
+    }, 50);
   }, [clearTimer, rampMs, rampTarget, postRampMs, softCeiling, tickMs]);
 
   const complete = useCallback(async () => {
