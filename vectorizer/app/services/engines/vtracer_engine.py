@@ -12,7 +12,7 @@ class VTracerEngine(VectorizerEngine):
 
     # 最大输入图片尺寸（长边），超过则自动缩小
     # 大图会显著拖慢 VTracer，限制尺寸保证响应时间
-    MAX_IMAGE_SIZE = 2500
+    MAX_IMAGE_SIZE = 2000
 
     @property
     def name(self) -> str:
@@ -35,15 +35,14 @@ class VTracerEngine(VectorizerEngine):
         # 饱和度增强已移除（交给预处理和 VTracer 原生处理）
 
         # ========== 高级预处理 ==========
-        # 将 PIL 图像转为 OpenCV 格式 (RGB -> BGR)
-        cv_img = np.array(img)
-        if cv_img.shape[2] == 4:
-            cv_img = cv2.cvtColor(cv_img, cv2.COLOR_RGBA2BGRA)
-        else:
-            cv_img = cv2.cvtColor(cv_img, cv2.COLOR_RGB2BGR)
-
-        # 执行预处理
+        # 只有开启预处理时，才进行 OpenCV 格式转换，否则 0 延迟直通
         if getattr(options, 'use_preprocess', False):
+            cv_img = np.array(img)
+            if cv_img.shape[2] == 4:
+                cv_img = cv2.cvtColor(cv_img, cv2.COLOR_RGBA2BGRA)
+            else:
+                cv_img = cv2.cvtColor(cv_img, cv2.COLOR_RGB2BGR)
+
             cv_img = preprocess_image(cv_img, color_precision=options.color_precision)
             img = Image.fromarray(cv2.cvtColor(cv_img, cv2.COLOR_BGR2RGB))
         # ===============================
