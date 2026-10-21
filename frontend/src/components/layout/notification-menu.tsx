@@ -10,6 +10,8 @@ import {
   Info,
   CheckCheck,
   Loader2,
+  GitFork,
+  Award,
 } from 'lucide-react';
 import {
   getNotifications,
@@ -108,8 +110,12 @@ export function NotificationMenu() {
         return <Star className="w-3.5 h-3.5 text-amber-400 shrink-0" />;
       case 'COMMENT':
         return <MessageSquare className="w-3.5 h-3.5 text-sky-400 shrink-0" />;
+      case 'RATING':
+        return <Award className="w-3.5 h-3.5 text-[#f9cf00] shrink-0" />;
+      case 'FORK':
+        return <GitFork className="w-3.5 h-3.5 text-purple-400 shrink-0" />;
       default:
-        return <Info className="w-3.5 h-3.5 text-purple-400 shrink-0" />;
+        return <Info className="w-3.5 h-3.5 text-blue-400 shrink-0" />;
     }
   };
 
@@ -212,6 +218,19 @@ export function NotificationMenu() {
                 </button>
               ))
             )}
+          </div>
+
+          {/* 底部查看全部 */}
+          <div className="p-2.5 border-t border-white/5 bg-white/[0.02] text-center">
+            <button
+              onClick={() => {
+                setOpen(false);
+                router.push('/my/notifications');
+              }}
+              className="text-xs text-white/60 hover:text-[#f9cf00] transition-colors"
+            >
+              查看全部消息通知中心 →
+            </button>
           </div>
         </div>
       )}

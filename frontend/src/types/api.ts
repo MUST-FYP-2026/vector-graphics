@@ -91,6 +91,8 @@ export interface PostItem {
   ratingAvg?: number | null;
   createdAt: string;
   tags: PostTag[];
+  /** 二次创作来源 ID */
+  forkFromPostId?: number;
 }
 
 /** 作品中的单个文件（快照） */
@@ -103,6 +105,15 @@ export interface PostFileItem {
   height: number | null;
   size: number;
   source: string;
+}
+
+/** 二次创作源作品信息 */
+export interface ForkPostInfo {
+  id: number;
+  title: string;
+  coverUrl?: string;
+  authorId?: number;
+  authorName?: string;
 }
 
 /** 作品详情 */
@@ -126,6 +137,8 @@ export interface PostDetail {
   liked: boolean;
   favorited: boolean;
   mine: boolean;
+  forkFromPostId?: number;
+  forkFromPost?: ForkPostInfo;
 }
 
 /** 发布/编辑作品请求 */
@@ -134,6 +147,7 @@ export interface PostSaveRequest {
   description?: string;
   fileIds: number[];
   tags?: string[];
+  forkFromPostId?: number;
 }
 // ==================== 社区模块 ====================
 

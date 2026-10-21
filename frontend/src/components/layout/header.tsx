@@ -7,7 +7,7 @@ import { useAuthStore } from '@/stores/auth-store';
 import { useBackgroundStore } from '@/stores/background-store';
 import { assetUrl } from '@/lib/api/client';
 import { NotificationMenu } from './notification-menu';
-import { Sparkles, User, LogOut, ChevronDown, Search, Star, Palette, Shield } from 'lucide-react';
+import { Sparkles, User, LogOut, ChevronDown, Search, Star, Palette, Shield, Bell } from 'lucide-react';
 
 type NavChild = { href: string; label: string; desc: string };
 type NavItem = { href: string; label: string; children?: NavChild[] };
@@ -179,6 +179,15 @@ export function Header() {
                     >
                       <User className="w-4 h-4" />
                       个人主页
+                    </Link>
+
+                    <Link
+                      href="/my/notifications"
+                      onClick={() => setMenuOpen(false)}
+                      className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-white/80 hover:bg-white/5 hover:text-white transition-colors"
+                    >
+                      <Bell className="w-4 h-4" />
+                      消息通知
                     </Link>
 
                     {user.role === 'admin' && (

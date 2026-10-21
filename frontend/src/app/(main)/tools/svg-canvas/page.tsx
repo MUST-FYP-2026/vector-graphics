@@ -7,8 +7,8 @@
  * 与「SVG 编辑器」区分：编辑器针对已有文件改形状，画板针对从零创建。
  */
 
-import { useRef, useState, useCallback, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRef, useState, useCallback, useEffect, Suspense } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Header } from '@/components/layout/header';
 import { useAuthStore } from '@/stores/auth-store';
 import {
@@ -55,6 +55,7 @@ import {
   FolderOpen,
   Share2,
   Sparkles,
+  GitFork,
 } from 'lucide-react';
 
 const CANVAS_DRAFT_KEY = 'vg_canvas_draft_v1';
@@ -75,7 +76,30 @@ const SHAPE_TOOLS: { key: DrawTool; label: string; icon: typeof MousePointer2 }[
 const MAX_HISTORY = 50;
 
 export default function SvgCanvasPage() {
+  return (
+    <Suspense
+      fallback={
+        <>
+          <Header />
+          <main className="min-h-screen flex items-center justify-center text-white/50">
+            <Loader2 className="w-6 h-6 animate-spin text-[#f9cf00]" />
+          </main>
+        </>
+      }
+    >
+      <SvgCanvasContent />
+    </Suspense>
+  );
+}
+
+function SvgCanvasContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const forkPostIdParam = searchParams.get('forkPostId');
+  const fileUrlParam = searchParams.get('fileUrl');
+  const postTitleParam = searchParams.get('postTitle');
+  const [forkInfo, setForkInfo] = useState<{ postId: string; title: string } | null>(null);
+
   const canvasRef = useRef<DrawCanvasHandle>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const importMenuRef = useRef<HTMLDivElement>(null);
@@ -121,6 +145,27 @@ export default function SvgCanvasPage() {
       }
     } catch {}
   }, []);
+
+  // 二次创作来源检测与加载
+  useEffect(() => {
+    if (forkPostIdParam && fileUrlParam) {
+      setForkInfo({ postId: forkPostIdParam, title: postTitleParam || '原作品' });
+      fetch(assetUrl(fileUrlParam))
+        .then((res) => res.text())
+        .then((text) => {
+          if (text.includes('<svg')) {
+            setSvgContent(text);
+            setHistory([EMPTY_SVG, text]);
+            setHistIdx(1);
+            setCanvasKey((k) => k + 1);
+            setMsg({ type: 'ok', text: `已成功载入作品《${postTitleParam || '作品'}》进行二次创作` });
+          }
+        })
+        .catch(() => {
+          setMsg({ type: 'err', text: '加载原作品 SVG 失败' });
+        });
+    }
+  }, [forkPostIdParam, fileUrlParam, postTitleParam]);
 
   // 绘制内容变更时，防抖自动保存至 localStorage
   useEffect(() => {
@@ -342,7 +387,10 @@ export default function SvgCanvasPage() {
       setDraftInfo(null);
       setMsg({ type: 'ok', text: '已保存至文件，正在跳转到社区发布...' });
       setTimeout(() => {
-        router.push(`/community/publish?fileId=${result.id}&title=${encodeURIComponent(result.name)}`);
+        const forkParams = forkInfo
+          ? `&forkPostId=${encodeURIComponent(forkInfo.postId)}&forkTitle=${encodeURIComponent(forkInfo.title)}`
+          : '';
+        router.push(`/community/publish?fileId=${result.id}&title=${encodeURIComponent(result.name)}${forkParams}`);
       }, 500);
     } catch (e) {
       setMsg({ type: 'err', text: e instanceof Error ? e.message : '保存失败' });
@@ -439,6 +487,23 @@ export default function SvgCanvasPage() {
                 丢弃
               </button>
             </div>
+          </div>
+        )}
+
+        {forkInfo && (
+          <div className="flex items-center justify-between px-4 py-2.5 mb-3 rounded-xl bg-purple-500/10 border border-purple-500/30 text-xs text-purple-200">
+            <div className="flex items-center gap-2">
+              <GitFork className="w-4 h-4 text-purple-400 shrink-0" />
+              <span>
+                正在基于社区作品《<strong>{forkInfo.title}</strong>》进行二次创作。编辑完成后点击右上角发布作品将自动注明原作者出处并向其发送站内通知。
+              </span>
+            </div>
+            <button
+              onClick={() => setForkInfo(null)}
+              className="px-2.5 py-1 rounded-lg hover:bg-white/10 text-white/40 hover:text-white transition-colors"
+            >
+              取消关联
+            </button>
           </div>
         )}
 

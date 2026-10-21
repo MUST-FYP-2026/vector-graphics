@@ -53,6 +53,7 @@ public class PostService {
     private final CommentMapper commentMapper;
     private final FileMapper fileMapper;
     private final UserMapper userMapper;
+    private final com.svgplatform.modules.notification.service.NotificationService notificationService;
 
     // ==================== 发布 ====================
 
@@ -71,10 +72,33 @@ public class PostService {
         post.setFavoriteCount(0);
         post.setCommentCount(0);
         post.setViewCount(0);
+        post.setDownloadCount(0);
+
+        Post parentPost = null;
+        if (req.getForkFromPostId() != null) {
+            parentPost = postMapper.selectById(req.getForkFromPostId());
+            if (parentPost != null && !"deleted".equals(parentPost.getStatus())) {
+                post.setForkFromPostId(parentPost.getId());
+            }
+        }
+
         postMapper.insert(post);
 
         insertPostFiles(post.getId(), files);
         savePostTags(post.getId(), req.getTags());
+
+        // 二次创作发送通知给原作者
+        if (post.getForkFromPostId() != null && parentPost != null) {
+            notificationService.sendNotification(
+                    parentPost.getUserId(),
+                    userId,
+                    "FORK",
+                    "作品被二次创作",
+                    "基于你的作品《" + parentPost.getTitle() + "》创作并发布了新作品《" + post.getTitle() + "》",
+                    "POST",
+                    post.getId()
+            );
+        }
 
         return getDetailWithoutViewIncrement(userId, post.getId());
     }
@@ -296,6 +320,25 @@ public class PostService {
         resp.setLiked(liked);
         resp.setFavorited(favorited);
         resp.setMine(currentUserId != null && currentUserId.equals(post.getUserId()));
+
+        // 二次创作来源信息
+        if (post.getForkFromPostId() != null) {
+            resp.setForkFromPostId(post.getForkFromPostId());
+            Post forkSource = postMapper.selectById(post.getForkFromPostId());
+            if (forkSource != null) {
+                com.svgplatform.modules.community.dto.ForkPostInfo forkInfo =
+                        new com.svgplatform.modules.community.dto.ForkPostInfo();
+                forkInfo.setId(forkSource.getId());
+                forkInfo.setTitle(forkSource.getTitle());
+                forkInfo.setCoverUrl(forkSource.getCoverUrl());
+                User sourceAuthor = userMapper.selectById(forkSource.getUserId());
+                if (sourceAuthor != null) {
+                    forkInfo.setAuthorId(sourceAuthor.getId());
+                    forkInfo.setAuthorName(sourceAuthor.getUsername());
+                }
+                resp.setForkFromPost(forkInfo);
+            }
+        }
 
         return resp;
     }

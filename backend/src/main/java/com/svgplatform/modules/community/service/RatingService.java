@@ -33,6 +33,7 @@ public class RatingService {
     private final RatingMapper ratingMapper;
     private final PostMapper postMapper;
     private final UserMapper userMapper;
+    private final com.svgplatform.modules.notification.service.NotificationService notificationService;
 
     /**
      * 提交或更新评分。
@@ -61,12 +62,13 @@ public class RatingService {
             recommend = "neutral";
         }
 
+        Rating result;
         if (existing != null) {
             existing.setScore(req.getScore());
             existing.setRecommend(recommend);
             existing.setContent(req.getContent());
             ratingMapper.updateById(existing);
-            return toResponse(existing, userMapper.selectById(userId), userId);
+            result = existing;
         } else {
             Rating r = new Rating();
             r.setPostId(postId);
@@ -75,8 +77,30 @@ public class RatingService {
             r.setRecommend(recommend);
             r.setContent(req.getContent());
             ratingMapper.insert(r);
-            return toResponse(r, userMapper.selectById(userId), userId);
+            result = r;
         }
+
+        // 发送通知给作品作者
+        String recommendLabel = switch (recommend != null ? recommend : "") {
+            case "recommend" -> "推荐";
+            case "not_recommend" -> "不推荐";
+            default -> "一般";
+        };
+        String commentSnippet = req.getContent() != null && !req.getContent().trim().isEmpty()
+                ? "：“" + (req.getContent().trim().length() > 60 ? req.getContent().trim().substring(0, 60) + "..." : req.getContent().trim()) + "”"
+                : "";
+        String notifContent = String.format("为你的作品《%s》评了 %d 分（%s）%s",
+                post.getTitle(), req.getScore(), recommendLabel, commentSnippet);
+        notificationService.sendNotification(
+                post.getUserId(),
+                userId,
+                "RATING",
+                "作品收到了新评价",
+                notifContent,
+                "POST",
+                postId);
+
+        return toResponse(result, userMapper.selectById(userId), userId);
     }
 
     /**

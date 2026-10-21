@@ -21,14 +21,15 @@ public class NotificationController {
     private final NotificationService notificationService;
 
     /**
-     * 获取当前用户的通知列表
+     * 获取当前用户的通知列表（支持按类型筛选）
      */
     @GetMapping
     public ApiResponse<PageResponse<NotificationResponse>> list(
+            @RequestParam(value = "type", required = false) String type,
             @RequestParam(value = "page", defaultValue = "1") int page,
             @RequestParam(value = "size", defaultValue = "20") int size) {
         Long userId = SecurityUtils.currentUserId();
-        return ApiResponse.success(notificationService.getNotifications(userId, page, size));
+        return ApiResponse.success(notificationService.getNotifications(userId, type, page, size));
     }
 
     /**
@@ -58,6 +59,26 @@ public class NotificationController {
     public ApiResponse<Void> markAllAsRead() {
         Long userId = SecurityUtils.currentUserId();
         notificationService.markAllAsRead(userId);
+        return ApiResponse.success();
+    }
+
+    /**
+     * 删除单条通知
+     */
+    @DeleteMapping("/{id}")
+    public ApiResponse<Void> delete(@PathVariable("id") Long id) {
+        Long userId = SecurityUtils.currentUserId();
+        notificationService.deleteNotification(userId, id);
+        return ApiResponse.success();
+    }
+
+    /**
+     * 清空所有已读通知
+     */
+    @DeleteMapping("/read")
+    public ApiResponse<Void> clearRead() {
+        Long userId = SecurityUtils.currentUserId();
+        notificationService.clearReadNotifications(userId);
         return ApiResponse.success();
     }
 }

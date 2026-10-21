@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState, useCallback, useEffect } from 'react';
+import { useRef, useState, useCallback, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useDropzone } from 'react-dropzone';
 import { Header } from '@/components/layout/header';
@@ -46,6 +46,7 @@ import {
   RefreshCw,
   Share2,
   Sparkles,
+  GitFork,
 } from 'lucide-react';
 
 const EDITOR_DRAFT_KEY = 'vg_editor_draft_v1';
@@ -89,9 +90,31 @@ function computeCanvasSize(svgContent: string): { w: number; h: number } {
 type ScaleMode = 'all' | 'x' | 'y';
 
 export default function SvgEditorPage() {
+  return (
+    <Suspense
+      fallback={
+        <>
+          <Header />
+          <main className="min-h-screen flex items-center justify-center text-white/50">
+            <Loader2 className="w-6 h-6 animate-spin text-[#f9cf00]" />
+          </main>
+        </>
+      }
+    >
+      <SvgEditorContent />
+    </Suspense>
+  );
+}
+
+function SvgEditorContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const fileIdParam = searchParams.get('fileId');
+  const forkPostIdParam = searchParams.get('forkPostId');
+  const fileUrlParam = searchParams.get('fileUrl');
+  const postTitleParam = searchParams.get('postTitle');
+  const [forkInfo, setForkInfo] = useState<{ postId: string; title: string } | null>(null);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [svgContent, setSvgContent] = useState<string>('');
@@ -325,6 +348,25 @@ export default function SvgEditorPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fileIdParam]);
 
+  // 从 URL 的 fork 参数载入待二次创作的 SVG
+  useEffect(() => {
+    if (!forkPostIdParam || !fileUrlParam) return;
+    setForkInfo({ postId: forkPostIdParam, title: postTitleParam || '原作品' });
+    (async () => {
+      setLoadingInitial(true);
+      try {
+        const res = await fetch(assetUrl(fileUrlParam));
+        const text = await res.text();
+        resetEditState((postTitleParam || 'fork') + '-remix', text);
+        setMsg({ type: 'ok', text: `已成功载入作品《${postTitleParam || '作品'}》进行二次创作` });
+      } catch {
+        setMsg({ type: 'err', text: '加载原作品 SVG 失败' });
+      } finally {
+        setLoadingInitial(false);
+      }
+    })();
+  }, [forkPostIdParam, fileUrlParam, postTitleParam]);
+
   // 点击外部关闭"重新选择"下拉
   useEffect(() => {
     const handler = (e: MouseEvent) => {
@@ -534,7 +576,10 @@ export default function SvgEditorPage() {
       setDraftInfo(null);
       setMsg({ type: 'ok', text: '已保存至文件，正在跳转到社区发布...' });
       setTimeout(() => {
-        router.push(`/community/publish?fileId=${result.id}&title=${encodeURIComponent(result.name)}`);
+        const forkParams = forkInfo
+          ? `&forkPostId=${encodeURIComponent(forkInfo.postId)}&forkTitle=${encodeURIComponent(forkInfo.title)}`
+          : '';
+        router.push(`/community/publish?fileId=${result.id}&title=${encodeURIComponent(result.name)}${forkParams}`);
       }, 500);
     } catch (e) {
       setMsg({
@@ -622,6 +667,23 @@ export default function SvgEditorPage() {
                 丢弃
               </button>
             </div>
+          </div>
+        )}
+
+        {forkInfo && (
+          <div className="flex items-center justify-between px-4 py-3 mb-6 rounded-xl bg-purple-500/10 border border-purple-500/30 text-xs text-purple-200">
+            <div className="flex items-center gap-2">
+              <GitFork className="w-4 h-4 text-purple-400 shrink-0" />
+              <span>
+                正在基于社区作品《<strong>{forkInfo.title}</strong>》进行二次创作。编辑完成后发布将自动注明原作者出处并向其发送站内通知。
+              </span>
+            </div>
+            <button
+              onClick={() => setForkInfo(null)}
+              className="px-2.5 py-1.5 rounded-lg hover:bg-white/10 text-white/40 hover:text-white transition-colors"
+            >
+              取消关联
+            </button>
           </div>
         )}
 

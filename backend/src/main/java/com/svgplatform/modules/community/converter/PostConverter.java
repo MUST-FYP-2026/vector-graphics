@@ -36,6 +36,7 @@ public final class PostConverter {
         resp.setDescription(post.getDescription());
         resp.setCoverUrl(post.getCoverUrl());
         resp.setUserId(post.getUserId());
+        resp.setForkFromPostId(post.getForkFromPostId());
         if (author != null) {
             resp.setUsername(author.getUsername());
             resp.setUserAvatar(author.getAvatarUrl());

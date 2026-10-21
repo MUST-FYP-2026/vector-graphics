@@ -16,6 +16,11 @@ public interface NotificationService {
     PageResponse<NotificationResponse> getNotifications(Long userId, int page, int size);
 
     /**
+     * 按类型分页查询当前用户通知
+     */
+    PageResponse<NotificationResponse> getNotifications(Long userId, String type, int page, int size);
+
+    /**
      * 获取未读通知数
      */
     long getUnreadCount(Long userId);
@@ -29,4 +34,14 @@ public interface NotificationService {
      * 标记全部已读
      */
     void markAllAsRead(Long userId);
+
+    /**
+     * 删除单条通知
+     */
+    void deleteNotification(Long userId, Long notificationId);
+
+    /**
+     * 清空当前用户所有已读通知
+     */
+    void clearReadNotifications(Long userId);
 }

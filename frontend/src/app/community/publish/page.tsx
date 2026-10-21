@@ -11,7 +11,7 @@ import { assetUrl } from '@/lib/api/client';
 import type { FileItem } from '@/types/api';
 import {
   Loader2, Check, X, ImageOff, ArrowLeft, Plus,
-  Hash, AlertCircle,
+  Hash, AlertCircle, GitFork,
 } from 'lucide-react';
 
 /** 预设标签 —— 用户也可以输入自定义 */
@@ -48,6 +48,8 @@ function PublishContent() {
   const searchParams = useSearchParams();
   const urlFileId = searchParams.get('fileId');
   const urlTitle = searchParams.get('title');
+  const urlForkPostId = searchParams.get('forkPostId');
+  const urlForkTitle = searchParams.get('forkTitle');
 
   const token = useAuthStore((s) => s.token);
   const hydrated = useAuthStore((s) => s.hydrated);
@@ -139,6 +141,7 @@ function PublishContent() {
         description: description.trim() || undefined,
         fileIds: selectedFileIds,
         tags: tags.length > 0 ? tags : undefined,
+        forkFromPostId: urlForkPostId ? Number(urlForkPostId) : undefined,
       });
       router.push('/community?toast=' + encodeURIComponent('发布成功') + '&refresh=1');
     } catch (err) {
@@ -185,6 +188,16 @@ function PublishContent() {
             <div className="flex items-start gap-2 px-4 py-3 rounded-lg bg-red-500/10 border border-red-500/20 text-sm text-red-400 mb-6">
               <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
               <span>{error}</span>
+            </div>
+          )}
+
+          {/* 二次创作关联横幅 */}
+          {urlForkPostId && (
+            <div className="flex items-center gap-2.5 px-4 py-3 mb-6 rounded-2xl bg-purple-500/10 border border-purple-500/30 text-xs text-purple-200">
+              <GitFork className="w-4 h-4 text-purple-400 shrink-0" />
+              <span>
+                本次发布已关联<strong>二次创作</strong>（原作品 ID: #{urlForkPostId}{urlForkTitle ? `《${urlForkTitle}》` : ''}）。发布后作品详情页将自动标注原作者出处并向其发送二次创作站内通知。
+              </span>
             </div>
           )}
 

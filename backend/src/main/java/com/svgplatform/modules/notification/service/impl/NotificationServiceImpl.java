@@ -55,11 +55,20 @@ public class NotificationServiceImpl implements NotificationService {
 
     @Override
     public PageResponse<NotificationResponse> getNotifications(Long userId, int page, int size) {
+        return getNotifications(userId, null, page, size);
+    }
+
+    @Override
+    public PageResponse<NotificationResponse> getNotifications(Long userId, String type, int page, int size) {
         Page<Notification> p = new Page<>(page, size);
-        notificationMapper.selectPage(p,
-                new LambdaQueryWrapper<Notification>()
-                        .eq(Notification::getUserId, userId)
-                        .orderByDesc(Notification::getCreatedAt));
+        LambdaQueryWrapper<Notification> qw = new LambdaQueryWrapper<Notification>()
+                .eq(Notification::getUserId, userId);
+        if (type != null && !type.trim().isEmpty() && !"ALL".equalsIgnoreCase(type.trim())) {
+            qw.eq(Notification::getType, type.trim().toUpperCase());
+        }
+        qw.orderByDesc(Notification::getCreatedAt);
+
+        notificationMapper.selectPage(p, qw);
 
         List<Notification> records = p.getRecords();
         if (records.isEmpty()) {
@@ -131,5 +140,21 @@ public class NotificationServiceImpl implements NotificationService {
                         .eq(Notification::getUserId, userId)
                         .eq(Notification::getIsRead, 0)
                         .set(Notification::getIsRead, 1));
+    }
+
+    @Override
+    @Transactional
+    public void deleteNotification(Long userId, Long notificationId) {
+        notificationMapper.delete(new LambdaQueryWrapper<Notification>()
+                .eq(Notification::getId, notificationId)
+                .eq(Notification::getUserId, userId));
+    }
+
+    @Override
+    @Transactional
+    public void clearReadNotifications(Long userId) {
+        notificationMapper.delete(new LambdaQueryWrapper<Notification>()
+                .eq(Notification::getUserId, userId)
+                .eq(Notification::getIsRead, 1));
     }
 }
