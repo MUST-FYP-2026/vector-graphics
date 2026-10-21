@@ -1,6 +1,9 @@
 import io
+import cv2
 import vtracer
 from PIL import Image, ImageEnhance
+import numpy as np
+from app.services.preprocessor import preprocess_image
 
 from app.services.engines.base import VectorizerEngine, VectorizeOptions
 
@@ -29,9 +32,21 @@ class VTracerEngine(VectorizerEngine):
             new_h = int(h * ratio)
             img = img.resize((new_w, new_h), Image.LANCZOS)
 
-        # 饱和度预处理：+15% 增强，对抗 VTracer 的颜色平均化
-        enhancer = ImageEnhance.Color(img)
-        img = enhancer.enhance(1.15)
+        # 饱和度增强已移除（交给预处理和 VTracer 原生处理）
+
+        # ========== 高级预处理 ==========
+        # 将 PIL 图像转为 OpenCV 格式 (RGB -> BGR)
+        cv_img = np.array(img)
+        if cv_img.shape[2] == 4:
+            cv_img = cv2.cvtColor(cv_img, cv2.COLOR_RGBA2BGRA)
+        else:
+            cv_img = cv2.cvtColor(cv_img, cv2.COLOR_RGB2BGR)
+
+        # 执行预处理
+        if getattr(options, 'use_preprocess', False):
+            cv_img = preprocess_image(cv_img, color_precision=options.color_precision)
+            img = Image.fromarray(cv2.cvtColor(cv_img, cv2.COLOR_BGR2RGB))
+        # ===============================
 
         buf = io.BytesIO()
         img.save(buf, format="PNG")
