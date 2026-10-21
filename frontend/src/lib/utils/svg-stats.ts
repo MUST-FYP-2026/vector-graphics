@@ -18,6 +18,8 @@ export interface SvgStats {
   colorCount: number;
   /** 文件字节数 */
   fileSize: number;
+  /** 出现频率最高的前 64 种颜色（十六进制或 rgb 字符串） */
+  colors: string[];
 }
 
 /**
@@ -57,14 +59,14 @@ export async function readSvgStats(url: string): Promise<SvgStats> {
   const nodeCount = all.length;
   const pathCount = root.querySelectorAll('path').length;
 
-  const colorSet = new Set<string>();
+  const colorCounts = new Map<string, number>();
   const collect = (v: string | null) => {
     if (!v) return;
     const s = v.trim().toLowerCase();
     if (!s || s === 'none' || s === 'transparent' || s === 'currentcolor') return;
     if (s.startsWith('url(')) return;
     if (s.startsWith('rgba') && s.endsWith(', 0)')) return;
-    colorSet.add(s);
+    colorCounts.set(s, (colorCounts.get(s) || 0) + 1);
   };
 
   collect(root.getAttribute('fill'));
@@ -81,13 +83,19 @@ export async function readSvgStats(url: string): Promise<SvgStats> {
     }
   });
 
+  const sortedColors = Array.from(colorCounts.entries())
+    .sort((a, b) => b[1] - a[1])
+    .map((e) => e[0])
+    .slice(0, 64);
+
   return {
     width,
     height,
     pathCount,
     nodeCount,
-    colorCount: colorSet.size,
+    colorCount: colorCounts.size,
     fileSize: blob.size,
+    colors: sortedColors,
   };
 }
 
@@ -108,11 +116,12 @@ export function quickSvgStats(content: string): {
   pathCount: number;
   nodeCount: number;
   colorCount: number;
+  colors: string[];
 } {
   const pathCount = (content.match(/<path[\s>]/gi) || []).length;
   const nodeCount = (content.match(/<[a-zA-Z][a-zA-Z0-9]*[\s>\/]/g) || []).length;
 
-  const colorSet = new Set<string>();
+  const colorCounts = new Map<string, number>();
   const colorRegex = /(?:fill|stroke)\s*=\s*["']([^"']+)["']/gi;
   let m: RegExpExecArray | null;
   while ((m = colorRegex.exec(content))) {
@@ -120,8 +129,13 @@ export function quickSvgStats(content: string): {
     if (!c) continue;
     if (c === 'none' || c === 'transparent' || c === 'currentcolor') continue;
     if (c.startsWith('url(')) continue;
-    colorSet.add(c);
+    colorCounts.set(c, (colorCounts.get(c) || 0) + 1);
   }
 
-  return { pathCount, nodeCount, colorCount: colorSet.size };
+  const sortedColors = Array.from(colorCounts.entries())
+    .sort((a, b) => b[1] - a[1])
+    .map((e) => e[0])
+    .slice(0, 64);
+
+  return { pathCount, nodeCount, colorCount: colorCounts.size, colors: sortedColors };
 }
