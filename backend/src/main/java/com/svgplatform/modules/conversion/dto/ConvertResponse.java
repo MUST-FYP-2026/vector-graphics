@@ -2,11 +2,8 @@ package com.svgplatform.modules.conversion.dto;
 
 import lombok.Data;
 
-import java.io.Serializable;
-
 @Data
-public class ConvertResponse implements Serializable {
-
+public class ConvertResponse {
     private Long conversionId;
     private Long fileId;
     private String status;
@@ -15,4 +12,11 @@ public class ConvertResponse implements Serializable {
     private Integer width;
     private Integer height;
     private String message;
+    
+    // 新增的统计字段
+    private long fileSize;
+    private long processTimeMs;
+    private int pathCount;
+    private int nodeCount;
+    private int colorCount;
 }
