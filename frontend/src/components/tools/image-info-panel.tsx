@@ -259,8 +259,8 @@ export function ImageInfoPanel({
           {onTogglePreprocess && (
             <div className="flex items-center justify-between py-2 border-t border-white/5 mt-1">
               <span className="text-xs text-white/80 flex flex-col gap-0.5">
-                <span>启用 AI 图像预处理</span>
-                <span className="text-[10px] text-white/40">平滑噪点，减少碎片路径</span>
+                <span>引导滤波 + 颜色量化</span>
+                <span className="text-[10px] text-white/40">保边平滑，减少碎片化路径</span>
               </span>
               <button
                 onClick={() => onTogglePreprocess(!usePreprocess)}
@@ -409,29 +409,9 @@ export function ResultStats({
 
   // SVG 分支：fetch 文本 + 解析
   useEffect(() => {
-    if (variant !== 'svg' || !outputUrl) {
-      setSvgStats(null);
-      return;
-    }
-    setLoading(true);
-    let cancelled = false;
-    (async () => {
-      try {
-        const [statsMod, clientMod] = await Promise.all([
-          import('@/lib/utils/svg-stats'),
-          import('@/lib/api/client'),
-        ]);
-        const url = clientMod.assetUrl(outputUrl);
-        if (!url) throw new Error('URL 无效');
-        const stats = await statsMod.readSvgStats(url);
-        if (!cancelled) setSvgStats(stats as SvgStatsLocal);
-      } catch {
-        if (!cancelled) setSvgStats(null);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => { cancelled = true; };
+    // 暂时禁用前端去 fetch 和解析 SVG 文件，防止几十 MB 的内容卡死浏览器
+    setSvgStats(null);
+    setLoading(false);
   }, [variant, outputUrl]);
 
   // 位图分支：HEAD 拿 Content-Length
