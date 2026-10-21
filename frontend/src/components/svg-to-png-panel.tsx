@@ -565,7 +565,7 @@ export function SvgToPngPanel({ initialSvgContent, initialName, initialPreviewUr
                 </div>
 
                  {source && statsOpen && (
-                  <div className="w-full lg:w-[300px] shrink-0">
+                  <div className="w-full lg:w-[300px] shrink-0 lg:sticky lg:top-24">
                     <SvgInfoPanel
               source={source}
               fileSize={svgFileSize}
@@ -721,7 +721,7 @@ export function SvgToPngPanel({ initialSvgContent, initialName, initialPreviewUr
                 </div>
 
                  {source && statsOpen && (
-                  <div className="w-full lg:w-[300px] shrink-0">
+                  <div className="w-full lg:w-[300px] shrink-0 lg:sticky lg:top-24">
                     <SvgResultStats
               outW={outW}
               outH={outH}
