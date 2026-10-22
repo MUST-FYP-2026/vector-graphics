@@ -381,7 +381,7 @@ export function SvgToPngPanel({ initialSvgContent, initialName, initialPreviewUr
             }`}
           >
             <input {...getInputProps()} />
-            <div className="py-16 px-6">
+            <div className="py-10 px-4 md:py-16 md:px-6">
               {svgPreviewUrl || initialPreviewUrl ? (
                 <div
                   className="relative"

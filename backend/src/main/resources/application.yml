@@ -6,10 +6,10 @@ server:
     min-response-size: 1024
 
 spring:
-  application:
-    name: vector-graphics-backend
   profiles:
     active: dev
+  application:
+    name: vector-graphics-backend
   servlet:
     multipart:
       max-file-size: 50MB
