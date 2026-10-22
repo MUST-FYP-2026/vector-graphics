@@ -302,8 +302,9 @@ function AdvSlider({
   label: string; hint?: string; min: number; max: number; step?: number;
   value: number; onChange: (v: number) => void;
 }) {
+  const pct = max > min ? ((value - min) / (max - min)) * 100 : 0;
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex items-center gap-4">
       <div className="w-[150px] shrink-0">
         <div className="text-xs text-white/80">{label}</div>
         {hint && <div className="text-[10px] text-white/35 mt-0.5 leading-tight">{hint}</div>}
@@ -312,35 +313,60 @@ function AdvSlider({
         type="range"
         min={min} max={max} step={step} value={value}
         onChange={(e) => onChange(Number(e.target.value))}
-        className="flex-1 accent-[#f9cf00] cursor-pointer"
+        style={{
+          // 已选区间用品牌黄填充，未选区间保持淡白，避免整条轨道都是高饱和黄
+          background: `linear-gradient(to right, rgba(249,207,0,0.85) ${pct}%, rgba(255,255,255,0.10) ${pct}%)`,
+        }}
+        className="flex-1 h-[3px] rounded-full appearance-none cursor-pointer
+          [&::-webkit-slider-thumb]:appearance-none
+          [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:h-3
+          [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-[#f9cf00]
+          [&::-webkit-slider-thumb]:cursor-pointer
+          [&::-webkit-slider-thumb]:transition-transform
+          [&::-webkit-slider-thumb]:shadow-[0_0_0_3px_rgba(249,207,0,0.12)]
+          [&::-webkit-slider-thumb]:hover:scale-125
+          [&::-moz-range-thumb]:w-3 [&::-moz-range-thumb]:h-3
+          [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0
+          [&::-moz-range-thumb]:bg-[#f9cf00] [&::-moz-range-thumb]:cursor-pointer
+          [&::-moz-range-track]:bg-transparent"
       />
-      <span className="w-12 text-right text-xs text-[#f9cf00] font-medium">{value}</span>
+      <span className="w-11 text-right text-xs font-mono text-[#f9cf00] tabular-nums">{value}</span>
     </div>
   );
 }
 
-/** 高级设置 · 下拉行 */
-function AdvSelect({
+/** 高级设置 · 分段选择（选项少，胶囊组比原生下拉更贴合整体风格） */
+function AdvSegmented({
   label, hint, value, options, onChange,
 }: {
   label: string; hint?: string; value: string;
   options: { value: string; label: string }[]; onChange: (v: string) => void;
 }) {
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex items-center gap-4">
       <div className="w-[150px] shrink-0">
         <div className="text-xs text-white/80">{label}</div>
         {hint && <div className="text-[10px] text-white/35 mt-0.5 leading-tight">{hint}</div>}
       </div>
-      <select
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="bg-white/5 border border-white/10 rounded-lg px-2 py-1 text-xs text-white/80 outline-none focus:border-[#f9cf00]/50"
-      >
-        {options.map((o) => (
-          <option key={o.value} value={o.value} className="bg-[#15161a]">{o.label}</option>
-        ))}
-      </select>
+      <div className="inline-flex rounded-full bg-white/[0.03] border border-white/10 p-0.5">
+        {options.map((o) => {
+          const active = o.value === value;
+          return (
+            <button
+              key={o.value}
+              type="button"
+              onClick={() => onChange(o.value)}
+              className={`px-3 py-1 rounded-full text-xs border transition-colors ${
+                active
+                  ? 'bg-[#f9cf00]/15 border-[#f9cf00]/40 text-[#f9cf00]'
+                  : 'border-transparent text-white/60 hover:text-white'
+              }`}
+            >
+              {o.label}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -365,7 +391,7 @@ function AdvancedSettings({
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex items-center gap-1.5 text-xs text-white/50 hover:text-white transition-colors"
+        className="inline-flex items-center gap-1.5 -ml-2.5 px-2.5 py-1 rounded-lg text-xs text-white/50 hover:text-white/90 hover:bg-white/5 transition-colors"
       >
         <SlidersHorizontal className="w-3.5 h-3.5" />
         高级设置
@@ -378,7 +404,7 @@ function AdvancedSettings({
       </button>
 
       {open && (
-        <div className="mt-3 p-4 rounded-xl bg-white/5 border border-white/10 space-y-3">
+        <div className="mt-2 p-4 rounded-xl bg-white/[0.03] border border-white/10 space-y-3.5">
           {engine === 'vtracer' ? (
             <>
               <AdvSlider
@@ -393,7 +419,7 @@ function AdvancedSettings({
                 value={vtracer.path_precision ?? VTRACER_ADVANCED_DEFAULTS.path_precision}
                 onChange={(v) => onChangeVtracer({ ...vtracer, path_precision: v })}
               />
-              <AdvSelect
+              <AdvSegmented
                 label="输出模式" hint="贝塞尔曲线或多边形"
                 value={vtracer.mode ?? VTRACER_ADVANCED_DEFAULTS.mode}
                 options={[
@@ -403,7 +429,7 @@ function AdvancedSettings({
                 ]}
                 onChange={(v) => onChangeVtracer({ ...vtracer, mode: v as VtracerAdvanced['mode'] })}
               />
-              <AdvSelect
+              <AdvSegmented
                 label="图层模式" hint="镂空适合图标，文件更小"
                 value={vtracer.hierarchical ?? VTRACER_ADVANCED_DEFAULTS.hierarchical}
                 options={[
@@ -412,7 +438,7 @@ function AdvancedSettings({
                 ]}
                 onChange={(v) => onChangeVtracer({ ...vtracer, hierarchical: v as VtracerAdvanced['hierarchical'] })}
               />
-              <AdvSelect
+              <AdvSegmented
                 label="颜色模式" hint="黑白适合 Logo，输出更干净"
                 value={vtracer.colormode ?? VTRACER_ADVANCED_DEFAULTS.colormode}
                 options={[
@@ -456,7 +482,7 @@ function AdvancedSettings({
               <button
                 type="button"
                 onClick={onReset}
-                className="inline-flex items-center gap-1.5 text-xs text-white/50 hover:text-white transition-colors"
+                className="inline-flex items-center gap-1.5 -ml-2 px-2 py-0.5 rounded-lg text-xs text-white/50 hover:text-white/90 hover:bg-white/5 transition-colors"
               >
                 <RefreshCw className="w-3 h-3" /> 恢复预设
               </button>
