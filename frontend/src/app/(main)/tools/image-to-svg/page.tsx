@@ -21,7 +21,7 @@ import { preloadImage } from '@/lib/utils/preload';
 import { MIN_PROGRESS_MS, PROGRESS_FINISH_BUFFER_MS } from '@/lib/constants';
 import { useAuthStore } from '@/stores/auth-store';
 import type { ConvertResponse } from '@/types/api';
-import { ImagePlus, FolderUp, Download, X, ArrowRight, Loader2, ZoomIn, RefreshCw, Sparkles, Clock, StopCircle, Check, FileImage } from 'lucide-react';
+import { ImagePlus, FolderUp, Download, X, ArrowRight, Loader2, ZoomIn, RefreshCw, Sparkles, Clock, StopCircle, Check, FileImage, SlidersHorizontal, ChevronDown } from 'lucide-react';
 import { SvgToPngPanel } from '@/components/svg-to-png-panel';
 import { SaveNameDialog } from '@/components/save-name-dialog';
 import { commitFile } from '@/lib/api/files';
@@ -79,6 +79,34 @@ const MODES = {
     },
   },
 } as const;
+
+/**
+ * VTracer 高级参数的服务端默认值（不传时服务端即按这些值执行）。
+ * 前端只在用户改动后才写入 params，未改动则沿用服务端默认，行为完全等价。
+ */
+const VTRACER_ADVANCED_DEFAULTS = {
+  corner_threshold: 60,
+  path_precision: 3,
+  mode: 'spline',
+  hierarchical: 'stacked',
+  colormode: 'color',
+} as const;
+
+type VtracerAdvanced = Partial<{
+  corner_threshold: number;
+  path_precision: number;
+  mode: 'spline' | 'polygon' | 'none';
+  hierarchical: 'stacked' | 'cutout';
+  colormode: 'color' | 'binary';
+}>;
+
+/** SuperSVG 高级参数：均为档位已有或服务端未暴露的项 */
+type SupersvgAdvanced = Partial<{
+  path_num: number;
+  optimize_iter: number;
+  refine_paths_per_segment: number;
+  refine_batch_size: number;
+}>;
 
 type ModeKey = keyof typeof MODES;
 const MODE_KEYS: ModeKey[] = ['standard', 'high', 'ultra'];
@@ -235,6 +263,179 @@ function SupersvgModeSelector({
   );
 }
 
+/** 高级设置 · 滑块行 */
+function AdvSlider({
+  label, hint, min, max, step = 1, value, onChange,
+}: {
+  label: string; hint?: string; min: number; max: number; step?: number;
+  value: number; onChange: (v: number) => void;
+}) {
+  return (
+    <div className="flex items-center gap-3">
+      <div className="w-[150px] shrink-0">
+        <div className="text-xs text-white/80">{label}</div>
+        {hint && <div className="text-[10px] text-white/35 mt-0.5 leading-tight">{hint}</div>}
+      </div>
+      <input
+        type="range"
+        min={min} max={max} step={step} value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+        className="flex-1 accent-[#f9cf00] cursor-pointer"
+      />
+      <span className="w-12 text-right text-xs text-[#f9cf00] font-medium">{value}</span>
+    </div>
+  );
+}
+
+/** 高级设置 · 下拉行 */
+function AdvSelect({
+  label, hint, value, options, onChange,
+}: {
+  label: string; hint?: string; value: string;
+  options: { value: string; label: string }[]; onChange: (v: string) => void;
+}) {
+  return (
+    <div className="flex items-center gap-3">
+      <div className="w-[150px] shrink-0">
+        <div className="text-xs text-white/80">{label}</div>
+        {hint && <div className="text-[10px] text-white/35 mt-0.5 leading-tight">{hint}</div>}
+      </div>
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="bg-white/5 border border-white/10 rounded-lg px-2 py-1 text-xs text-white/80 outline-none focus:border-[#f9cf00]/50"
+      >
+        {options.map((o) => (
+          <option key={o.value} value={o.value} className="bg-[#15161a]">{o.label}</option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+/** 高级设置折叠面板：仅记录用户改动过的项，可一键恢复预设 */
+function AdvancedSettings({
+  engine, vtracer, supersvg, supersvgBase, onChangeVtracer, onChangeSupersvg, onReset,
+}: {
+  engine: ConvertEngine;
+  vtracer: VtracerAdvanced;
+  supersvg: SupersvgAdvanced;
+  supersvgBase: { path_num: number; optimize_iter: number; refine_paths_per_segment: number };
+  onChangeVtracer: (v: VtracerAdvanced) => void;
+  onChangeSupersvg: (v: SupersvgAdvanced) => void;
+  onReset: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const customCount = Object.keys(vtracer).length + Object.keys(supersvg).length;
+
+  return (
+    <div className="mt-3">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="inline-flex items-center gap-1.5 text-xs text-white/50 hover:text-white transition-colors"
+      >
+        <SlidersHorizontal className="w-3.5 h-3.5" />
+        高级设置
+        {customCount > 0 && (
+          <span className="px-1.5 py-0.5 rounded-full bg-[#f9cf00]/15 border border-[#f9cf00]/40 text-[#f9cf00] text-[10px]">
+            已自定义 {customCount} 项
+          </span>
+        )}
+        <ChevronDown className={`w-3.5 h-3.5 transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+
+      {open && (
+        <div className="mt-3 p-4 rounded-xl bg-white/5 border border-white/10 space-y-3">
+          {engine === 'vtracer' ? (
+            <>
+              <AdvSlider
+                label="角点阈值" hint="越低越贴合轮廓细节，越高越平滑"
+                min={0} max={180}
+                value={vtracer.corner_threshold ?? VTRACER_ADVANCED_DEFAULTS.corner_threshold}
+                onChange={(v) => onChangeVtracer({ ...vtracer, corner_threshold: v })}
+              />
+              <AdvSlider
+                label="坐标精度" hint="小数位数，调低显著减小体积"
+                min={0} max={8}
+                value={vtracer.path_precision ?? VTRACER_ADVANCED_DEFAULTS.path_precision}
+                onChange={(v) => onChangeVtracer({ ...vtracer, path_precision: v })}
+              />
+              <AdvSelect
+                label="输出模式" hint="贝塞尔曲线或多边形"
+                value={vtracer.mode ?? VTRACER_ADVANCED_DEFAULTS.mode}
+                options={[
+                  { value: 'spline', label: '贝塞尔曲线' },
+                  { value: 'polygon', label: '多边形' },
+                  { value: 'none', label: '不做平滑' },
+                ]}
+                onChange={(v) => onChangeVtracer({ ...vtracer, mode: v as VtracerAdvanced['mode'] })}
+              />
+              <AdvSelect
+                label="图层模式" hint="镂空适合图标，文件更小"
+                value={vtracer.hierarchical ?? VTRACER_ADVANCED_DEFAULTS.hierarchical}
+                options={[
+                  { value: 'stacked', label: '堆叠' },
+                  { value: 'cutout', label: '镂空' },
+                ]}
+                onChange={(v) => onChangeVtracer({ ...vtracer, hierarchical: v as VtracerAdvanced['hierarchical'] })}
+              />
+              <AdvSelect
+                label="颜色模式" hint="黑白适合 Logo，输出更干净"
+                value={vtracer.colormode ?? VTRACER_ADVANCED_DEFAULTS.colormode}
+                options={[
+                  { value: 'color', label: '彩色' },
+                  { value: 'binary', label: '黑白' },
+                ]}
+                onChange={(v) => onChangeVtracer({ ...vtracer, colormode: v as VtracerAdvanced['colormode'] })}
+              />
+            </>
+          ) : (
+            <>
+              <AdvSlider
+                label="路径数" hint="决定超像素段数（÷64），最有效"
+                min={100} max={5000} step={100}
+                value={supersvg.path_num ?? supersvgBase.path_num}
+                onChange={(v) => onChangeSupersvg({ ...supersvg, path_num: v })}
+              />
+              <AdvSlider
+                label="微调迭代" hint="每次迭代=一次完整渲染，很耗时"
+                min={0} max={200} step={10}
+                value={supersvg.optimize_iter ?? supersvgBase.optimize_iter}
+                onChange={(v) => onChangeSupersvg({ ...supersvg, optimize_iter: v })}
+              />
+              <AdvSlider
+                label="refine 路径数" hint="路径数较大时基本不生效"
+                min={1} max={64}
+                value={supersvg.refine_paths_per_segment ?? supersvgBase.refine_paths_per_segment}
+                onChange={(v) => onChangeSupersvg({ ...supersvg, refine_paths_per_segment: v })}
+              />
+              <AdvSlider
+                label="推理批大小" hint="只影响显存与速度，不影响质量"
+                min={1} max={256} step={16}
+                value={supersvg.refine_batch_size ?? 64}
+                onChange={(v) => onChangeSupersvg({ ...supersvg, refine_batch_size: v })}
+              />
+            </>
+          )}
+
+          {customCount > 0 && (
+            <div className="pt-3 border-t border-white/10">
+              <button
+                type="button"
+                onClick={onReset}
+                className="inline-flex items-center gap-1.5 text-xs text-white/50 hover:text-white transition-colors"
+              >
+                <RefreshCw className="w-3 h-3" /> 恢复预设
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function ImageToSvgPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -258,6 +459,9 @@ export default function ImageToSvgPage() {
   // 矢量化引擎：vtracer（本机 CPU） / supersvg（云机 GPU）
   const [engine, setEngine] = useState<ConvertEngine>('vtracer');
   const [svgMode, setSvgMode] = useState<SupersvgModeKey>('normal');
+  // 高级设置：只记录用户改动过的项，未改动则不传（沿用服务端默认）
+  const [advVtracer, setAdvVtracer] = useState<VtracerAdvanced>({});
+  const [advSupersvg, setAdvSupersvg] = useState<SupersvgAdvanced>({});
   const [gpuStatus, setGpuStatus] = useState<'checking' | 'online' | 'offline'>('checking');
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string>('');
@@ -403,10 +607,15 @@ export default function ImageToSvgPage() {
           ? await convertImageSuperSvg(
               file,
               // SuperSVG 参数由服务端 SuperSvgParams 校验（后端原样透传）
-              { ...SUPERSVG_MODES[svgMode].params },
+              { ...SUPERSVG_MODES[svgMode].params, ...advSupersvg },
               controller.signal
             )
-          : await convertImage(file, MODES[mode].params, controller.signal);
+          : await convertImage(
+              file,
+              // VTracer 同样原样透传；高级项仅在用户改动后写入，未改动不影响默认行为
+              { ...MODES[mode].params, ...advVtracer },
+              controller.signal
+            );
       if (res.status === 'success' && res.originalUrl && res.svgUrl) {
         // 先预加载两张图
         try {
@@ -613,9 +822,10 @@ export default function ImageToSvgPage() {
                   <div className="flex items-center gap-3 flex-wrap">
                     <EngineSelector value={engine} onChange={setEngine} />
                     {engine === 'vtracer' ? (
-                      <ModeSelector value={mode} onChange={setMode} />
+                      // 切换档位即回到该档位的预设，清空高级自定义
+                      <ModeSelector value={mode} onChange={(v) => { setMode(v); setAdvVtracer({}); }} />
                     ) : (
-                      <SupersvgModeSelector value={svgMode} onChange={setSvgMode} />
+                      <SupersvgModeSelector value={svgMode} onChange={(v) => { setSvgMode(v); setAdvSupersvg({}); }} />
                     )}
                   </div>
                   <div className="flex items-center gap-4 ml-auto">
@@ -648,6 +858,15 @@ export default function ImageToSvgPage() {
                     )}
                   </div>
                 )}
+                <AdvancedSettings
+                  engine={engine}
+                  vtracer={advVtracer}
+                  supersvg={advSupersvg}
+                  supersvgBase={SUPERSVG_MODES[svgMode].params}
+                  onChangeVtracer={setAdvVtracer}
+                  onChangeSupersvg={setAdvSupersvg}
+                  onReset={() => (engine === 'vtracer' ? setAdvVtracer({}) : setAdvSupersvg({}))}
+                />
                 {error && <div className="mt-4 px-4 py-3 rounded-lg bg-red-500/10 border border-red-500/20 text-sm text-red-400">{error}</div>}
               </div>
             </div>

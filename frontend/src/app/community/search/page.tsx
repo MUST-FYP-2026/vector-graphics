@@ -94,6 +94,7 @@ export default function SearchPage() {
 function SearchContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const communityVersion = useCommunityRefresh((s) => s.version);
   const initialQ = searchParams.get('q') || '';
 
   const [query, setQuery] = useState(initialQ);
