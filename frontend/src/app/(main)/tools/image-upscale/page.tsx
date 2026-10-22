@@ -14,7 +14,6 @@ import { commitFile, getMyFiles } from '@/lib/api/files';
 import { upscaleImage } from '@/lib/api/upscale';
 import { assetUrl } from '@/lib/api/client';
 import { downloadFile } from '@/lib/utils';
-import { preloadImage } from '@/lib/utils/preload';
 import { useGenerationProgress } from '@/hooks/use-generation-progress';
 import { useAuthStore } from '@/stores/auth-store';
 import type { UpscaleResponse } from '@/types/api';
@@ -170,12 +169,10 @@ export default function ImageUpscalePage() {
     try {
       const res = await upscaleImage(file, mode, controller.signal);
       if (res.status === 'success' && res.originalUrl && res.resultUrl) {
-        try {
-          await Promise.all([preloadImage(assetUrl(res.originalUrl)), preloadImage(assetUrl(res.resultUrl))]);
-        } catch (err) { console.warn('预加载失败', err); }
+        // 移除了 preloadImage，直接交给 img 标签加载
         await genProgress.complete();
         setResult(res);
-        genProgress.close();
+        // genProgress.close(); 等待图片渲染完成后再关闭
         setLoading(false);
       } else {
         setError(res.message || '超分失败');
@@ -357,7 +354,14 @@ export default function ImageUpscalePage() {
                   </div>
                   <div className="flex items-center gap-3">
                     
-                    <button onClick={clearAll} className="text-sm text-[#f2f2f2]/50 hover:text-[#f2f2f2] transition-colors flex items-center gap-1.5">
+                    <button 
+  onClick={(e) => { e.stopPropagation(); setResult(null); if (!statsOpen) setStatsOpen(true); }} 
+  disabled={loading} 
+  className="text-sm text-[#f9cf00]/80 hover:text-[#f9cf00] transition-colors flex items-center gap-1.5 font-medium mr-2"
+>
+  {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />} 重新超分
+</button>
+<button onClick={clearAll} className="text-sm text-[#f2f2f2]/50 hover:text-[#f2f2f2] transition-colors flex items-center gap-1.5">
                       <RefreshCw className="w-3.5 h-3.5" /> 处理新图片
                     </button>
                   </div>
@@ -375,7 +379,7 @@ export default function ImageUpscalePage() {
                   <div className="flex flex-col">
                     <p className="text-sm text-[#f2f2f2]/50 mb-3">超分后</p>
                     <div className="relative rounded-xl overflow-hidden border border-white/10 bg-white/5 cursor-zoom-in group" style={{ aspectRatio: '16 / 9' }} onClick={() => openViewer(assetUrl(result.resultUrl)!, assetUrl(result.resultUrl)!)}>
-                      <img src={assetUrl(result.resultUrl)} alt="超分后" decoding="async" className="absolute inset-0 w-full h-full object-contain p-2 pointer-events-none select-none" />
+                      <img src={assetUrl(result.resultUrl)}  alt="超分后" decoding="async" className="absolute inset-0 w-full h-full object-contain p-2 pointer-events-none select-none"  onLoad={() => genProgress.close()} />
                       <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100"><ZoomIn className="w-6 h-6" /></div>
                     </div>
                   </div>
@@ -417,7 +421,7 @@ export default function ImageUpscalePage() {
                 </div>
 
                 {statsOpen && (
-                  <div className="w-full lg:w-[300px] shrink-0">
+                  <div className="w-full lg:w-[300px] shrink-0 lg:sticky lg:top-24">
                     <ResultStats
                     result={result}
                     variant="bitmap"
