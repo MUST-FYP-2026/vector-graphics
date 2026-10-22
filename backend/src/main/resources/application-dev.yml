@@ -57,7 +57,7 @@ app:
     timeout-ms: 300000
   supersvg:
     base-url: ${SUPERSVG_URL:http://localhost:8002}
-    timeout-ms: 1800000
+    timeout-ms: 3600000
     health-timeout-ms: 5000
   storage:
     type: local

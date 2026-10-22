@@ -24,8 +24,12 @@ export interface UseGenerationProgressResult {
   progress: number;
   /** 是否显示进度层（对应原 showProgress） */
   visible: boolean;
-  /** 启动进度条（异步：先隐藏 50ms 再显示，让 ParticleProgress 重新挂载） */
-  start: () => Promise<void>;
+  /**
+   * 启动进度条（异步：先隐藏 50ms 再显示，让 ParticleProgress 重新挂载）。
+   * 可传 estimateSec（预估总耗时，秒）：传了则按它线性爬升到软上限，
+   * 适合分钟级任务（如 SuperSVG 20-35 分钟）；不传则沿用内部分段曲线。
+   */
+  start: (opts?: { estimateSec?: number }) => Promise<void>;
   /** 完成：等 minMs 保底 → 100 → 等 finishBufferMs。返回后调用方 setResult */
   complete: () => Promise<void>;
   /** 关闭：无论成功重组完成 / 失败 / 取消，都调它 */
@@ -64,6 +68,8 @@ export function useGenerationProgress(
   const [visible, setVisible] = useState(false);
   const startTimeRef = useRef(0);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  /** 本轮任务的预估总耗时（秒）；>0 时按它线性推进，0 表示用分段曲线 */
+  const estimateSecRef = useRef(0);
 
   const clearTimer = useCallback(() => {
     if (timerRef.current) {
@@ -72,10 +78,11 @@ export function useGenerationProgress(
     }
   }, []);
 
-  const start = useCallback(async () => {
+  const start = useCallback(async (startOpts?: { estimateSec?: number }) => {
     setProgress(0);
     setVisible(false);
     clearTimer();
+    estimateSecRef.current = startOpts?.estimateSec ?? 0;
     // 让 React 卸载进度层，再重新挂载 ParticleProgress（重置内部粒子状态）
     await new Promise((r) => setTimeout(r, 50));
     setVisible(true);
@@ -85,6 +92,11 @@ export function useGenerationProgress(
         if (p >= 99.9) return 99.9;
         const elapsed = Date.now() - startTimeRef.current;
         
+        // 传了预估耗时：按它线性爬到软上限，分钟级任务也能平滑推进
+        if (estimateSecRef.current > 0) {
+          return Math.min(softCeiling, (elapsed / (estimateSecRef.current * 1000)) * softCeiling);
+        }
+
         if (elapsed < 5000) {
           // 前 5 秒：快速到 50%
           return Math.min(50, (elapsed / 5000) * 50);
