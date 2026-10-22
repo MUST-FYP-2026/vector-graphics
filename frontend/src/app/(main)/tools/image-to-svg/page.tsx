@@ -17,7 +17,6 @@ import {
 import { getMyFiles } from '@/lib/api/files';
 import { assetUrl } from '@/lib/api/client';
 import { downloadFile } from '@/lib/utils';
-import { preloadImage } from '@/lib/utils/preload';
 import { useGenerationProgress } from '@/hooks/use-generation-progress';
 import { useAuthStore } from '@/stores/auth-store';
 import type { ConvertResponse } from '@/types/api';
@@ -238,6 +237,9 @@ export default function ImageToSvgPage() {
   const [saved, setSaved] = useState(false);
   const token = useAuthStore((s) => s.token);
   const [mode, setMode] = useState<ModeKey>('standard');
+  const [customParams, setCustomParams] = useState<Record<string, number>>({ ...MODES['standard'].params });
+  const [isCustomMode, setIsCustomMode] = useState(false);
+  const [usePreprocess, setUsePreprocess] = useState(false);
   // 矢量化引擎：vtracer（本机 CPU） / supersvg（云机 GPU）
   const [engine, setEngine] = useState<ConvertEngine>('vtracer');
   const [svgMode, setSvgMode] = useState<SupersvgModeKey>('normal');
@@ -383,15 +385,12 @@ export default function ImageToSvgPage() {
               { path_num: SUPERSVG_MODES[svgMode].path_num },
               controller.signal
             )
-          : await convertImage(file, MODES[mode].params, controller.signal);
+          : await convertImage(file, { ...(isCustomMode ? customParams : MODES[mode].params), use_preprocess: usePreprocess }, controller.signal);
       if (res.status === 'success' && res.originalUrl && res.svgUrl) {
-        // 先预加载两张图
-        try {
-          await Promise.all([preloadImage(assetUrl(res.originalUrl)), preloadImage(assetUrl(res.svgUrl))]);
-        } catch (err) { console.warn('预加载失败', err); }
+        // 移除了 preloadImage，直接交给 img 标签去加载，避免大文件 fetch 超时和 CORS 报错
         await genProgress.complete();
         setResult(res);
-        genProgress.close();
+        // genProgress.close(); 等待图片渲染完成后再关闭
         setLoading(false);
       } else {
         setError(res.message || '转换失败');
@@ -558,9 +557,7 @@ export default function ImageToSvgPage() {
                   <div className="flex items-center justify-between gap-4 flex-wrap">
                     <div className="flex items-center gap-3 flex-wrap">
                       <div className="w-full md:w-auto"><EngineSelector value={engine} onChange={setEngine} /></div>
-                      {engine === 'vtracer' ? (
-                        <ModeSelector value={mode} onChange={setMode} />
-                      ) : (
+                      {engine === 'supersvg' && (
                         <div className="w-full md:w-auto"><SupersvgModeSelector value={svgMode} onChange={setSvgMode} /></div>
                       )}
                     </div>
@@ -602,7 +599,25 @@ export default function ImageToSvgPage() {
                 engine={engine}
                 modeLabel={engine === 'supersvg' ? SUPERSVG_MODES[svgMode].label : MODES[mode].label}
                 estimate={engine === 'supersvg' ? SUPERSVG_MODES[svgMode].estimate : MODES[mode].estimate}
-                params={engine === 'supersvg' ? { path_num: SUPERSVG_MODES[svgMode].path_num } : MODES[mode].params}
+                params={engine === 'supersvg' ? { path_num: SUPERSVG_MODES[svgMode].path_num } : undefined}
+                mode={mode}
+                modes={MODES}
+                onModeChange={(v) => {
+                  setMode(v as ModeKey);
+                  setCustomParams({ ...MODES[v as ModeKey].params });
+                  setIsCustomMode(false);
+                }}
+                usePreprocess={usePreprocess}
+                onTogglePreprocess={setUsePreprocess}
+                customParams={engine === 'vtracer' ? customParams : undefined}
+                onParamChange={(k, v) => {
+                  setCustomParams(prev => ({ ...prev, [k]: v }));
+                  setIsCustomMode(true);
+                }}
+                onResetParams={() => {
+                  setCustomParams({ ...MODES[mode].params });
+                  setIsCustomMode(false);
+                }}
               />
             </div>
           ) : (
@@ -615,7 +630,14 @@ export default function ImageToSvgPage() {
                   </div>
                   <div className="flex items-center gap-3">
                     
-                    <button onClick={clearAll} className="text-sm text-[#f2f2f2]/50 hover:text-[#f2f2f2] transition-colors flex items-center gap-1.5">
+                    <button 
+  onClick={(e) => { e.stopPropagation(); setResult(null); if (!statsOpen) setStatsOpen(true); }} 
+  disabled={loading} 
+  className="text-sm text-[#f9cf00]/80 hover:text-[#f9cf00] transition-colors flex items-center gap-1.5 font-medium mr-2"
+>
+  {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />} 重新转换
+</button>
+<button onClick={clearAll} className="text-sm text-[#f2f2f2]/50 hover:text-[#f2f2f2] transition-colors flex items-center gap-1.5">
                       <RefreshCw className="w-3.5 h-3.5" /> 转换新图片
                     </button>
                   </div>
@@ -633,7 +655,12 @@ export default function ImageToSvgPage() {
                   <div className="flex flex-col">
                     <p className="text-sm text-[#f2f2f2]/50 mb-3">SVG</p>
                     <div className="relative rounded-xl overflow-hidden border border-white/10 bg-white/5 cursor-zoom-in group" style={{ aspectRatio: '16 / 9' }} onClick={() => openViewer(assetUrl(result.svgUrl)!, assetUrl(result.svgUrl)!)}>
-                      <img src={assetUrl(result.svgUrl)} alt="SVG" decoding="async" className="absolute inset-0 w-full h-full object-contain p-2 pointer-events-none select-none" />
+                      <img src={assetUrl(result.svgUrl)}  
+                        alt="SVG" 
+                        decoding="async" 
+                        
+                        className="absolute inset-0 w-full h-full object-contain p-2 pointer-events-none select-none" 
+                       onLoad={() => genProgress.close()} />
                       <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100"><ZoomIn className="w-6 h-6" /></div>
                     </div>
                   </div>
@@ -675,7 +702,7 @@ export default function ImageToSvgPage() {
                 </div>
 
                 {statsOpen && (
-                  <div className="w-full lg:w-[300px] shrink-0">
+                  <div className="w-full lg:w-[300px] shrink-0 lg:sticky lg:top-24">
                     <ResultStats
                     result={result}
                     file={file}
@@ -705,7 +732,9 @@ export default function ImageToSvgPage() {
           </div>
           <div className="mt-6 text-center">
             <p className="text-lg font-medium text-white mb-2">生成中... {Math.floor(genProgress.progress)}%</p>
-            <p className="text-sm text-white/40 mb-4">{MODES[mode].label}模式 · 预计 {MODES[mode].estimate.replace('约 ', '')}</p>
+            <p className="text-sm text-white/40 mb-4">
+              {genProgress.progress > 90 ? "正在生成最后细节，请稍候…" : `${MODES[mode].label}模式 · 预计 ${MODES[mode].estimate.replace('约 ', '')}`}
+            </p>
             <button
               onClick={handleCancel}
               className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-white/10 border border-white/15 text-white/80 hover:bg-white/15 transition-colors text-sm"
