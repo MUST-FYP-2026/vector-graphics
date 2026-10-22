@@ -823,7 +823,7 @@ function NewConvFilePicker({
           ) : (
             <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
               {files.map((f) => {
-                const src = f.thumbnailUrl || f.svgUrl || f.originalUrl;
+                const src = f.thumbnailUrl || f.originalUrl;
                 return (
                   <button
                     key={f.id}
@@ -911,7 +911,7 @@ const FileCard = memo(function FileCard({
         <ThumbnailImage
           src={imgSrc}
           alt={file.name}
-          fallbackSrc={file.svgUrl ? assetUrl(file.svgUrl) : assetUrl(file.originalUrl)}
+          fallbackSrc={file.originalUrl ? assetUrl(file.originalUrl) : undefined}
           className={`w-full h-full object-contain cursor-zoom-in transition-all group-hover:scale-[1.02] ${isMenuOpen ? 'opacity-30' : ''}`}
           onClick={() => onOpenViewer(file)}
         />

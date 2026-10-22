@@ -85,7 +85,7 @@ public class ThumbnailService {
             byte[] srcBytes = readFromStorage(srcUrl);
             if (srcBytes == null || srcBytes.length == 0) return;
             // 只跳过真正的极小文件（缩略图没意义）；其余一律生成
-            if (srcBytes.length < MIN_SIZE) {
+            if (!isSvg && srcBytes.length < MIN_SIZE) {
                 log.debug("源文件过小，跳过缩略图: fileId={}, srcSize={}", file.getId(), srcBytes.length);
                 return;
             }
@@ -137,7 +137,7 @@ public class ThumbnailService {
         try {
             byte[] srcBytes = readFromStorage(srcUrl);
             if (srcBytes == null || srcBytes.length == 0) return false;
-            if (srcBytes.length < MIN_SIZE) {
+            if (!isSvg && srcBytes.length < MIN_SIZE) {
                 log.debug("源文件过小，跳过缩略图: fileId={}, srcSize={}", file.getId(), srcBytes.length);
                 return false;
             }
