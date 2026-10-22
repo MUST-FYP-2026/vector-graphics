@@ -862,6 +862,14 @@ export default function PostDetailPage() {
               {/* 大图 */}
               <div className="relative rounded-xl bg-black/30 overflow-hidden mb-4">
                 <div className="relative aspect-[16/9] flex items-center justify-center">
+                  {currentImg?.thumbnailUrl && (
+                    <img
+                      src={assetUrl(currentImg.thumbnailUrl)}
+                      alt=""
+                      aria-hidden
+                      className="absolute inset-0 w-full h-full object-contain opacity-90"
+                    />
+                  )}
                   {currentImgUrl && (
                     <>
                       <img
@@ -870,7 +878,7 @@ export default function PostDetailPage() {
                         alt={currentImg?.name || post.title}
                         onLoad={() => setImageLoading(false)}
                         onError={() => setImageLoading(false)}
-                        className="max-w-full max-h-full object-contain cursor-zoom-in"
+                        className={`relative max-w-full max-h-full object-contain cursor-zoom-in transition-opacity duration-300 ${imageLoading ? 'opacity-0' : 'opacity-100'}`}
                         onClick={() => setViewerSrc(currentImgUrl)}
                       />
                       {imageLoading && (
@@ -918,7 +926,7 @@ export default function PostDetailPage() {
                           : 'border-white/10 hover:border-white/30 opacity-70 hover:opacity-100'
                       }`}
                     >
-                      <img src={assetUrl(f.url)} alt="" className="w-full h-full object-cover" loading="lazy" />
+                      <img src={assetUrl(f.thumbnailUrl || f.url)} alt="" className="w-full h-full object-cover" loading="lazy" />
                     </button>
                   ))}
                 </div>

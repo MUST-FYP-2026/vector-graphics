@@ -33,6 +33,9 @@ public class PostFile implements Serializable {
     /** 图片 URL 快照 */
     private String url;
 
+    /** 缩略图 URL 快照（优先用于列表/详情展示） */
+    private String thumbnailUrl;
+
     /** 格式快照：PNG / SVG 等 */
     private String format;
 
