@@ -1,5 +1,6 @@
 package com.svgplatform.modules.conversion.service;
 
+import com.svgplatform.common.util.SvgStatsUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.svgplatform.common.constant.ErrorCode;
 import com.svgplatform.common.util.SvgSanitizer;
@@ -39,7 +40,7 @@ import java.util.regex.Pattern;
 public class ConversionService {
 
     private static final Set<String> ALLOWED_FORMATS = Set.of("PNG", "JPEG", "JPG", "WEBP");
-    private static final long MAX_SIZE = 10 * 1024 * 1024L;
+    private static final long MAX_SIZE = 50 * 1024 * 1024L;
 
     private final FileMapper fileMapper;
     private final ConversionMapper conversionMapper;
@@ -122,9 +123,13 @@ public class ConversionService {
         conversionMapper.insert(conv);
 
         String svg;
+        long startMs = 0;
+        long endMs = 0;
         try {
             sseService.send(taskId, "progress", "{\"percent\":30,\"stage\":\"vectorizing\"}");
+            startMs = System.currentTimeMillis();
             svg = producer.produce(imageBytes, originalName, params);
+            endMs = System.currentTimeMillis();
         // 安全清洗：移除潜在 XSS 载体
         svg = SvgSanitizer.sanitize(svg);
         } catch (BusinessException e) {
@@ -137,8 +142,7 @@ public class ConversionService {
             resp.setConversionId(conv.getId());
             resp.setFileId(fileEntity.getId());
             resp.setStatus("failed");
-            resp.setMessage(e.getMessage());
-            return resp;
+            resp.setMessage(e.getMessage()); return resp;
         }
 
         sseService.send(taskId, "progress", "{\"percent\":80,\"stage\":\"saving\"}");
@@ -162,6 +166,17 @@ public class ConversionService {
         resp.setConversionId(conv.getId());
         resp.setFileId(fileEntity.getId());
         resp.setStatus("success");
+        
+        resp.setProcessTimeMs(endMs - startMs);
+        if (svg != null) {
+            resp.setFileSize(svg.getBytes(java.nio.charset.StandardCharsets.UTF_8).length);
+            if (svg.length() < 100 * 1024 * 1024) {
+                SvgStatsUtil.SvgStats svgStats = SvgStatsUtil.parse(svg);
+                resp.setPathCount(svgStats.pathCount);
+                resp.setNodeCount(svgStats.nodeCount);
+                resp.setColorCount(svgStats.colorCount);
+            }
+        }
         resp.setSvgUrl(svgUrl);
         resp.setOriginalUrl(fileEntity.getOriginalUrl());
         resp.setWidth(width);
@@ -202,7 +217,7 @@ public class ConversionService {
             throw new BusinessException("文件不能为空");
         }
         if (file.getSize() > MAX_SIZE) {
-            throw new BusinessException("文件超过 10MB");
+            throw new BusinessException("文件超过 50MB");
         }
         String name = file.getOriginalFilename();
         String ext = extractExt(name);
@@ -271,9 +286,12 @@ public class ConversionService {
         conversionMapper.insert(conv);
 
         byte[] upscaledBytes;
+        long upscaleStartMs = System.currentTimeMillis();
+        long upscaleEndMs = 0;
         try {
             sseService.send(taskId, "progress", "{\"percent\":30,\"stage\":\"upscaling\"}");
             upscaledBytes = esrganClient.upscale(imageBytes, originalName, model);
+            upscaleEndMs = System.currentTimeMillis();
         } catch (BusinessException e) {
             conv.setStatus("failed");
             conv.setErrorMessage(e.getMessage());
@@ -316,6 +334,8 @@ public class ConversionService {
         UpscaleResponse resp = new UpscaleResponse();
         resp.setFileId(fileEntity.getId());
         resp.setStatus("success");
+        resp.setProcessTimeMs(upscaleEndMs - upscaleStartMs);
+        resp.setFileSize(upscaledBytes.length);
         resp.setOriginalUrl(fileEntity.getOriginalUrl());
         resp.setResultUrl(upscaledUrl);
         resp.setWidth(width);

@@ -8,6 +8,7 @@ class VectorizeParams(BaseModel):
     mode: Literal["spline", "polygon", "none"] = Field(default="spline")
     filter_speckle: int = Field(default=4, ge=0, le=128)
     color_precision: int = Field(default=6, ge=1, le=8)
+    use_preprocess: bool = False
     layer_difference: int = Field(default=16, ge=0, le=255)
     corner_threshold: int = Field(default=60, ge=0, le=180)
     length_threshold: float = Field(default=4.0, ge=0.0, le=10.0)

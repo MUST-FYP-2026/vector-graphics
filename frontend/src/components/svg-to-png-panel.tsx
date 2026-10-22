@@ -7,26 +7,14 @@ import { svgToPng } from '@/lib/utils/svg-to-png';
 import { getMyFiles, savePng } from '@/lib/api/files';
 import { assetUrl } from '@/lib/api/client';
 import { downloadFile } from '@/lib/utils';
-import { MIN_PROGRESS_MS, PROGRESS_FINISH_BUFFER_MS } from '@/lib/constants';
+import { useGenerationProgress } from '@/hooks/use-generation-progress';
 import { ParticleProgress } from '@/components/particle-progress';
 import { SaveNameDialog } from '@/components/save-name-dialog';
+import { SvgInfoPanel, SvgResultStats } from '@/components/tools/image-info-panel';
 import { ImageViewer } from '@/components/image-viewer';
 import { IsolatedSvgPreview } from '@/components/isolated-svg-preview';
 import type { FileItem } from '@/types/api';
-import {
-  Upload,
-  Download,
-  Save,
-  FileImage,
-  Loader2,
-  X,
-  ZoomIn,
-  StopCircle,
-  ArrowRight,
-  Check,
-  Sparkles,
-  Clock,
-} from 'lucide-react';
+import { Upload, Download, Save, FileImage, Loader2, X, ZoomIn, StopCircle, ArrowRight, Check, Sparkles, Clock, PanelRightOpen, ChevronRight, ChevronLeft } from 'lucide-react';
 
 type SvgSource = {
   name: string;
@@ -131,8 +119,7 @@ export function SvgToPngPanel({ initialSvgContent, initialName, initialPreviewUr
   const [scale, setScale] = useState<ScaleValue>(1);
   const [stage, setStage] = useState<Stage>('idle');
   const [viewerSrc, setViewerSrc] = useState<string | null>(null);
-  const [progress, setProgress] = useState(0);
-  const progressTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const genProgress = useGenerationProgress({ rampMs: 1500, postRampMs: 3000, tickMs: 100 });
   const cancelledRef = useRef(false);
 
   // 生成结果
@@ -141,6 +128,7 @@ export function SvgToPngPanel({ initialSvgContent, initialName, initialPreviewUr
 
   // 保存相关
   const [saving, setSaving] = useState(false);
+  const [statsOpen, setStatsOpen] = useState(true);
   const [saved, setSaved] = useState(false);
   const [savedMsg, setSavedMsg] = useState('');
   const [dialogMode, setDialogMode] = useState<'download' | 'save' | null>(null);
@@ -221,22 +209,8 @@ export function SvgToPngPanel({ initialSvgContent, initialName, initialPreviewUr
     setMsg(null);
     setSaved(false);
     setSavedMsg('');
-    setProgress(0);
     setStage('generating');
-
-    const startTime = Date.now();
-    if (progressTimerRef.current) clearInterval(progressTimerRef.current);
-    progressTimerRef.current = setInterval(() => {
-      setProgress((p) => {
-        if (p >= 90) return 90;
-        const elapsed = Date.now() - startTime;
-        const target =
-          elapsed < 1500
-            ? (elapsed / 1500) * 60
-            : 60 + Math.min(30, ((elapsed - 1500) / 3000) * 30);
-        return Math.min(90, Math.max(p, target));
-      });
-    }, 100);
+    await genProgress.start();
 
     try {
       const blob = await svgToPng(source.content, {
@@ -252,36 +226,22 @@ export function SvgToPngPanel({ initialSvgContent, initialName, initialPreviewUr
       setPngBlob(blob);
       setPngUrl(url);
 
-      // 多重判定：
       // 1) 等图都加载完成
-      // 2) 等进度条动画至少播完 MIN_PROGRESS_MS
-      const imgReady = Promise.all([
+      await Promise.all([
         waitImageLoaded(svgPreviewUrl),
         waitImageLoaded(url),
       ]);
-      const minWait = new Promise((r) =>
-        setTimeout(r, Math.max(0, MIN_PROGRESS_MS - (Date.now() - startTime)))
-      );
-      await Promise.all([imgReady, minWait]);
-      if (cancelledRef.current) return;
+      if (cancelledRef.current) { genProgress.close(); return; }
 
-      setProgress(100);
-      await new Promise((r) => setTimeout(r, PROGRESS_FINISH_BUFFER_MS));
-      if (cancelledRef.current) return;
+      // 2) hook 内部处理：等 minMs → 100 → 等 finishBufferMs
+      await genProgress.complete();
+      if (cancelledRef.current) { genProgress.close(); return; }
 
-      if (progressTimerRef.current) {
-        clearInterval(progressTimerRef.current);
-        progressTimerRef.current = null;
-      }
       setStage('result');
-      setProgress(0);
+      genProgress.close();
     } catch (e) {
-      if (progressTimerRef.current) {
-        clearInterval(progressTimerRef.current);
-        progressTimerRef.current = null;
-      }
+      genProgress.close();
       setStage('idle');
-      setProgress(0);
       setMsg({
         type: 'err',
         text: e instanceof Error ? e.message : '生成失败',
@@ -291,11 +251,7 @@ export function SvgToPngPanel({ initialSvgContent, initialName, initialPreviewUr
 
   const handleCancel = () => {
     cancelledRef.current = true;
-    if (progressTimerRef.current) {
-      clearInterval(progressTimerRef.current);
-      progressTimerRef.current = null;
-    }
-    setProgress(0);
+    genProgress.close();
     setStage('idle');
   };
 
@@ -402,6 +358,12 @@ export function SvgToPngPanel({ initialSvgContent, initialName, initialPreviewUr
       }
     };
   }, [svgPreviewUrl]);
+  // 输入 SVG 的字节数（用于参数面板）
+  const svgFileSize = useMemo(
+    () => (source ? new Blob([source.content]).size : 0),
+    [source]
+  );
+
   // ==================== 渲染 ====================
 
   return (
@@ -409,7 +371,9 @@ export function SvgToPngPanel({ initialSvgContent, initialName, initialPreviewUr
       {viewerSrc && <ImageViewer src={viewerSrc} onClose={() => setViewerSrc(null)} />}
       {/* ========== 阶段 1：上传 ========== */}
       {stage === 'idle' && (
-        <div className="glass-card rounded-2xl">
+        <div className="flex flex-col lg:flex-row gap-6 items-start relative">
+        <div className="flex-1 min-w-0 glass-card rounded-2xl relative">
+          
           <div
             {...getRootProps()}
             className={`group/upload cursor-pointer transition-all rounded-t-2xl ${
@@ -590,6 +554,27 @@ export function SvgToPngPanel({ initialSvgContent, initialName, initialPreviewUr
             </div>
           </div>
         </div>
+       <div className={`hidden lg:flex absolute top-1/2 -translate-y-1/2 z-20 transition-all duration-300 ${statsOpen ? 'right-[300px] -mr-3' : 'right-0 -mr-3'}`}>
+                  <button
+                    onClick={() => setStatsOpen(!statsOpen)}
+                    className="w-6 h-12 bg-[#15161a] border border-white/10 rounded-md flex items-center justify-center hover:bg-white/10 text-white/60 shadow-lg"
+                    title={statsOpen ? "收起参数" : "展开参数"}
+                  >
+                    {statsOpen ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
+                  </button>
+                </div>
+
+                 {source && statsOpen && (
+                  <div className="w-full lg:w-[300px] shrink-0 lg:sticky lg:top-24">
+                    <SvgInfoPanel
+              source={source}
+              fileSize={svgFileSize}
+              scaleLabel={`${scale}x`}
+              estimate={SCALES.find((s) => s.value === scale)?.estimate ?? '—'}
+            />
+          </div>
+        )}
+        </div>
       )}
 
       {/* ========== 阶段 2：生成中（全屏进度条遮罩）========== */}
@@ -601,12 +586,12 @@ export function SvgToPngPanel({ initialSvgContent, initialName, initialPreviewUr
           >
             <ParticleProgress
               imageUrl={svgPreviewUrl}
-              progress={progress}
+              progress={genProgress.progress}
             />
           </div>
           <div className="mt-6 text-center">
             <p className="text-lg font-medium text-white mb-2">
-              生成中... {Math.floor(progress)}%
+              生成中... {Math.floor(genProgress.progress)}%
             </p>
             <p className="text-sm text-white/40 mb-4">
               {scale}x 分辨率 · {outW} × {outH} px
@@ -623,7 +608,9 @@ export function SvgToPngPanel({ initialSvgContent, initialName, initialPreviewUr
 
       {/* ========== 阶段 3：结果对比 ========== */}
       {stage === 'result' && source && pngUrl && (
-        <div className="glass-card p-6">
+        <div className="flex flex-col lg:flex-row gap-6 items-start relative">
+        <div className="flex-1 min-w-0 glass-card p-6 relative">
+          
           <div className="flex items-center justify-between mb-5">
             <div className="flex items-center gap-2">
               <div className="w-2 h-2 rounded-full bg-[#f9cf00]" />
@@ -639,7 +626,7 @@ export function SvgToPngPanel({ initialSvgContent, initialName, initialPreviewUr
             </button>
           </div>
 
-          <div className="grid grid-cols-2 gap-5 mb-6">
+          <div className="flex flex-col gap-6 mb-6">
             {/* 原 SVG */}
             <div className="flex flex-col">
               <p className="text-sm text-[#f2f2f2]/50 mb-3">原 SVG</p>
@@ -722,6 +709,29 @@ export function SvgToPngPanel({ initialSvgContent, initialName, initialPreviewUr
               {savedMsg}
             </div>
           )}
+        </div>
+       <div className={`hidden lg:flex absolute top-1/2 -translate-y-1/2 z-20 transition-all duration-300 ${statsOpen ? 'right-[300px] -mr-3' : 'right-0 -mr-3'}`}>
+                  <button
+                    onClick={() => setStatsOpen(!statsOpen)}
+                    className="w-6 h-12 bg-[#15161a] border border-white/10 rounded-md flex items-center justify-center hover:bg-white/10 text-white/60 shadow-lg"
+                    title={statsOpen ? "收起参数" : "展开参数"}
+                  >
+                    {statsOpen ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
+                  </button>
+                </div>
+
+                 {source && statsOpen && (
+                  <div className="w-full lg:w-[300px] shrink-0 lg:sticky lg:top-24">
+                    <SvgResultStats
+              outW={outW}
+              outH={outH}
+              pngUrl={pngUrl}
+              source={source}
+              inputSize={svgFileSize}
+              scaleLabel={`${scale}x`}
+            />
+          </div>
+        )}
         </div>
       )}
 

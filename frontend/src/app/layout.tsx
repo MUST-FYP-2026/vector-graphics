@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import './globals.css';
 import { Providers } from '@/components/providers';
 import { AttractorBackground } from '@/components/background/attractor-background';
-import { BackgroundSettings } from '@/components/background/background-settings';
+import { BackgroundSettingsLazy } from '@/components/background/background-settings-lazy';
 import { ToastContainer } from '@/components/ui/toast-container';
 import { ConfirmContainer } from '@/components/ui/confirm-container';
 
@@ -19,7 +19,7 @@ export default function RootLayout({
       <body>
         <AttractorBackground />
         <Providers>{children}</Providers>
-        <BackgroundSettings />
+        <BackgroundSettingsLazy />
         <ToastContainer />
         <ConfirmContainer />
       </body>

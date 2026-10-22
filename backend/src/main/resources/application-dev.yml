@@ -75,6 +75,7 @@ app:
     local:
       base-dir: ./data/uploads
       public-prefix: /static/uploads
+      cache-max-age-seconds: 60   # dev 短缓存，方便调试
 
 
 # 临时 DEBUG（排查 RabbitMQ 后删除）

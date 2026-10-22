@@ -51,7 +51,9 @@ async def vectorize(
 
     try:
         raw = json.loads(params) if params else {}
+        print(f"[Vectorizer] 收到前端传来的参数: {params}", flush=True)
         p = VectorizeParams(**raw)
+        print(f"[Vectorizer] 解析后: use_preprocess={p.use_preprocess}", flush=True)
     except Exception as e:
         raise HTTPException(status_code=400, detail="参数错误：" + str(e))
 
@@ -67,6 +69,7 @@ async def vectorize(
         max_iterations=p.max_iterations,
         splice_threshold=p.splice_threshold,
         path_precision=p.path_precision,
+        use_preprocess=p.use_preprocess,
     )
 
     try:

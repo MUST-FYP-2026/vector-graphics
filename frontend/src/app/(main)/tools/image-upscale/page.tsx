@@ -9,15 +9,16 @@ import { Header } from '@/components/layout/header';
 import { ImageViewer } from '@/components/image-viewer';
 import { ParticleProgress } from '@/components/particle-progress';
 import { SaveNameDialog } from '@/components/save-name-dialog';
+import { ImageInfoPanel, ResultStats } from '@/components/tools/image-info-panel';
 import { commitFile, getMyFiles } from '@/lib/api/files';
 import { upscaleImage } from '@/lib/api/upscale';
 import { assetUrl } from '@/lib/api/client';
 import { downloadFile } from '@/lib/utils';
 import { preloadImage } from '@/lib/utils/preload';
-import { MIN_PROGRESS_MS, PROGRESS_FINISH_BUFFER_MS } from '@/lib/constants';
+import { useGenerationProgress } from '@/hooks/use-generation-progress';
 import { useAuthStore } from '@/stores/auth-store';
 import type { UpscaleResponse } from '@/types/api';
-import { ImagePlus, FolderUp, Download, X, ArrowRight, Loader2, ZoomIn, RefreshCw, Sparkles, Clock, StopCircle , Check } from 'lucide-react';
+import { ImagePlus, FolderUp, Download, X, ArrowRight, Loader2, ZoomIn, RefreshCw, Sparkles, Clock, StopCircle, Check, PanelRightOpen, ChevronRight, ChevronLeft } from 'lucide-react';
 
 const MODES = {
   x2: {
@@ -98,8 +99,9 @@ export default function ImageUpscalePage() {
   const [viewerSrc, setViewerSrc] = useState<string | null>(null);
   const [viewerDownload, setViewerDownload] = useState<string | undefined>();
   const [downloading, setDownloading] = useState(false);
+  const [statsOpen, setStatsOpen] = useState(true);
 
-  const [progress, setProgress] = useState(0);
+  const genProgress = useGenerationProgress({ rampMs: 3000 });
   const [loadingInitial, setLoadingInitial] = useState(false);
 
   // 需求 8：从 URL 的 fileId 加载文件
@@ -130,10 +132,8 @@ export default function ImageUpscalePage() {
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fileIdParam, token]);
-  const [showProgress, setShowProgress] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const pendingResultRef = useRef<UpscaleResponse | null>(null);
-  const progressTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const onDrop = useCallback((accepted: File[]) => {
     const f = accepted[0];
@@ -151,7 +151,7 @@ export default function ImageUpscalePage() {
     onDrop,
     accept: { 'image/png': ['.png'], 'image/jpeg': ['.jpg', '.jpeg'], 'image/webp': ['.webp'] },
     maxFiles: 1,
-    maxSize: 10 * 1024 * 1024,
+    maxSize: 50 * 1024 * 1024,
   });
 
   const handleUpscale = async (e: React.MouseEvent) => {
@@ -160,21 +160,8 @@ export default function ImageUpscalePage() {
     if (!file) { setError('请先选择图片'); return; }
 
     pendingResultRef.current = null;
-    setProgress(0);
     setError('');
-    setShowProgress(false);
-    await new Promise((r) => setTimeout(r, 50));
-    setShowProgress(true);
-    const startTime = Date.now();
-    if (progressTimerRef.current) clearInterval(progressTimerRef.current);
-    progressTimerRef.current = setInterval(() => {
-      setProgress((p) => {
-        if (p >= 90) return 90;
-        const elapsed = Date.now() - startTime;
-        const target = elapsed < 3000 ? (elapsed / 3000) * 60 : 60 + Math.min(30, (elapsed - 3000) / 10000 * 30);
-        return Math.min(90, Math.max(p, target));
-      });
-    }, 200);
+    await genProgress.start();
 
     const controller = new AbortController();
     abortRef.current = controller;
@@ -186,39 +173,18 @@ export default function ImageUpscalePage() {
         try {
           await Promise.all([preloadImage(assetUrl(res.originalUrl)), preloadImage(assetUrl(res.resultUrl))]);
         } catch (err) { console.warn('预加载失败', err); }
-        // 保底补差：等进度条动画至少播完 MIN_PROGRESS_MS
-        const elapsed = Date.now() - startTime;
-        const remaining = Math.max(0, MIN_PROGRESS_MS - elapsed);
-        if (remaining > 0) {
-          await new Promise((r) => setTimeout(r, remaining));
-        }
-        // 进度到 100%，粒子开始重组
-        setProgress(100);
-        // 缓冲，让用户看到 100%
-        await new Promise((r) => setTimeout(r, PROGRESS_FINISH_BUFFER_MS));
+        await genProgress.complete();
         setResult(res);
-        setShowProgress(false);
+        genProgress.close();
         setLoading(false);
-        if (progressTimerRef.current) {
-          clearInterval(progressTimerRef.current);
-          progressTimerRef.current = null;
-        }
       } else {
         setError(res.message || '超分失败');
-        if (progressTimerRef.current) {
-          clearInterval(progressTimerRef.current);
-          progressTimerRef.current = null;
-        }
+        genProgress.close();
         setLoading(false);
-        setShowProgress(false);
       }
     } catch (err) {
-      if (progressTimerRef.current) {
-        clearInterval(progressTimerRef.current);
-        progressTimerRef.current = null;
-      }
+      genProgress.close();
       setLoading(false);
-      setShowProgress(false);
       if (err instanceof Error && err.name === 'AbortError') {
         // 用户主动取消
       } else {
@@ -230,18 +196,13 @@ export default function ImageUpscalePage() {
   };
 
   const handleRegatherComplete = () => {
-    if (progressTimerRef.current) {
-      clearInterval(progressTimerRef.current);
-      progressTimerRef.current = null;
-    }
     const res = pendingResultRef.current;
     if (res) {
       setResult(res);
       pendingResultRef.current = null;
     }
     setLoading(false);
-    setShowProgress(false);
-    setProgress(0);
+    genProgress.close();
   };
 
   const handleCancel = () => {
@@ -249,13 +210,8 @@ export default function ImageUpscalePage() {
       abortRef.current.abort();
       abortRef.current = null;
     }
-    if (progressTimerRef.current) {
-      clearInterval(progressTimerRef.current);
-      progressTimerRef.current = null;
-    }
     pendingResultRef.current = null;
-    setProgress(0);
-    setShowProgress(false);
+    genProgress.close();
     setLoading(false);
   };
 
@@ -314,7 +270,7 @@ export default function ImageUpscalePage() {
       <main className="min-h-screen py-12 px-6 relative">
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[400px] bg-[#f9cf00]/5 blur-[120px] rounded-full pointer-events-none" />
 
-        <div className="relative max-w-5xl mx-auto">
+        <div className="relative max-w-6xl mx-auto">
           <div className="text-center mb-10">
             <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/5 border border-white/10 text-sm text-[#f2f2f2]/70 mb-4">
               <Sparkles className="w-4 h-4 text-[#f9cf00]" /> Real-ESRGAN 超分
@@ -324,118 +280,150 @@ export default function ImageUpscalePage() {
           </div>
 
           {!result ? (
-            <div className="glass-card rounded-2xl">
-              <div {...getRootProps()} className={`group/upload cursor-pointer transition-all rounded-t-2xl ${isDragActive ? 'bg-[#f9cf00]/5' : 'hover:bg-white/[0.02]'}`}>
-                <input {...getInputProps()} />
-                <div className="py-16 px-6">
-                  {loadingInitial ? (
-                    <div className="flex flex-col items-center justify-center gap-3 py-16 text-white/60">
-                      <div className="w-8 h-8 border-2 border-white/20 border-t-[#f9cf00] rounded-full animate-spin" />
-                      <p className="text-sm">正在加载图片…</p>
-                    </div>
-                  ) : preview ? (
-                    <div className="relative">
-                      <img
-                        src={preview}
-                        alt="预览"
-                        className={`max-h-96 mx-auto rounded-xl transition-all ${error ? 'opacity-40' : ''}`}
-                      />
-                      <button onClick={(e) => { e.stopPropagation(); clearAll(); }} className="absolute top-2 right-2 w-8 h-8 rounded-full bg-black/60 backdrop-blur flex items-center justify-center hover:bg-black/80 transition-colors z-10"><X className="w-4 h-4" /></button>
-                      {error && (
-                        <button
-                          onClick={(e) => { e.stopPropagation(); handleUpscale(e); }}
-                          className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/50 rounded-xl group/retry z-[5]"
-                        >
-                          <div className="w-16 h-16 rounded-full bg-[#f9cf00]/20 border-2 border-[#f9cf00] flex items-center justify-center group-hover/retry:bg-[#f9cf00]/30 transition-colors">
-                            <RefreshCw className="w-7 h-7 text-[#f9cf00]" />
-                          </div>
-                          <span className="text-white font-medium">点击重试</span>
-                        </button>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="text-center">
-                      <div className="relative w-20 h-20 mx-auto mb-6 rounded-2xl bg-white/5 flex items-center justify-center">
-                        <ImagePlus className={`absolute w-10 h-10 text-[#f2f2f2]/40 transition-opacity duration-500 ${isDragActive ? 'opacity-0' : 'opacity-100 group-hover/upload:opacity-0'}`} />
-                        <FolderUp className={`absolute w-10 h-10 text-[#f9cf00] transition-opacity duration-500 ${isDragActive ? 'opacity-100' : 'opacity-0 group-hover/upload:opacity-100'}`} />
+            <div className={file ? 'grid md:grid-cols-[1fr_300px] gap-6 items-start' : ''}>
+              <div className="glass-card rounded-2xl">
+                <div {...getRootProps()} className={`group/upload cursor-pointer transition-all rounded-t-2xl ${isDragActive ? 'bg-[#f9cf00]/5' : 'hover:bg-white/[0.02]'}`}>
+                  <input {...getInputProps()} />
+                  <div className="py-16 px-6">
+                    {loadingInitial ? (
+                      <div className="flex flex-col items-center justify-center gap-3 py-16 text-white/60">
+                        <div className="w-8 h-8 border-2 border-white/20 border-t-[#f9cf00] rounded-full animate-spin" />
+                        <p className="text-sm">正在加载图片…</p>
                       </div>
-                      <div className="relative h-7 mb-2">
-                        <span className={`absolute inset-0 flex items-center justify-center text-lg font-medium transition-opacity duration-500 ${isDragActive ? 'opacity-0' : 'opacity-100 group-hover/upload:opacity-0'}`}>快速生成图片</span>
-                        <span className={`absolute inset-0 flex items-center justify-center text-lg font-medium transition-opacity duration-500 ${isDragActive ? 'opacity-100' : 'opacity-0 group-hover/upload:opacity-100'}`}>{isDragActive ? '松开以上传' : '点击、拖拽或粘贴图片至此'}</span>
+                    ) : preview ? (
+                      <div className="relative">
+                        <img
+                          src={preview}
+                          alt="预览"
+                          className={`max-h-96 mx-auto rounded-xl transition-all ${error ? 'opacity-40' : ''}`}
+                        />
+                        <button onClick={(e) => { e.stopPropagation(); clearAll(); }} className="absolute top-2 right-2 w-8 h-8 rounded-full bg-black/60 backdrop-blur flex items-center justify-center hover:bg-black/80 transition-colors z-10"><X className="w-4 h-4" /></button>
+                        {error && (
+                          <button
+                            onClick={(e) => { e.stopPropagation(); handleUpscale(e); }}
+                            className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/50 rounded-xl group/retry z-[5]"
+                          >
+                            <div className="w-16 h-16 rounded-full bg-[#f9cf00]/20 border-2 border-[#f9cf00] flex items-center justify-center group-hover/retry:bg-[#f9cf00]/30 transition-colors">
+                              <RefreshCw className="w-7 h-7 text-[#f9cf00]" />
+                            </div>
+                            <span className="text-white font-medium">点击重试</span>
+                          </button>
+                        )}
                       </div>
-                      <p className="text-sm text-[#f2f2f2]/40">支持 PNG / JPG / WebP · 最大 10MB</p>
+                    ) : (
+                      <div className="text-center">
+                        <div className="relative w-20 h-20 mx-auto mb-6 rounded-2xl bg-white/5 flex items-center justify-center">
+                          <ImagePlus className={`absolute w-10 h-10 text-[#f2f2f2]/40 transition-opacity duration-500 ${isDragActive ? 'opacity-0' : 'opacity-100 group-hover/upload:opacity-0'}`} />
+                          <FolderUp className={`absolute w-10 h-10 text-[#f9cf00] transition-opacity duration-500 ${isDragActive ? 'opacity-100' : 'opacity-0 group-hover/upload:opacity-100'}`} />
+                        </div>
+                        <div className="relative h-7 mb-2">
+                          <span className={`absolute inset-0 flex items-center justify-center text-lg font-medium transition-opacity duration-500 ${isDragActive ? 'opacity-0' : 'opacity-100 group-hover/upload:opacity-0'}`}>快速生成图片</span>
+                          <span className={`absolute inset-0 flex items-center justify-center text-lg font-medium transition-opacity duration-500 ${isDragActive ? 'opacity-100' : 'opacity-0 group-hover/upload:opacity-100'}`}>{isDragActive ? '松开以上传' : '点击、拖拽或粘贴图片至此'}</span>
+                        </div>
+                        <p className="text-sm text-[#f2f2f2]/40">支持 PNG / JPG / WebP · 最大 50MB</p>
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <div className="border-t border-dashed border-white/15" />
+                <div className="p-4 rounded-b-2xl">
+                  <div className="flex items-center justify-between gap-4 flex-wrap">
+                    <ModeSelector value={mode} onChange={setMode} />
+                    <div className="flex items-center gap-4 ml-auto">
+                      {file && <span className="text-xs text-[#f2f2f2]/50 truncate max-w-[240px]">{file.name} · {(file.size / 1024).toFixed(1)} KB</span>}
+                      <button onClick={handleUpscale} disabled={loading || !file || !!error} className="btn-primary">
+                        {loading ? <><Loader2 className="w-4 h-4 animate-spin" /> 超分中</> : <>开始超分 <ArrowRight className="w-4 h-4" /></>}
+                      </button>
                     </div>
-                  )}
+                  </div>
+                  {error && <div className="mt-4 px-4 py-3 rounded-lg bg-red-500/10 border border-red-500/20 text-sm text-red-400">{error}</div>}
                 </div>
               </div>
-              <div className="border-t border-dashed border-white/15" />
-              <div className="p-4 rounded-b-2xl">
-                <div className="flex items-center justify-between gap-4 flex-wrap">
-                  <ModeSelector value={mode} onChange={setMode} />
-                  <div className="flex items-center gap-4 ml-auto">
-                    {file && <span className="text-xs text-[#f2f2f2]/50 truncate max-w-[240px]">{file.name} · {(file.size / 1024).toFixed(1)} KB</span>}
-                    <button onClick={handleUpscale} disabled={loading || !file || !!error} className="btn-primary">
-                      {loading ? <><Loader2 className="w-4 h-4 animate-spin" /> 超分中</> : <>开始超分 <ArrowRight className="w-4 h-4" /></>}
+              <ImageInfoPanel
+                file={file}
+                variant="upscale"
+                modeLabel={MODES[mode].label}
+                estimate={MODES[mode].estimate}
+                params={{ model: MODES[mode].output, scale: mode === 'x2' ? '2' : '4' }}
+              />
+            </div>
+          ) : (
+            <div className="flex flex-col lg:flex-row gap-6 items-start relative">
+              <div className="flex-1 min-w-0 glass-card p-6">
+                <div className="flex items-center justify-between mb-4">
+                  <div className="flex items-center gap-3">
+                    <h2 className="text-xl font-semibold">超分结果</h2>
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#f9cf00]/15 border border-[#f9cf00]/40 text-[#f9cf00] text-xs font-medium">{MODES[mode].label}</span>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    
+                    <button onClick={clearAll} className="text-sm text-[#f2f2f2]/50 hover:text-[#f2f2f2] transition-colors flex items-center gap-1.5">
+                      <RefreshCw className="w-3.5 h-3.5" /> 处理新图片
                     </button>
                   </div>
                 </div>
-                {error && <div className="mt-4 px-4 py-3 rounded-lg bg-red-500/10 border border-red-500/20 text-sm text-red-400">{error}</div>}
-              </div>
-            </div>
-          ) : (
-            <div className="glass-card p-6">
-              <div className="flex items-center justify-between mb-6">
-                <div className="flex items-center gap-3">
-                  <h2 className="text-xl font-semibold">超分结果</h2>
-                  <span className="px-2.5 py-0.5 rounded-full bg-[#f9cf00]/15 border border-[#f9cf00]/40 text-[#f9cf00] text-xs font-medium">{MODES[mode].label}</span>
-                </div>
-                <button onClick={clearAll} className="text-sm text-[#f2f2f2]/50 hover:text-[#f2f2f2] transition-colors flex items-center gap-1.5">
-                  <RefreshCw className="w-3.5 h-3.5" /> 处理新图片
-                </button>
-              </div>
 
-              <div className="grid md:grid-cols-2 gap-6 mb-6">
-                <div className="flex flex-col">
-                  <p className="text-sm text-[#f2f2f2]/50 mb-3">原图</p>
-                  <div className="relative rounded-xl overflow-hidden border border-white/10 bg-white/5 cursor-zoom-in group"
-                      style={{ aspectRatio: '1 / 1', contain: 'layout paint style' }} onClick={() => openViewer(assetUrl(result.originalUrl)!)}>
-                    <img src={assetUrl(result.originalUrl)} alt="原图" decoding="async" className="absolute inset-0 w-full h-full object-contain p-2 pointer-events-none select-none" />
-                    <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100"><ZoomIn className="w-6 h-6" /></div>
+                <div className="flex flex-col gap-6">
+                  <div className="flex flex-col">
+                    <p className="text-sm text-[#f2f2f2]/50 mb-3">原图</p>
+                    <div className="relative rounded-xl overflow-hidden border border-white/10 bg-white/5 cursor-zoom-in group"
+                        style={{ aspectRatio: '16 / 9', contain: 'layout paint style' }} onClick={() => openViewer(assetUrl(result.originalUrl)!)}>
+                      <img src={assetUrl(result.originalUrl)} alt="原图" decoding="async" className="absolute inset-0 w-full h-full object-contain p-2 pointer-events-none select-none" />
+                      <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100"><ZoomIn className="w-6 h-6" /></div>
+                    </div>
+                  </div>
+                  <div className="flex flex-col">
+                    <p className="text-sm text-[#f2f2f2]/50 mb-3">超分后</p>
+                    <div className="relative rounded-xl overflow-hidden border border-white/10 bg-white/5 cursor-zoom-in group" style={{ aspectRatio: '16 / 9' }} onClick={() => openViewer(assetUrl(result.resultUrl)!, assetUrl(result.resultUrl)!)}>
+                      <img src={assetUrl(result.resultUrl)} alt="超分后" decoding="async" className="absolute inset-0 w-full h-full object-contain p-2 pointer-events-none select-none" />
+                      <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100"><ZoomIn className="w-6 h-6" /></div>
+                    </div>
                   </div>
                 </div>
-                <div className="flex flex-col">
-                  <p className="text-sm text-[#f2f2f2]/50 mb-3">超分后</p>
-                  <div className="relative rounded-xl overflow-hidden border border-white/10 bg-white/5 cursor-zoom-in group" style={{ aspectRatio: '1 / 1' }} onClick={() => openViewer(assetUrl(result.resultUrl)!, assetUrl(result.resultUrl)!)}>
-                    <img src={assetUrl(result.resultUrl)} alt="超分后" decoding="async" className="absolute inset-0 w-full h-full object-contain p-2 pointer-events-none select-none" />
-                    <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100"><ZoomIn className="w-6 h-6" /></div>
-                  </div>
+
+                <div className="flex gap-3 mt-6">
+                  <button onClick={handleDownload} disabled={downloading} className="btn-primary">
+                    {downloading ? <><Loader2 className="w-4 h-4 animate-spin" /> 下载中</> : <><Download className="w-4 h-4" /> 下载图片</>}
+                  </button>
+                  <button
+                    onClick={handleSaveClick}
+                    disabled={saving || saved}
+                    className="btn-secondary disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {saving ? (
+                      <><Loader2 className="w-4 h-4 animate-spin" /> 保存中</>
+                    ) : saved ? (
+                      <><Check className="w-4 h-4" /> 已保存</>
+                    ) : (
+                      <><Sparkles className="w-4 h-4" /> 保存到我的文件</>
+                    )}
+                  </button>
                 </div>
+
+                {savedMsg && (
+                  <div className="mt-3 px-4 py-2 rounded-lg bg-[#f9cf00]/10 border border-[#f9cf00]/30 text-[#f9cf00] text-sm text-center">
+                    {savedMsg}
+                  </div>
+                )}
               </div>
+              <div className={`hidden lg:flex absolute top-1/2 -translate-y-1/2 z-20 transition-all duration-300 ${statsOpen ? 'right-[300px] -mr-3' : 'right-0 -mr-3'}`}>
+                  <button
+                    onClick={() => setStatsOpen(!statsOpen)}
+                    className="w-6 h-12 bg-[#15161a] border border-white/10 rounded-md flex items-center justify-center hover:bg-white/10 text-white/60 shadow-lg"
+                    title={statsOpen ? "收起参数" : "展开参数"}
+                  >
+                    {statsOpen ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
+                  </button>
+                </div>
 
-              {result.width && result.height && <p className="text-sm text-[#f2f2f2]/50 mb-4">输出尺寸：{result.width} × {result.height}</p>}
-
-              <div className="flex gap-3">
-                <button onClick={handleDownload} disabled={downloading} className="btn-primary">
-                  {downloading ? <><Loader2 className="w-4 h-4 animate-spin" /> 下载中</> : <><Download className="w-4 h-4" /> 下载图片</>}
-                </button>
-                <button
-                  onClick={handleSaveClick}
-                  disabled={saving || saved}
-                  className="btn-secondary disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {saving ? (
-                    <><Loader2 className="w-4 h-4 animate-spin" /> 保存中</>
-                  ) : saved ? (
-                    <><Check className="w-4 h-4" /> 已保存</>
-                  ) : (
-                    <><Sparkles className="w-4 h-4" /> 保存到我的文件</>
-                  )}
-                </button>
-              </div>
-
-              {savedMsg && (
-                <div className="mt-3 px-4 py-2 rounded-lg bg-[#f9cf00]/10 border border-[#f9cf00]/30 text-[#f9cf00] text-sm text-center">
-                  {savedMsg}
+                {statsOpen && (
+                  <div className="w-full lg:w-[300px] shrink-0">
+                    <ResultStats
+                    result={result}
+                    variant="bitmap"
+                    file={file}
+                    modeLabel={MODES[mode].label}
+                  />
                 </div>
               )}
             </div>
@@ -443,13 +431,13 @@ export default function ImageUpscalePage() {
         </div>
       </main>
 
-      {showProgress && preview && (
+      {genProgress.visible && preview && (
         <div className="fixed inset-0 z-[200] bg-black/88 backdrop-blur-md flex flex-col items-center justify-center px-4">
           <div className="w-full max-w-[900px]" style={{ height: 'min(65vh, 600px)' }}>
-            <ParticleProgress imageUrl={preview} progress={progress} onRegatherComplete={handleRegatherComplete} />
+            <ParticleProgress imageUrl={preview} progress={genProgress.progress} onRegatherComplete={handleRegatherComplete} />
           </div>
           <div className="mt-6 text-center">
-            <p className="text-lg font-medium text-white mb-2">生成中... {Math.floor(progress)}%</p>
+            <p className="text-lg font-medium text-white mb-2">生成中... {Math.floor(genProgress.progress)}%</p>
             <p className="text-sm text-white/40 mb-4">{MODES[mode].label}模式 · 预计 {MODES[mode].estimate.replace('约 ', '')}</p>
             <button onClick={handleCancel} className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-white/10 border border-white/15 text-white/80 hover:bg-white/15 transition-colors text-sm">
               <StopCircle className="w-4 h-4" /> 终止转换

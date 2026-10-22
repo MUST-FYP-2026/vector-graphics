@@ -1,5 +1,6 @@
 package com.svgplatform.modules.auth.controller;
 
+import com.svgplatform.common.annotation.RateLimit;
 import com.svgplatform.common.response.ApiResponse;
 import com.svgplatform.modules.auth.dto.LoginRequest;
 import com.svgplatform.modules.auth.dto.LoginResponse;
@@ -19,11 +20,13 @@ public class AuthController {
 
     private final AuthService authService;
 
+    @RateLimit(dimension = RateLimit.Dimension.IP, key = "register", limit = 10, windowSeconds = 60)
     @PostMapping("/register")
     public ApiResponse<LoginResponse> register(@Valid @RequestBody RegisterRequest req) {
         return ApiResponse.success(authService.register(req));
     }
 
+    @RateLimit(dimension = RateLimit.Dimension.IP, key = "login", limit = 15, windowSeconds = 60)
     @PostMapping("/login")
     public ApiResponse<LoginResponse> login(@Valid @RequestBody LoginRequest req) {
         return ApiResponse.success(authService.login(req));

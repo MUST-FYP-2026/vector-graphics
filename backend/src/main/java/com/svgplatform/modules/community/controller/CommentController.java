@@ -1,5 +1,6 @@
 package com.svgplatform.modules.community.controller;
 
+import com.svgplatform.common.annotation.RateLimit;
 import com.svgplatform.common.response.ApiResponse;
 import com.svgplatform.modules.community.dto.CommentCreateRequest;
 import com.svgplatform.modules.community.dto.CommentResponse;
@@ -26,6 +27,7 @@ public class CommentController {
     private final CommentService commentService;
 
     /** 发表评论（含回复） */
+    @RateLimit(dimension = RateLimit.Dimension.USER, key = "comment-create", limit = 50, windowSeconds = 60)
     @PostMapping("/posts/{id}/comments")
     public ApiResponse<CommentResponse> create(
             @PathVariable("id") Long postId,

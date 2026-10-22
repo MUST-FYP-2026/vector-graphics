@@ -52,7 +52,8 @@ public class StatsService {
         StatsOverview r = new StatsOverview();
         LocalDateTime todayStart = LocalDate.now().atStartOfDay();
 
-        r.setTotalUsers(userMapper.selectCount(null));
+        r.setTotalUsers(userMapper.selectCount(
+                new LambdaQueryWrapper<User>().eq(User::getStatus, "active")));
         r.setTotalPosts(postMapper.selectCount(
                 new LambdaQueryWrapper<Post>().eq(Post::getStatus, "normal")));
         r.setTotalConversions(conversionMapper.selectCount(null));
@@ -65,7 +66,9 @@ public class StatsService {
         r.setTotalLikes(likeMapper.selectCount(null));
 
         r.setTodayUsers(userMapper.selectCount(
-                new LambdaQueryWrapper<User>().ge(User::getCreatedAt, todayStart)));
+                new LambdaQueryWrapper<User>()
+                        .eq(User::getStatus, "active")
+                        .ge(User::getCreatedAt, todayStart)));
         r.setTodayPosts(postMapper.selectCount(
                 new LambdaQueryWrapper<Post>()
                         .eq(Post::getStatus, "normal")

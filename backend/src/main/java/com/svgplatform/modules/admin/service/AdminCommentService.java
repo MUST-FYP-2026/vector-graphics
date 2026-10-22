@@ -16,6 +16,8 @@ import com.svgplatform.modules.user.repository.UserMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import com.svgplatform.common.constant.CacheNames;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
@@ -87,6 +89,7 @@ public class AdminCommentService {
     }
 
     @Transactional
+    @CacheEvict(value = CacheNames.STATS_OVERVIEW, allEntries = true)
     public void updateStatus(Long commentId, String newStatus) {
         if (!Arrays.asList("normal", "hidden").contains(newStatus)) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "状态只能是 normal / hidden");
@@ -99,6 +102,7 @@ public class AdminCommentService {
 
     /** 真删除 */
     @Transactional
+    @CacheEvict(value = CacheNames.STATS_OVERVIEW, allEntries = true)
     public void delete(Long commentId) {
         Comment comment = commentMapper.selectById(commentId);
         if (comment == null) throw new BusinessException(ErrorCode.NOT_FOUND, "评论不存在");
