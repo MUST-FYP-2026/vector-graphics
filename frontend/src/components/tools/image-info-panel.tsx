@@ -180,7 +180,7 @@ export function ImageInfoPanel({
           )}
 
           {modes && mode && onModeChange && (
-            <div className="flex gap-1.5 mb-2 mt-2">
+            <div className="flex flex-wrap gap-1.5 mb-2 mt-2">
               {Object.entries(modes).map(([k, m]) => (
                 <button
                   key={k}
