@@ -884,6 +884,18 @@ export default function ImageToSvgPage() {
                       )}
                     </div>
                   )}
+
+                  {/* 高级设置：折叠面板，默认收起；只在用户改动后把该项写进请求参数 */}
+                  <AdvancedSettings
+                    engine={engine}
+                    vtracer={advVtracer}
+                    supersvg={advSupersvg}
+                    supersvgBase={SUPERSVG_MODES[svgMode].params}
+                    onChangeVtracer={setAdvVtracer}
+                    onChangeSupersvg={setAdvSupersvg}
+                    onReset={() => (engine === 'vtracer' ? setAdvVtracer({}) : setAdvSupersvg({}))}
+                  />
+
                   {error && <div className="mt-4 px-4 py-3 rounded-lg bg-red-500/10 border border-red-500/20 text-sm text-red-400">{error}</div>}
                 </div>
               </div>
@@ -953,15 +965,6 @@ export default function ImageToSvgPage() {
                     {savedMsg}
                   </div>
                 )}
-                <AdvancedSettings
-                  engine={engine}
-                  vtracer={advVtracer}
-                  supersvg={advSupersvg}
-                  supersvgBase={SUPERSVG_MODES[svgMode].params}
-                  onChangeVtracer={setAdvVtracer}
-                  onChangeSupersvg={setAdvSupersvg}
-                  onReset={() => (engine === 'vtracer' ? setAdvVtracer({}) : setAdvSupersvg({}))}
-                />
                 {error && <div className="mt-4 px-4 py-3 rounded-lg bg-red-500/10 border border-red-500/20 text-sm text-red-400">{error}</div>}
               </div>
               <div className={`hidden lg:flex absolute top-1/2 -translate-y-1/2 z-20 transition-all duration-300 ${statsOpen ? 'right-[300px] -mr-3' : 'right-0 -mr-3'}`}>
