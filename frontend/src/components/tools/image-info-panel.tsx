@@ -33,20 +33,6 @@ const LABELS = {
 
 const t = LABELS[LANG];
 
-const PARAM_LABELS: Record<string, { zh: string; en: string }> = {
-  color_precision: { zh: '颜色精度', en: 'Color precision' },
-  layer_difference: { zh: '图层差异', en: 'Layer difference' },
-  length_threshold: { zh: '长度阈值', en: 'Length threshold' },
-  filter_speckle: { zh: '噪点过滤', en: 'Filter speckle' },
-  max_iterations: { zh: '最大迭代', en: 'Max iterations' },
-  splice_threshold: { zh: '拼接阈值', en: 'Splice threshold' },
-  path_num: { zh: '路径数', en: 'Path count' },
-};
-
-function paramLabel(k: string): string {
-  return PARAM_LABELS[k]?.[LANG] ?? k;
-}
-
 function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
@@ -92,24 +78,13 @@ interface ImageInfoPanelProps {
   modeLabel: string;
   estimate: string;
   params?: Record<string, unknown> | null;
-  customParams?: Record<string, number>;
-  onParamChange?: (key: string, val: number) => void;
-  onResetParams?: () => void;
-  mode?: string;
-  modes?: Record<string, { label: string }>;
-  onModeChange?: (mode: string) => void;
-  usePreprocess?: boolean;
-  onTogglePreprocess?: (val: boolean) => void;
 }
 
 export function ImageInfoPanel({
   file, variant = 'convert', engine, modeLabel, estimate, params,
-  customParams, onParamChange, onResetParams, mode, modes, onModeChange,
-  usePreprocess, onTogglePreprocess
 }: ImageInfoPanelProps) {
   const [info, setInfo] = useState<ImageInfo | null>(null);
   const [loading, setLoading] = useState(false);
-  const [advOpen, setAdvOpen] = useState(true);
 
   useEffect(() => {
     if (!file) { setInfo(null); return; }
@@ -158,100 +133,8 @@ export function ImageInfoPanel({
         </>
       ) : (
         <>
-          {onTogglePreprocess && (
-            <div className="flex items-center justify-between py-2 border-t border-white/5 mt-1">
-              <span className="text-xs text-white/80 flex flex-col gap-0.5">
-                <span>引导滤波 + 颜色量化</span>
-                <span className="text-[10px] text-white/40">保边平滑，减少碎片化路径</span>
-              </span>
-              <button
-                onClick={() => onTogglePreprocess(!usePreprocess)}
-                className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors duration-200 ease-in-out focus:outline-none ${
-                  usePreprocess ? 'bg-[#f9cf00]' : 'bg-white/20'
-                }`}
-              >
-                <span
-                  className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
-                    usePreprocess ? 'translate-x-2' : '-translate-x-2'
-                  }`}
-                />
-              </button>
-            </div>
-          )}
-
-          {modes && mode && onModeChange && (
-            <div className="flex gap-1.5 mb-2 mt-2">
-              {Object.entries(modes).map(([k, m]) => (
-                <button
-                  key={k}
-                  onClick={() => onModeChange(k)}
-                  className={`flex-1 py-1.5 rounded-md text-[11px] font-medium transition-colors border ${
-                    mode === k
-                      ? 'bg-[#f9cf00]/15 border-[#f9cf00]/50 text-[#f9cf00]'
-                      : 'bg-white/5 border-white/10 text-white/70 hover:text-white'
-                  }`}
-                >
-                  {m.label}
-                </button>
-              ))}
-            </div>
-          )}
-
-          {customParams && onParamChange && (
-            <div className="mt-3 border-t border-white/10 pt-3">
-              <button 
-                onClick={() => setAdvOpen(!advOpen)}
-                className="flex items-center justify-between w-full text-xs font-medium text-white/80 hover:text-white transition-colors mb-2"
-              >
-                <span className="flex items-center gap-1.5">高级参数</span>
-                <span className="text-[10px] text-white/50">{advOpen ? '收起' : '展开'}</span>
-              </button>
-              
-              {advOpen && (
-                <div className="space-y-4 pt-2">
-                  {[
-                    { key: 'color_precision', label: '颜色精度', min: 1, max: 8, step: 1 },
-                    { key: 'layer_difference', label: '图层差异', min: 1, max: 16, step: 1 },
-                    { key: 'filter_speckle', label: '噪点过滤', min: 0, max: 10, step: 1 },
-                    { key: 'length_threshold', label: '曲线平滑', min: 0.5, max: 10, step: 0.5 },
-                  ].map(item => (
-                    <div key={item.key}>
-                      <div className="flex justify-between text-[11px] mb-2">
-                        <span className="text-white/70">{item.label}</span>
-                        <span className="text-[#f9cf00] font-medium">{customParams[item.key]}</span>
-                      </div>
-                      <div className="relative flex items-center w-full h-4">
-                        <input 
-                          type="range" 
-                          min={item.min} 
-                          max={item.max} 
-                          step={item.step}
-                          value={customParams[item.key] || 0}
-                          onChange={(e) => onParamChange(item.key, Number(e.target.value))}
-                          className="w-full h-1 bg-white/20 rounded-full appearance-none cursor-pointer outline-none
-                                     [&::-webkit-slider-thumb]:appearance-none 
-                                     [&::-webkit-slider-thumb]:w-3.5 
-                                     [&::-webkit-slider-thumb]:h-3.5 
-                                     [&::-webkit-slider-thumb]:rounded-full 
-                                     [&::-webkit-slider-thumb]:bg-[#f9cf00] 
-                                     [&::-webkit-slider-thumb]:shadow-[0_0_10px_rgba(249,207,0,0.8)]
-                                     [&::-webkit-slider-thumb]:transition-transform
-                                     hover:[&::-webkit-slider-thumb]:scale-125"
-                        />
-                      </div>
-                    </div>
-                  ))}
-                  {onResetParams && (
-                    <button 
-                      onClick={onResetParams}
-                      className="text-xs text-white/50 hover:text-white transition-colors mt-2 w-full text-center"
-                    >
-                      恢复默认预设
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
+          {params && typeof params.path_num === 'number' && (
+            <InfoRow label={t.pathCount} value={String(params.path_num)} />
           )}
         </>
       )}

@@ -17,7 +17,6 @@ import {
 import { getMyFiles } from '@/lib/api/files';
 import { assetUrl } from '@/lib/api/client';
 import { downloadFile } from '@/lib/utils';
-import { preloadImage } from '@/lib/utils/preload';
 import { useGenerationProgress } from '@/hooks/use-generation-progress';
 import { useAuthStore } from '@/stores/auth-store';
 import type { ConvertResponse } from '@/types/api';
@@ -94,6 +93,10 @@ const VTRACER_ADVANCED_DEFAULTS = {
 } as const;
 
 type VtracerAdvanced = Partial<{
+  color_precision: number;
+  layer_difference: number;
+  length_threshold: number;
+  filter_speckle: number;
   corner_threshold: number;
   path_precision: number;
   mode: 'spline' | 'polygon' | 'none';
@@ -115,7 +118,7 @@ const MODE_KEYS: ModeKey[] = ['standard', 'high', 'ultra'];
 function ModeSelector({ value, onChange }: { value: ModeKey; onChange: (v: ModeKey) => void }) {
   const index = MODE_KEYS.indexOf(value);
   return (
-    <div className="relative grid grid-cols-3 w-[360px] rounded-full bg-white/5 border border-white/10 p-1 select-none">
+    <div className="relative grid grid-cols-3 w-full md:w-[360px] rounded-full bg-white/5 border border-white/10 p-1 select-none">
       <div
         className="absolute top-1 bottom-1 rounded-full bg-[#f9cf00]/15 border border-[#f9cf00]/50 transition-all duration-300 ease-out pointer-events-none"
         style={{ left: `calc(4px + ${index} * (100% - 8px) / 3)`, width: `calc((100% - 8px) / 3)` }}
@@ -221,7 +224,7 @@ function EngineSelector({
     { key: 'supersvg', label: 'SuperSVG', hint: '云 GPU · 分钟级' },
   ];
   return (
-    <div className="inline-flex rounded-full bg-white/5 border border-white/10 p-1 select-none">
+    <div className="flex w-full md:inline-flex md:w-auto rounded-full bg-white/5 border border-white/10 p-1 select-none">
       {items.map((it) => {
         const active = it.key === value;
         return (
@@ -251,7 +254,7 @@ function SupersvgModeSelector({
   onChange: (v: SupersvgModeKey) => void;
 }) {
   return (
-    <div className="inline-flex rounded-full bg-white/5 border border-white/10 p-1 select-none">
+    <div className="flex w-full md:inline-flex md:w-auto rounded-full bg-white/5 border border-white/10 p-1 select-none">
       {SUPERSVG_MODE_KEYS.map((key) => {
         const active = key === value;
         const m = SUPERSVG_MODES[key];
@@ -373,14 +376,18 @@ function AdvSegmented({
 
 /** 高级设置折叠面板：仅记录用户改动过的项，可一键恢复预设 */
 function AdvancedSettings({
-  engine, vtracer, supersvg, supersvgBase, onChangeVtracer, onChangeSupersvg, onReset,
+  engine, vtracer, vtracerBase, supersvg, supersvgBase, usePreprocess,
+  onChangeVtracer, onChangeSupersvg, onTogglePreprocess, onReset,
 }: {
   engine: ConvertEngine;
   vtracer: VtracerAdvanced;
+  vtracerBase: Record<string, number>;
   supersvg: SupersvgAdvanced;
   supersvgBase: { path_num: number; optimize_iter: number; refine_paths_per_segment: number };
+  usePreprocess: boolean;
   onChangeVtracer: (v: VtracerAdvanced) => void;
   onChangeSupersvg: (v: SupersvgAdvanced) => void;
+  onTogglePreprocess: (v: boolean) => void;
   onReset: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -407,6 +414,53 @@ function AdvancedSettings({
         <div className="mt-2 p-4 rounded-xl bg-white/[0.03] border border-white/10 space-y-3.5">
           {engine === 'vtracer' ? (
             <>
+              {/* 图像预处理：引导滤波 + 颜色量化，仅 VTracer 生效 */}
+              <div className="flex items-center justify-between py-1">
+                <div className="w-[150px] shrink-0">
+                  <div className="text-xs text-white/80">图像预处理</div>
+                  <div className="text-[10px] text-white/35 mt-0.5 leading-tight">引导滤波 + 颜色量化，减少碎片化路径</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onTogglePreprocess(!usePreprocess)}
+                  className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors duration-200 focus:outline-none ${
+                    usePreprocess ? 'bg-[#f9cf00]' : 'bg-white/20'
+                  }`}
+                >
+                  <span
+                    className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ${
+                      usePreprocess ? 'translate-x-2' : '-translate-x-2'
+                    }`}
+                  />
+                </button>
+              </div>
+
+              {/* 档位基础参数：默认取当前档位预设，改动后写入请求 */}
+              <AdvSlider
+                label="颜色精度" hint="颜色量化等级，越高保留越多颜色"
+                min={1} max={8}
+                value={vtracer.color_precision ?? vtracerBase.color_precision}
+                onChange={(v) => onChangeVtracer({ ...vtracer, color_precision: v })}
+              />
+              <AdvSlider
+                label="图层差异" hint="相邻图层合并阈值，越低细节越多"
+                min={1} max={16}
+                value={vtracer.layer_difference ?? vtracerBase.layer_difference}
+                onChange={(v) => onChangeVtracer({ ...vtracer, layer_difference: v })}
+              />
+              <AdvSlider
+                label="噪点过滤" hint="过滤孤立小斑点，越大越干净"
+                min={0} max={10}
+                value={vtracer.filter_speckle ?? vtracerBase.filter_speckle}
+                onChange={(v) => onChangeVtracer({ ...vtracer, filter_speckle: v })}
+              />
+              <AdvSlider
+                label="曲线平滑" hint="长度阈值，越大曲线越简化"
+                min={0.5} max={10} step={0.5}
+                value={vtracer.length_threshold ?? vtracerBase.length_threshold}
+                onChange={(v) => onChangeVtracer({ ...vtracer, length_threshold: v })}
+              />
+
               <AdvSlider
                 label="角点阈值" hint="越低越贴合轮廓细节，越高越平滑"
                 min={0} max={180}
@@ -514,6 +568,8 @@ export default function ImageToSvgPage() {
   const [saved, setSaved] = useState(false);
   const token = useAuthStore((s) => s.token);
   const [mode, setMode] = useState<ModeKey>('standard');
+  // 图像预处理（引导滤波 + 颜色量化），仅 VTracer 引擎生效
+  const [usePreprocess, setUsePreprocess] = useState(false);
   // 矢量化引擎：vtracer（本机 CPU） / supersvg（云机 GPU）
   const [engine, setEngine] = useState<ConvertEngine>('vtracer');
   const [svgMode, setSvgMode] = useState<SupersvgModeKey>('normal');
@@ -669,18 +725,15 @@ export default function ImageToSvgPage() {
             )
           : await convertImage(
               file,
-              // VTracer 同样原样透传；高级项仅在用户改动后写入，未改动不影响默认行为
-              { ...MODES[mode].params, ...advVtracer },
+              // VTracer 参数原样透传；高级项仅在用户改动后写入，未改动沿用档位/服务端默认
+              { ...MODES[mode].params, ...advVtracer, use_preprocess: usePreprocess },
               controller.signal
             );
       if (res.status === 'success' && res.originalUrl && res.svgUrl) {
-        // 先预加载两张图
-        try {
-          await Promise.all([preloadImage(assetUrl(res.originalUrl)), preloadImage(assetUrl(res.svgUrl))]);
-        } catch (err) { console.warn('预加载失败', err); }
+        // 移除了 preloadImage，直接交给 img 标签去加载，避免大文件 fetch 超时和 CORS 报错
         await genProgress.complete();
         setResult(res);
-        genProgress.close();
+        // genProgress.close(); 等待图片渲染完成后再关闭
         setLoading(false);
       } else {
         setError(res.message || '转换失败');
@@ -776,11 +829,11 @@ export default function ImageToSvgPage() {
 
       {tab === 'img2svg' && (
       <>
-      <main className="min-h-screen py-12 px-6 relative">
+      <main className="min-h-[calc(100vh-64px)] py-6 px-4 md:py-12 md:px-6 relative">
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[400px] bg-[#f9cf00]/5 blur-[120px] rounded-full pointer-events-none" />
 
         <div className="relative max-w-6xl mx-auto">
-          <div className="text-center mb-10">
+          <div className="text-center mb-6 md:mb-10">
             <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/5 border border-white/10 text-sm text-[#f2f2f2]/70 mb-4">
               <Sparkles className="w-4 h-4 text-[#f9cf00]" /> {engine === 'supersvg' ? 'SuperSVG 矢量化（云 GPU）' : 'VTracer 矢量化'}
             </div>
@@ -796,7 +849,7 @@ export default function ImageToSvgPage() {
                   className={`group/upload cursor-pointer transition-all rounded-t-2xl ${isDragActive ? 'bg-[#f9cf00]/5' : 'hover:bg-white/[0.02]'}`}
                 >
                   <input {...getInputProps()} />
-                  <div className="py-16 px-6">
+                  <div className="py-10 px-4 md:py-16 md:px-6">
                     {loadingInitialImg ? (
                       <div className="flex flex-col items-center justify-center gap-3 py-16 text-white/60">
                         <div className="w-8 h-8 border-2 border-white/20 border-t-[#f9cf00] rounded-full animate-spin" />
@@ -846,12 +899,12 @@ export default function ImageToSvgPage() {
                 <div className="p-4 rounded-b-2xl">
                   <div className="flex items-center justify-between gap-4 flex-wrap">
                     <div className="flex items-center gap-3 flex-wrap">
-                      <EngineSelector value={engine} onChange={setEngine} />
+                      <div className="w-full md:w-auto"><EngineSelector value={engine} onChange={setEngine} /></div>
                       {engine === 'vtracer' ? (
                         // 切换档位即回到该档位的预设，清空高级自定义
-                        <ModeSelector value={mode} onChange={(v) => { setMode(v); setAdvVtracer({}); }} />
+                        <div className="w-full md:w-auto"><ModeSelector value={mode} onChange={(v) => { setMode(v); setAdvVtracer({}); }} /></div>
                       ) : (
-                        <SupersvgModeSelector value={svgMode} onChange={(v) => { setSvgMode(v); setAdvSupersvg({}); }} />
+                        <div className="w-full md:w-auto"><SupersvgModeSelector value={svgMode} onChange={(v) => { setSvgMode(v); setAdvSupersvg({}); }} /></div>
                       )}
                     </div>
                     <div className="flex items-center gap-4 ml-auto">
@@ -889,11 +942,17 @@ export default function ImageToSvgPage() {
                   <AdvancedSettings
                     engine={engine}
                     vtracer={advVtracer}
+                    vtracerBase={MODES[mode].params}
                     supersvg={advSupersvg}
                     supersvgBase={SUPERSVG_MODES[svgMode].params}
+                    usePreprocess={usePreprocess}
                     onChangeVtracer={setAdvVtracer}
                     onChangeSupersvg={setAdvSupersvg}
-                    onReset={() => (engine === 'vtracer' ? setAdvVtracer({}) : setAdvSupersvg({}))}
+                    onTogglePreprocess={setUsePreprocess}
+                    onReset={() => {
+                      if (engine === 'vtracer') { setAdvVtracer({}); setUsePreprocess(false); }
+                      else setAdvSupersvg({});
+                    }}
                   />
 
                   {error && <div className="mt-4 px-4 py-3 rounded-lg bg-red-500/10 border border-red-500/20 text-sm text-red-400">{error}</div>}
@@ -917,7 +976,14 @@ export default function ImageToSvgPage() {
                   </div>
                   <div className="flex items-center gap-3">
                     
-                    <button onClick={clearAll} className="text-sm text-[#f2f2f2]/50 hover:text-[#f2f2f2] transition-colors flex items-center gap-1.5">
+                    <button 
+  onClick={(e) => { e.stopPropagation(); setResult(null); if (!statsOpen) setStatsOpen(true); }} 
+  disabled={loading} 
+  className="text-sm text-[#f9cf00]/80 hover:text-[#f9cf00] transition-colors flex items-center gap-1.5 font-medium mr-2"
+>
+  {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />} 重新转换
+</button>
+<button onClick={clearAll} className="text-sm text-[#f2f2f2]/50 hover:text-[#f2f2f2] transition-colors flex items-center gap-1.5">
                       <RefreshCw className="w-3.5 h-3.5" /> 转换新图片
                     </button>
                   </div>
@@ -935,7 +1001,12 @@ export default function ImageToSvgPage() {
                   <div className="flex flex-col">
                     <p className="text-sm text-[#f2f2f2]/50 mb-3">SVG</p>
                     <div className="relative rounded-xl overflow-hidden border border-white/10 bg-white/5 cursor-zoom-in group" style={{ aspectRatio: '16 / 9' }} onClick={() => openViewer(assetUrl(result.svgUrl)!, assetUrl(result.svgUrl)!)}>
-                      <img src={assetUrl(result.svgUrl)} alt="SVG" decoding="async" className="absolute inset-0 w-full h-full object-contain p-2 pointer-events-none select-none" />
+                      <img src={assetUrl(result.svgUrl)}  
+                        alt="SVG" 
+                        decoding="async" 
+                        
+                        className="absolute inset-0 w-full h-full object-contain p-2 pointer-events-none select-none" 
+                       onLoad={() => genProgress.close()} />
                       <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100"><ZoomIn className="w-6 h-6" /></div>
                     </div>
                   </div>
@@ -978,7 +1049,7 @@ export default function ImageToSvgPage() {
                 </div>
 
                 {statsOpen && (
-                  <div className="w-full lg:w-[300px] shrink-0">
+                  <div className="w-full lg:w-[300px] shrink-0 lg:sticky lg:top-24">
                     <ResultStats
                     result={result}
                     file={file}
@@ -1009,9 +1080,11 @@ export default function ImageToSvgPage() {
           <div className="mt-6 text-center">
             <p className="text-lg font-medium text-white mb-2">生成中... {Math.floor(genProgress.progress)}%</p>
             <p className="text-sm text-white/40 mb-4">
-              {engine === 'supersvg'
-                ? `SuperSVG · ${SUPERSVG_MODES[svgMode].label} · 预计 ${SUPERSVG_MODES[svgMode].estimate.replace('约 ', '')}`
-                : `${MODES[mode].label}模式 · 预计 ${MODES[mode].estimate.replace('约 ', '')}`}
+              {genProgress.progress > 90
+                ? '正在生成最后细节，请稍候…'
+                : engine === 'supersvg'
+                  ? `SuperSVG · ${SUPERSVG_MODES[svgMode].label} · 预计 ${SUPERSVG_MODES[svgMode].estimate.replace('约 ', '')}`
+                  : `${MODES[mode].label}模式 · 预计 ${MODES[mode].estimate.replace('约 ', '')}`}
             </p>
             <button
               onClick={handleCancel}
@@ -1027,11 +1100,11 @@ export default function ImageToSvgPage() {
 
       {tab === 'svg2png' && (
       <>
-      <main className="min-h-screen py-12 px-6 relative">
+      <main className="min-h-[calc(100vh-64px)] py-6 px-4 md:py-12 md:px-6 relative">
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[400px] bg-[#f9cf00]/5 blur-[120px] rounded-full pointer-events-none" />
 
         <div className="relative max-w-6xl mx-auto">
-          <div className="text-center mb-10">
+          <div className="text-center mb-6 md:mb-10">
             <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/5 border border-white/10 text-sm text-[#f2f2f2]/70 mb-4">
               <FileImage className="w-4 h-4 text-[#f9cf00]" /> SVG 位图导出
             </div>

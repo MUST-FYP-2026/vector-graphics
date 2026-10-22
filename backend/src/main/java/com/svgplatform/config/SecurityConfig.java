@@ -85,7 +85,7 @@ public class SecurityConfig {
         CorsConfiguration config = new CorsConfiguration();
         String corsOrigins = System.getenv("CORS_ORIGINS");
         if (corsOrigins == null || corsOrigins.isEmpty()) {
-            corsOrigins = "http://localhost:3000";
+            corsOrigins = "http://localhost:3000,https://vector-graphics.de5.net";
         }
         config.setAllowedOrigins(List.of(corsOrigins.split(",")));
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
