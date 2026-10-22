@@ -103,6 +103,7 @@ export interface PostFileItem {
   id: number;
   name: string;
   url: string;
+  thumbnailUrl?: string | null;
   format: string;
   width: number | null;
   height: number | null;
