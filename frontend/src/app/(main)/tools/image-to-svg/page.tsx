@@ -163,9 +163,12 @@ function ModeSelector({ value, onChange }: { value: ModeKey; onChange: (v: ModeK
 const SUPERSVG_MODES = {
   fast: {
     label: '精简',
+    short: '快速出稿',
     estimate: '约 3-6 分钟',
     estSec: 270,
-    description: '路径数 1200 + 40 次微调迭代',
+    description: '路径数 1200、40 次微调迭代。适合先确认整体构图，满意后再提高精细度',
+    suitable: '草稿、预览',
+    output: '路径 1200 · 体积最小',
     params: {
       path_num: 1200,
       optimize_iter: 40,
@@ -174,9 +177,12 @@ const SUPERSVG_MODES = {
   },
   normal: {
     label: '标准',
+    short: '细节均衡',
     estimate: '约 8-15 分钟',
     estSec: 690,
-    description: '路径数 2600 + 70 次微调迭代，细节与体积均衡',
+    description: '路径数 2600、70 次微调迭代。细节与耗时平衡，日常转换推荐',
+    suitable: '插画、图标',
+    output: '路径 2600 · 体积适中',
     params: {
       path_num: 2600,
       optimize_iter: 70,
@@ -185,9 +191,12 @@ const SUPERSVG_MODES = {
   },
   fine: {
     label: '精细',
+    short: '细节最丰富',
     estimate: '约 20-35 分钟',
     estSec: 1650,
-    description: '路径数 5000（上限）+ 100 次微调迭代，细节最丰富，耗时最长',
+    description: '路径数 5000（服务端上限）、100 次微调迭代。耗时最长，适合最终成稿',
+    suitable: '成稿、出版级',
+    output: '路径 5000 · 体积最大',
     params: {
       path_num: 5000,
       optimize_iter: 100,
@@ -247,17 +256,39 @@ function SupersvgModeSelector({
         const active = key === value;
         const m = SUPERSVG_MODES[key];
         return (
-          <button
-            key={key}
-            type="button"
-            title={`${m.description} · ${m.estimate}`}
-            onClick={(e) => { e.stopPropagation(); onChange(key); }}
-            className={`px-3 py-1.5 rounded-full text-sm font-medium transition-colors ${
-              active ? 'bg-[#f9cf00]/15 border border-[#f9cf00]/50 text-[#f9cf00]' : 'text-white/70 hover:text-white'
-            }`}
-          >
-            {m.label}
-          </button>
+          <div key={key} className="relative group/mode">
+            <button
+              type="button"
+              onClick={(e) => { e.stopPropagation(); onChange(key); }}
+              className={`px-3 py-1.5 rounded-full text-sm font-medium transition-colors ${
+                active ? 'bg-[#f9cf00]/15 border border-[#f9cf00]/50 text-[#f9cf00]' : 'text-white/70 hover:text-white'
+              }`}
+            >
+              {m.label}
+            </button>
+            {/* 与 VTracer 档位一致的提示栏 */}
+            <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-3 w-72 p-4 rounded-xl bg-[#15161a] border border-white/10 shadow-2xl opacity-0 invisible group-hover/mode:opacity-100 group-hover/mode:visible transition-all duration-200 pointer-events-none z-50">
+              <div className="flex items-center gap-2.5 mb-3">
+                <span className="w-9 h-9 rounded-lg bg-[#f9cf00]/15 flex items-center justify-center text-[#f9cf00] shrink-0">
+                  <Sparkles className="w-4 h-4" />
+                </span>
+                <div className="min-w-0">
+                  <h4 className="font-semibold text-sm text-white">{m.label}</h4>
+                  <p className="text-xs text-white/40">{m.short}</p>
+                </div>
+              </div>
+              <p className="text-xs text-white/70 leading-relaxed mb-3">{m.description}</p>
+              <div className="flex flex-col gap-1.5 text-xs pt-3 border-t border-white/5">
+                <div className="flex justify-between"><span className="text-white/40">适合</span><span className="text-white/80">{m.suitable}</span></div>
+                <div className="flex justify-between"><span className="text-white/40">输出</span><span className="text-white/60">{m.output}</span></div>
+                <div className="flex justify-between items-center">
+                  <span className="text-white/40 flex items-center gap-1"><Clock className="w-3 h-3" /> 预计</span>
+                  <span className="text-[#f9cf00] font-medium">{m.estimate}</span>
+                </div>
+              </div>
+              <div className="absolute top-full left-1/2 -translate-x-1/2 -mt-px w-3 h-3 bg-[#15161a] border-r border-b border-white/10 rotate-45" />
+            </div>
+          </div>
         );
       })}
     </div>
