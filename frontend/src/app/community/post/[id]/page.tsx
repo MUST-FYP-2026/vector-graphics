@@ -11,6 +11,7 @@ import { SaveNameDialog } from '@/components/save-name-dialog';
 import { RatingModal } from '@/components/community/rating-modal';
 import { RatingDistributionModal } from '@/components/community/rating-distribution-modal';
 import { TagEditorModal } from '@/components/community/tag-editor-modal';
+import { ReportModal } from '@/components/community/report-modal';
 import {
   getPostDetail, deletePost, viewPost,
   likePost, unlikePost, favoritePost, unfavoritePost,
@@ -32,7 +33,7 @@ import {
   Trash2, ImageOff, AlertCircle, ChevronLeft, ChevronRight,
   Send, CornerDownRight, X, FolderPlus, Download, Share2,
   ThumbsUp, CheckCircle2, XCircle, MinusCircle, Info, Images, Plus,
-  GitFork, Palette, Edit3, Sparkles,
+  GitFork, Palette, Edit3, Sparkles, Flag,
 } from 'lucide-react';
 import { getStatsOverview } from '@/lib/api/stats';
 import type { StatsOverview } from '@/types/api';
@@ -74,6 +75,21 @@ export default function PostDetailPage() {
   // ==================== 二次创作 Fork ====================
   const [showForkModal, setShowForkModal] = useState(false);
   const [forkTargetUrl, setForkTargetUrl] = useState('');
+
+  // ==================== 举报状态 ====================
+  const [reportTarget, setReportTarget] = useState<{
+    targetType: 'POST' | 'COMMENT';
+    targetId: number;
+    targetTitle?: string;
+  } | null>(null);
+
+  const handleOpenReport = (targetType: 'POST' | 'COMMENT', targetId: number, targetTitle?: string) => {
+    if (!token) {
+      router.push(`/login?redirect=/community/post/${postId}`);
+      return;
+    }
+    setReportTarget({ targetType, targetId, targetTitle });
+  };
 
   // Tab 状态
   const [tab, setTab] = useState<'info' | 'images' | 'comments' | 'ratings'>('info');
@@ -714,6 +730,17 @@ export default function PostDetailPage() {
                   >
                     <Share2 className="w-4 h-4" />
                   </button>
+
+                  {!isMine && (
+                    <button
+                      onClick={() => handleOpenReport('POST', post.id, post.title)}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/5 border border-white/10 hover:border-rose-500/40 hover:bg-rose-500/10 text-white/60 hover:text-rose-400 text-sm transition-colors"
+                      title="举报该作品"
+                    >
+                      <Flag className="w-4 h-4" />
+                      <span className="text-xs">举报</span>
+                    </button>
+                  )}
                 </div>
 
                 {/* 作者信息 + 统计（底部对齐） */}
@@ -1042,6 +1069,7 @@ export default function PostDetailPage() {
                       document.querySelector('textarea')?.focus();
                     }}
                     onDelete={handleDeleteComment}
+                    onReport={(target) => handleOpenReport('COMMENT', target.id, target.content)}
                     isAdmin={isAdmin}
                     onAdminHide={handleAdminHideComment}
                     onAdminDelete={handleAdminDeleteComment}
@@ -1389,6 +1417,16 @@ export default function PostDetailPage() {
         onCancel={() => { setShowNameDialog(false); setPendingDownload(null); }}
       />
 
+      {/* ==================== 举报弹窗 ==================== */}
+      {reportTarget && (
+        <ReportModal
+          targetType={reportTarget.targetType}
+          targetId={reportTarget.targetId}
+          targetTitle={reportTarget.targetTitle}
+          onClose={() => setReportTarget(null)}
+        />
+      )}
+
       {/* ==================== 二次创作选择弹窗 ==================== */}
       {showForkModal && (
         <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 animate-fadeIn">
@@ -1503,6 +1541,7 @@ function CommentNode({
   comment,
   onReply,
   onDelete,
+  onReport,
   isAdmin = false,
   onAdminHide,
   onAdminDelete,
@@ -1512,6 +1551,7 @@ function CommentNode({
   comment: CommentItem;
   onReply: (c: CommentItem) => void;
   onDelete: (id: number) => void;
+  onReport?: (c: CommentItem) => void;
   isAdmin?: boolean;
   onAdminHide?: (id: number) => void;
   onAdminDelete?: (id: number) => void;
@@ -1567,6 +1607,15 @@ function CommentNode({
                 删除
               </button>
             )}
+            {!comment.mine && onReport && (
+              <button
+                onClick={() => onReport(comment)}
+                className="text-[#f2f2f2]/40 hover:text-rose-400 transition-colors inline-flex items-center gap-1"
+              >
+                <Flag className="w-3 h-3" />
+                举报
+              </button>
+            )}
             {isAdmin && onAdminHide && (
               <button
                 onClick={() => onAdminHide(comment.id)}
@@ -1603,6 +1652,7 @@ function CommentNode({
               comment={r}
               onReply={onReply}
               onDelete={onDelete}
+              onReport={onReport}
               isAdmin={isAdmin}
               onAdminHide={onAdminHide}
               onAdminDelete={onAdminDelete}

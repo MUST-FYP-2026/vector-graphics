@@ -1,6 +1,6 @@
 import { request } from './client';
 import type {
-  User, PostItem, AdminComment, Announcement, PageResponse, PostTag,
+  User, PostItem, AdminComment, AdminReport, Announcement, PageResponse, PostTag,
 } from '@/types/api';
 
 // ==================== 用户管理 ====================
@@ -127,4 +127,39 @@ export function adminAddPostTag(postId: number, data: { tagId?: number; name?: s
 /** 移除作品的标签 */
 export function adminRemovePostTag(postId: number, tagId: number) {
   return request<void>(`/api/admin/posts/${postId}/tags/${tagId}`, { method: 'DELETE' });
+}
+
+// ==================== 举报审核管理 ====================
+export function adminListReports(params: {
+  status?: string;
+  targetType?: string;
+  keyword?: string;
+  page?: number;
+  size?: number;
+} = {}) {
+  const qs = new URLSearchParams();
+  if (params.status) qs.set('status', params.status);
+  if (params.targetType) qs.set('targetType', params.targetType);
+  if (params.keyword) qs.set('keyword', params.keyword);
+  qs.set('page', String(params.page ?? 1));
+  qs.set('size', String(params.size ?? 20));
+  return request<PageResponse<AdminReport>>(`/api/admin/reports?${qs.toString()}`);
+}
+
+export function adminGetPendingReportCount() {
+  return request<{ pendingCount: number }>('/api/admin/reports/pending-count');
+}
+
+export function adminHandleReport(
+  reportId: number,
+  data: { action: 'resolve_hide' | 'resolve_delete' | 'reject'; note?: string }
+) {
+  return request<void>(`/api/admin/reports/${reportId}/handle`, {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export function adminDeleteReport(reportId: number) {
+  return request<void>(`/api/admin/reports/${reportId}`, { method: 'DELETE' });
 }

@@ -13,18 +13,19 @@ import {
   adminUpdateAnnouncement,
   adminListTags, adminCreateTag, adminDeleteTag,
   adminUploadAnnouncementImage,
+  adminListReports, adminGetPendingReportCount, adminHandleReport, adminDeleteReport,
 } from '@/lib/api/admin';
 import { getAnnouncement } from '@/lib/api/community';
-import type { User, PostItem, AdminComment, Announcement, PageResponse, PostTag } from '@/types/api';
+import type { User, PostItem, AdminComment, AdminReport, Announcement, PageResponse, PostTag } from '@/types/api';
 import {
   Loader2, Shield, Users, ImageIcon, MessageCircle, Megaphone,
   Search, ChevronLeft, ChevronRight, Ban, CheckCircle2, Eye, Hash, X,
-  EyeOff, Trash2, Save, AlertCircle,
+  EyeOff, Trash2, Save, AlertCircle, Flag, XCircle,
 } from 'lucide-react';
 import { toast } from '@/lib/toast-store';
 import { confirm } from '@/lib/confirm-store';
 
-type TabKey = 'users' | 'posts' | 'comments' | 'tags' | 'announcement';
+type TabKey = 'users' | 'posts' | 'comments' | 'reports' | 'tags' | 'announcement';
 
 export default function AdminPage() {
   return (
@@ -39,6 +40,17 @@ export default function AdminPage() {
 
 function AdminContent() {
   const [tab, setTab] = useState<TabKey>('users');
+  const [pendingReports, setPendingReports] = useState(0);
+
+  const refreshPendingReports = useCallback(() => {
+    adminGetPendingReportCount()
+      .then((res) => setPendingReports(res.pendingCount || 0))
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    refreshPendingReports();
+  }, [refreshPendingReports]);
 
   return (
     <main className="min-h-screen py-8 px-6 relative">
@@ -52,18 +64,19 @@ function AdminContent() {
             管理后台
           </h1>
           <p className="text-sm text-[#f2f2f2]/50">
-            管理用户、作品、评论和公告
+            管理用户、作品、评论、举报审核、标签和公告
           </p>
         </div>
 
         {/* Tab 栏 */}
-        <div className="glass-card mb-6 flex items-center border-b border-white/5">
+        <div className="glass-card mb-6 flex items-center border-b border-white/5 overflow-x-auto">
           {[
-            { key: 'users' as TabKey,        label: '用户',   icon: Users },
-            { key: 'posts' as TabKey,        label: '作品',   icon: ImageIcon },
-            { key: 'comments' as TabKey,     label: '评论',   icon: MessageCircle },
-{ key: 'tags' as TabKey,         label: '标签',   icon: Hash },
-            { key: 'announcement' as TabKey, label: '公告',   icon: Megaphone },
+            { key: 'users' as TabKey,        label: '用户',     icon: Users },
+            { key: 'posts' as TabKey,        label: '作品',     icon: ImageIcon },
+            { key: 'comments' as TabKey,     label: '评论',     icon: MessageCircle },
+            { key: 'reports' as TabKey,      label: '举报审核', icon: Flag, badge: pendingReports },
+            { key: 'tags' as TabKey,         label: '标签',     icon: Hash },
+            { key: 'announcement' as TabKey, label: '公告',     icon: Megaphone },
           ].map((t) => {
             const Icon = t.icon;
             const active = tab === t.key;
@@ -71,12 +84,17 @@ function AdminContent() {
               <button
                 key={t.key}
                 onClick={() => setTab(t.key)}
-                className={`relative flex-1 flex items-center justify-center gap-2 px-5 py-4 text-sm font-medium transition-colors ${
+                className={`relative flex-1 flex items-center justify-center gap-2 px-5 py-4 text-sm font-medium transition-colors whitespace-nowrap ${
                   active ? 'text-[#f9cf00]' : 'text-white/60 hover:text-white'
                 }`}
               >
                 <Icon className="w-4 h-4" />
                 {t.label}
+                {t.badge != null && t.badge > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-bold leading-none">
+                    {t.badge > 99 ? '99+' : t.badge}
+                  </span>
+                )}
                 {active && (
                   <span className="absolute bottom-0 left-1/4 right-1/4 h-0.5 bg-[#f9cf00] rounded-full" />
                 )}
@@ -89,6 +107,7 @@ function AdminContent() {
         {tab === 'users' && <UsersTab />}
         {tab === 'posts' && <PostsTab />}
         {tab === 'comments' && <CommentsTab />}
+        {tab === 'reports' && <ReportsTab onCountChange={refreshPendingReports} />}
         {tab === 'tags' && <TagsTab />}
         {tab === 'announcement' && <AnnouncementTab />}
       </div>
@@ -1064,6 +1083,416 @@ function TagsTab() {
           ))}
         </div>
       </div>
+    </div>
+  );
+}
+
+// ==================== 举报审核 Tab ====================
+
+function ReportsTab({ onCountChange }: { onCountChange?: () => void }) {
+  const [list, setList] = useState<AdminReport[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [size] = useState(15);
+  const [status, setStatus] = useState('all');
+  const [targetType, setTargetType] = useState('all');
+  const [keyword, setKeyword] = useState('');
+  const [searchInput, setSearchInput] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  // 处理弹窗状态
+  const [handlingModal, setHandlingModal] = useState<{
+    report: AdminReport;
+    action: 'resolve_hide' | 'resolve_delete' | 'reject';
+  } | null>(null);
+  const [handleNote, setHandleNote] = useState('');
+  const [submittingHandle, setSubmittingHandle] = useState(false);
+
+  const load = useCallback(() => {
+    setLoading(true);
+    setError('');
+    adminListReports({ status, targetType, keyword, page, size })
+      .then((res) => {
+        setList(res.items || []);
+        setTotal(res.total || 0);
+      })
+      .catch((err) => setError(err instanceof Error ? err.message : '加载举报列表失败'))
+      .finally(() => setLoading(false));
+  }, [status, targetType, keyword, page, size]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const openHandleModal = (
+    report: AdminReport,
+    action: 'resolve_hide' | 'resolve_delete' | 'reject'
+  ) => {
+    setHandleNote('');
+    setHandlingModal({ report, action });
+  };
+
+  const confirmHandle = async () => {
+    if (!handlingModal) return;
+    setSubmittingHandle(true);
+    try {
+      await adminHandleReport(handlingModal.report.id, {
+        action: handlingModal.action,
+        note: handleNote.trim() || undefined,
+      });
+      toast.success('举报处理完成，已自动发送站内通知');
+      setHandlingModal(null);
+      load();
+      onCountChange?.();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '处理失败');
+    } finally {
+      setSubmittingHandle(false);
+    }
+  };
+
+  const handleDeleteRecord = async (reportId: number) => {
+    const ok = await confirm({
+      title: '删除举报记录',
+      message: '确认删除这条举报记录？',
+      danger: true,
+      confirmText: '删除',
+    });
+    if (!ok) return;
+    try {
+      await adminDeleteReport(reportId);
+      toast.success('已删除举报记录');
+      load();
+      onCountChange?.();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '删除失败');
+    }
+  };
+
+  const totalPages = Math.max(1, Math.ceil(total / size));
+
+  const renderStatusBadge = (s: AdminReport['status']) => {
+    if (s === 'pending') {
+      return (
+        <span className="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-400 text-[11px] font-medium">
+          待审核
+        </span>
+      );
+    }
+    if (s === 'resolved') {
+      return (
+        <span className="px-2 py-0.5 rounded-full bg-green-500/15 border border-green-500/30 text-green-400 text-[11px] font-medium">
+          已违规处理
+        </span>
+      );
+    }
+    return (
+      <span className="px-2 py-0.5 rounded-full bg-white/10 border border-white/15 text-white/50 text-[11px] font-medium">
+        已驳回
+      </span>
+    );
+  };
+
+  return (
+    <div>
+      {/* 筛选栏 */}
+      <div className="glass-card p-4 mb-4 flex flex-wrap items-center gap-3">
+        <div className="flex items-center gap-2 flex-1 min-w-[220px] px-3 py-2 rounded-lg bg-white/5 border border-white/10 focus-within:border-[#f9cf00]/50 transition-colors">
+          <Search className="w-4 h-4 text-white/40 shrink-0" />
+          <input
+            type="text"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                setKeyword(searchInput.trim());
+                setPage(1);
+              }
+            }}
+            placeholder="搜索举报原因关键词..."
+            className="flex-1 bg-transparent text-sm outline-none placeholder:text-white/30"
+          />
+          <button
+            onClick={() => {
+              setKeyword(searchInput.trim());
+              setPage(1);
+            }}
+            className="px-3 py-1 rounded bg-[#f9cf00] text-black text-xs font-medium hover:bg-[#e6bf00]"
+          >
+            搜索
+          </button>
+        </div>
+
+        <select
+          value={status}
+          onChange={(e) => {
+            setStatus(e.target.value);
+            setPage(1);
+          }}
+          className="px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-sm outline-none focus:border-[#f9cf00]"
+        >
+          <option value="all" className="bg-[#15161a]">全部处理状态</option>
+          <option value="pending" className="bg-[#15161a]">待审核</option>
+          <option value="resolved" className="bg-[#15161a]">已违规处理</option>
+          <option value="rejected" className="bg-[#15161a]">已驳回</option>
+        </select>
+
+        <select
+          value={targetType}
+          onChange={(e) => {
+            setTargetType(e.target.value);
+            setPage(1);
+          }}
+          className="px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-sm outline-none focus:border-[#f9cf00]"
+        >
+          <option value="all" className="bg-[#15161a]">全部目标类型</option>
+          <option value="POST" className="bg-[#15161a]">作品举报</option>
+          <option value="COMMENT" className="bg-[#15161a]">评论举报</option>
+        </select>
+
+        <span className="text-xs text-[#f2f2f2]/50">共 {total} 条举报</span>
+      </div>
+
+      {error && (
+        <div className="px-4 py-3 rounded-lg bg-red-500/10 border border-red-500/20 text-sm text-red-400 mb-4">
+          {error}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="text-center py-20 text-[#f2f2f2]/50">
+          <Loader2 className="w-5 h-5 animate-spin inline mr-2" /> 加载中...
+        </div>
+      ) : list.length === 0 ? (
+        <div className="glass-card py-16 text-center text-[#f2f2f2]/40 text-sm">
+          暂无匹配的举报记录
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {list.map((r) => (
+            <div key={r.id} className="glass-card p-5">
+              <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+                {/* 左侧：举报详情与被举报目标 */}
+                <div className="flex-1 min-w-0 space-y-2.5">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-xs text-white/40 font-mono">#{r.id}</span>
+                    {renderStatusBadge(r.status)}
+                    <span
+                      className={`px-2 py-0.5 rounded text-[11px] font-medium ${
+                        r.targetType === 'POST'
+                          ? 'bg-blue-500/15 text-blue-300 border border-blue-500/30'
+                          : 'bg-purple-500/15 text-purple-300 border border-purple-500/30'
+                      }`}
+                    >
+                      {r.targetType === 'POST' ? '作品举报' : '评论举报'}
+                    </span>
+                    <span className="text-xs text-white/45">
+                      举报人：
+                      <strong className="text-white/80 font-medium">
+                        @{r.reporterName || `用户#${r.reporterId}`}
+                      </strong>
+                    </span>
+                    <span className="text-xs text-white/35">
+                      {new Date(r.createdAt).toLocaleString('zh-CN')}
+                    </span>
+                  </div>
+
+                  {/* 举报原因 */}
+                  <div className="px-3.5 py-2.5 rounded-xl bg-rose-500/[0.06] border border-rose-500/20 text-sm text-white/90">
+                    <span className="text-rose-400 font-medium text-xs mr-1.5">举报理由：</span>
+                    {r.reason}
+                  </div>
+
+                  {/* 被举报目标卡片 */}
+                  <div className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl bg-white/[0.03] border border-white/10">
+                    {r.targetCoverUrl && (
+                      <div className="w-10 h-10 rounded-lg bg-black/40 overflow-hidden shrink-0">
+                        <img
+                          src={assetUrl(r.targetCoverUrl)}
+                          alt=""
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                    )}
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-xs text-white/45">
+                          被举报{r.targetType === 'POST' ? '作品' : '评论'}：
+                        </span>
+                        {r.targetPostId ? (
+                          <Link
+                            href={`/community/post/${r.targetPostId}`}
+                            className="text-xs font-medium text-[#f9cf00] hover:underline truncate max-w-md"
+                          >
+                            {r.targetType === 'POST'
+                              ? `《${r.targetTitle || '未知作品'}》`
+                              : `「${r.targetTitle || '未知评论'}」`}
+                          </Link>
+                        ) : (
+                          <span className="text-xs text-white/60 truncate max-w-md">
+                            {r.targetTitle || `#${r.targetId}`}
+                          </span>
+                        )}
+                        {r.targetAuthorName && (
+                          <span className="text-xs text-white/45">
+                            （作者：@{r.targetAuthorName}）
+                          </span>
+                        )}
+                        {r.targetStatus && (
+                          <span
+                            className={`px-1.5 py-0.5 rounded text-[10px] ${
+                              r.targetStatus === 'normal'
+                                ? 'bg-green-500/15 text-green-400'
+                                : r.targetStatus === 'hidden'
+                                ? 'bg-yellow-500/15 text-yellow-400'
+                                : 'bg-red-500/15 text-red-400'
+                            }`}
+                          >
+                            当前状态：
+                            {r.targetStatus === 'normal'
+                              ? '正常展示'
+                              : r.targetStatus === 'hidden'
+                              ? '已隐藏'
+                              : '已删除'}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 右侧：审核与处置操作 */}
+                <div className="flex items-center gap-2 shrink-0 self-end lg:self-center flex-wrap">
+                  {r.status === 'pending' && (
+                    <>
+                      <button
+                        onClick={() => openHandleModal(r, 'resolve_hide')}
+                        className="px-3 py-1.5 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-300 hover:bg-amber-500/25 text-xs font-medium transition-colors flex items-center gap-1"
+                        title="判定违规并隐藏该内容，同时通知举报人与作者"
+                      >
+                        <EyeOff className="w-3.5 h-3.5" />
+                        违规隐藏
+                      </button>
+                      <button
+                        onClick={() => openHandleModal(r, 'resolve_delete')}
+                        className="px-3 py-1.5 rounded-lg bg-rose-500/15 border border-rose-500/30 text-rose-300 hover:bg-rose-500/25 text-xs font-medium transition-colors flex items-center gap-1"
+                        title="判定违规并删除该内容，同时通知举报人与作者"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        违规删除
+                      </button>
+                      <button
+                        onClick={() => openHandleModal(r, 'reject')}
+                        className="px-3 py-1.5 rounded-lg bg-white/5 border border-white/15 text-white/70 hover:bg-white/10 hover:text-white text-xs font-medium transition-colors flex items-center gap-1"
+                        title="驳回该举报，内容保持原状并通知举报人"
+                      >
+                        <XCircle className="w-3.5 h-3.5" />
+                        驳回举报
+                      </button>
+                    </>
+                  )}
+                  <button
+                    onClick={() => handleDeleteRecord(r.id)}
+                    className="p-1.5 rounded-lg bg-white/5 border border-white/10 text-white/40 hover:text-red-400 hover:border-red-500/30 transition-colors"
+                    title="删除举报记录"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* 分页 */}
+      {totalPages > 1 && (
+        <div className="mt-6 flex items-center justify-center gap-2">
+          <button
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            disabled={page <= 1}
+            className="w-9 h-9 rounded-lg bg-white/5 border border-white/10 hover:bg-white/10 flex items-center justify-center disabled:opacity-30"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+          <span className="px-3 text-sm text-[#f2f2f2]/60">
+            第 {page} / {totalPages} 页
+          </span>
+          <button
+            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+            disabled={page >= totalPages}
+            className="w-9 h-9 rounded-lg bg-white/5 border border-white/10 hover:bg-white/10 flex items-center justify-center disabled:opacity-30"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* 审核处理确认与备注弹窗 */}
+      {handlingModal && (
+        <div
+          className="fixed inset-0 z-[150] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+          onClick={() => !submittingHandle && setHandlingModal(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-[#15161a] border border-white/10 p-6 shadow-2xl relative"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-base font-bold text-white mb-2">
+              {handlingModal.action === 'resolve_hide' && '确认判定违规并隐藏内容'}
+              {handlingModal.action === 'resolve_delete' && '确认判定违规并删除内容'}
+              {handlingModal.action === 'reject' && '确认驳回该举报'}
+            </h3>
+            <p className="text-xs text-white/60 mb-4 leading-relaxed">
+              {handlingModal.action === 'resolve_hide' &&
+                '系统将把被举报内容设为隐藏状态，并将处理结果通过站内系统通知同步发送给举报人与内容作者。'}
+              {handlingModal.action === 'resolve_delete' &&
+                '系统将永久删除被举报的违规内容，并将处理结果通过站内系统通知同步发送给举报人与内容作者。'}
+              {handlingModal.action === 'reject' &&
+                '被举报内容将保持正常展示，系统将向举报人发送审核驳回说明通知。'}
+            </p>
+
+            <div className="mb-5">
+              <label className="block text-xs text-white/70 mb-1.5">
+                管理员处理备注 / 通知说明（选填）
+              </label>
+              <textarea
+                value={handleNote}
+                onChange={(e) => setHandleNote(e.target.value.slice(0, 200))}
+                rows={3}
+                maxLength={200}
+                placeholder="填写处理说明（将附带在发送给用户的站内系统通知中）..."
+                className="w-full px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-xs text-white placeholder:text-white/30 outline-none focus:border-[#f9cf00]/60 resize-none"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5">
+              <button
+                onClick={() => setHandlingModal(null)}
+                disabled={submittingHandle}
+                className="px-4 py-2 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 text-xs text-white/80"
+              >
+                取消
+              </button>
+              <button
+                onClick={confirmHandle}
+                disabled={submittingHandle}
+                className={`px-5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-50 ${
+                  handlingModal.action === 'resolve_delete'
+                    ? 'bg-rose-500 hover:bg-rose-600 text-white'
+                    : handlingModal.action === 'resolve_hide'
+                    ? 'bg-amber-500 hover:bg-amber-400 text-black'
+                    : 'bg-[#f9cf00] hover:bg-[#e6bf00] text-black'
+                }`}
+              >
+                {submittingHandle && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                确认执行
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

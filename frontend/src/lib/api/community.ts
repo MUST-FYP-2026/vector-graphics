@@ -14,6 +14,7 @@ import type {
   Rating,
   RatingStats,
   Announcement,
+  ReportCreateRequest,
 } from '@/types/api';
 
 // ==================== 作品 ====================
@@ -313,6 +314,16 @@ export function getAnnouncement() {
 export function updateAnnouncement(data: Announcement) {
   return request<Announcement>('/api/site-config/announcement', {
     method: 'PATCH',
+    body: JSON.stringify(data),
+  });
+}
+
+// ==================== 举报 ====================
+
+/** 提交作品或评论举报 */
+export function createReport(data: ReportCreateRequest) {
+  return request<void>('/api/community/reports', {
+    method: 'POST',
     body: JSON.stringify(data),
   });
 }

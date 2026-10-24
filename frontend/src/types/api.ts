@@ -268,6 +268,32 @@ export interface AdminComment {
   userAvatar: string | null;
   postTitle: string | null;
 }
+
+/** 举报请求 */
+export interface ReportCreateRequest {
+  targetType: 'POST' | 'COMMENT';
+  targetId: number;
+  reason: string;
+}
+
+/** 管理员视角的举报项 */
+export interface AdminReport {
+  id: number;
+  reporterId: number;
+  reporterName: string | null;
+  reporterAvatar: string | null;
+  targetType: 'POST' | 'COMMENT';
+  targetId: number;
+  targetPostId: number | null;
+  targetTitle: string | null;
+  targetCoverUrl: string | null;
+  targetStatus: string | null;
+  targetAuthorId: number | null;
+  targetAuthorName: string | null;
+  reason: string;
+  status: 'pending' | 'resolved' | 'rejected';
+  createdAt: string;
+}
 // ==================== 统计 ====================
 export interface DailyCount {
   date: string;
