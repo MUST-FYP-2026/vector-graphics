@@ -1,7 +1,21 @@
 import { mapErrorMessage } from '@/lib/constants';
 
-const BASE_URL =
-  process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8080';
+/**
+ * 运行时解析 API 地址。
+ * - 本地开发（localhost / 127.0.0.1）→ http://localhost:8080
+ * - 公网域名（vector-graphics.de5.net）→ https://api.vector-graphics.de5.net
+ * - 其他（局域网 IP 等）→ http://{hostname}:8080
+ * - SSR（无 window）→ 环境变量兜底
+ */
+export function getApiBase(): string {
+  if (typeof window !== 'undefined') {
+    const host = window.location.hostname;
+    if (host === 'vector-graphics.de5.net') return 'https://api.vector-graphics.de5.net';
+    if (host === 'localhost' || host === '127.0.0.1') return 'http://localhost:8080';
+    return `http://${host}:8080`;
+  }
+  return process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8080';
+}
 
 /**
  * 统一的 API 错误类。
@@ -82,7 +96,7 @@ export async function request<T>(
 
   let res: Response;
   try {
-    res = await fetch(`${BASE_URL}${path}`, {
+    res = await fetch(`${getApiBase()}${path}`, {
       ...options,
       headers,
       signal: finalSignal,
@@ -130,7 +144,7 @@ export async function request<T>(
 export function assetUrl(p: string | null | undefined): string {
   if (!p) return '';
   if (p.startsWith('http')) return p;
-  return `${BASE_URL}${p}`;
+  return `${getApiBase()}${p}`;
 }
 
-export const API_BASE_URL = BASE_URL;
+export const API_BASE_URL = getApiBase();

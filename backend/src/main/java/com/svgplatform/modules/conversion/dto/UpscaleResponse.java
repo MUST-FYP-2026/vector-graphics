@@ -11,5 +11,7 @@ public class UpscaleResponse implements Serializable {
     private String resultUrl;
     private Integer width;
     private Integer height;
+    private long fileSize;
+    private long processTimeMs;
     private String message;
 }

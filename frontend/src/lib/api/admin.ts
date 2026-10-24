@@ -84,7 +84,15 @@ export function adminUpdateAnnouncement(data: Announcement) {
 export async function adminUploadAnnouncementImage(file: File): Promise<{ url: string }> {
   const formData = new FormData();
   formData.append('file', file);
-  const BASE = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8080';
+  const BASE = (() => {
+    if (typeof window !== 'undefined') {
+      const host = window.location.hostname;
+      if (host === 'vector-graphics.de5.net') return 'https://api.vector-graphics.de5.net';
+      if (host === 'localhost' || host === '127.0.0.1') return 'http://localhost:8080';
+      return `http://${host}:8080`;
+    }
+    return process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8080';
+  })();
   const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
   const res = await fetch(`${BASE}/api/admin/announcement/image`, {
     method: 'POST',

@@ -36,6 +36,8 @@ export interface UpscaleResponse {
   width: number | null;
   height: number | null;
   message: string;
+  fileSize?: number;
+  processTimeMs?: number;
 }
 
 export interface ConvertResponse {
@@ -47,11 +49,14 @@ export interface ConvertResponse {
   width: number | null;
   height: number | null;
   message: string;
+  fileSize?: number;
+  processTimeMs?: number;
 }
 
 export interface ApiResponse<T> {
   code: number;
   message: string;
+  fileSize?: number;
   data: T;
 }
 
@@ -100,6 +105,7 @@ export interface PostFileItem {
   id: number;
   name: string;
   url: string;
+  thumbnailUrl?: string | null;
   format: string;
   width: number | null;
   height: number | null;

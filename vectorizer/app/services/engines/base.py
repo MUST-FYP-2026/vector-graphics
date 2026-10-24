@@ -15,6 +15,7 @@ class VectorizeOptions:
     max_iterations: int = 10
     splice_threshold: int = 45
     path_precision: int = 3
+    use_preprocess: bool = False
 
 
 class VectorizerEngine(ABC):

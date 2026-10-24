@@ -67,6 +67,7 @@ public final class PostConverter {
         resp.setId(f.getId());
         resp.setName(f.getName());
         resp.setUrl(f.getUrl());
+        resp.setThumbnailUrl(f.getThumbnailUrl());
         resp.setFormat(f.getFormat());
         resp.setWidth(f.getWidth());
         resp.setHeight(f.getHeight());

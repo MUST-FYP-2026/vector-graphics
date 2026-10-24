@@ -384,6 +384,7 @@ public class PostService {
             pf.setFileId(f.getId());
             pf.setName(f.getName());
             pf.setUrl(f.getSvgUrl() != null ? f.getSvgUrl() : f.getOriginalUrl());
+            pf.setThumbnailUrl(f.getThumbnailUrl());
             pf.setFormat(f.getFormat());
             pf.setWidth(f.getWidth());
             pf.setHeight(f.getHeight());
