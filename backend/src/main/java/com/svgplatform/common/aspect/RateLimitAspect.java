@@ -10,7 +10,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
-import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -47,13 +47,14 @@ public class RateLimitAspect {
      * KEYS[1] = key；ARGV[1] = 窗口秒数；返回当前计数。
      */
     private static final DefaultRedisScript<Long> SCRIPT = new DefaultRedisScript<>(
+        "if redis.call('TTL', KEYS[1]) == -1 then redis.call('DEL', KEYS[1]) end " +
         "local current = redis.call('INCR', KEYS[1]) " +
-        "if current == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end " +
+        "if current == 1 then redis.call('EXPIRE', KEYS[1], tonumber(ARGV[1])) end " +
         "return current",
         Long.class
     );
 
-    private final RedisTemplate<String, Object> redisTemplate;
+    private final StringRedisTemplate redisTemplate;
     private final HttpServletRequest request;
 
     @Around("@annotation(rateLimit)")

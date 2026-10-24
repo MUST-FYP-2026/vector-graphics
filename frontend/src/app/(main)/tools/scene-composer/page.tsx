@@ -9,8 +9,8 @@
  * 3. 场景元素布局：画布交互拖拽/四角缩放/旋转、多选对齐与等距分布、智能构图排版、图层遮挡编排
  */
 
-import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
-import { useRouter } from 'next/navigation';
+import React, { useState, useRef, useEffect, useCallback, useMemo, Suspense } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Header } from '@/components/layout/header';
 import { useAuthStore } from '@/stores/auth-store';
 import { saveSvg, getMyFiles } from '@/lib/api/files';
@@ -87,7 +87,19 @@ interface SceneSnapshot {
 }
 
 export default function SceneComposerPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-[#0d0e11] text-white flex items-center justify-center">加载中...</div>}>
+      <SceneComposerContent />
+    </Suspense>
+  );
+}
+
+function SceneComposerContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const forkPostId = searchParams.get('forkPostId');
+  const forkFileUrl = searchParams.get('fileUrl');
+  const forkPostTitle = searchParams.get('postTitle');
   const token = useAuthStore((s) => s.token);
 
   // ==================== 画布尺寸与背景状态 ====================
@@ -347,12 +359,33 @@ export default function SceneComposerPage() {
       svgInner: svgEl.innerHTML,
     };
 
-    const next = [...actors, newActor];
-    setActors(next);
+    setActors((prev) => {
+      const next = [...prev, newActor];
+      pushHistory(next);
+      return next;
+    });
     setSelectedIds([id]);
-    pushHistory(next);
     toast.success(`已将「${newActor.name}」作为独立图层元素导入场景`);
   };
+
+  // 若从社区「二次创作」带入 SVG URL，自动导入为独立场景图层
+  const forkLoadedRef = useRef(false);
+  useEffect(() => {
+    if (!forkFileUrl || forkLoadedRef.current) return;
+    forkLoadedRef.current = true;
+    fetch(assetUrl(forkFileUrl))
+      .then((res) => res.text())
+      .then((svgText) => {
+        addExternalSvgAsActor(svgText, forkPostTitle || '二次创作素材');
+        if (forkPostTitle) {
+          setSceneTitle(`${forkPostTitle} · 场景二创`);
+        }
+      })
+      .catch(() => {
+        toast.error('载入二次创作源 SVG 失败');
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [forkFileUrl, forkPostTitle]);
 
   const handleLoadMyFiles = useCallback(async () => {
     if (!token) return;
@@ -838,8 +871,11 @@ export default function SceneComposerPage() {
       } catch {}
       toast.success('已生成合成矢量图，正在跳转社区发布页...');
       setTimeout(() => {
+        const forkQuery = forkPostId
+          ? `&forkPostId=${encodeURIComponent(forkPostId)}${forkPostTitle ? `&forkTitle=${encodeURIComponent(forkPostTitle)}` : ''}`
+          : '';
         router.push(
-          `/community/publish?fileId=${saved.id}&title=${encodeURIComponent(sceneTitle || saved.name)}`
+          `/community/publish?fileId=${saved.id}&title=${encodeURIComponent(sceneTitle || saved.name)}${forkQuery}`
         );
       }, 500);
     } catch (err) {
@@ -851,6 +887,16 @@ export default function SceneComposerPage() {
   return (
     <div className="min-h-screen flex flex-col bg-[#0d0e11] text-white select-none">
       <Header />
+
+      {/* 二次创作来源提示横幅 */}
+      {forkPostId && (
+        <div className="bg-emerald-500/10 border-b border-emerald-500/30 px-4 py-2 flex items-center justify-between text-xs">
+          <span className="text-emerald-300 flex items-center gap-2">
+            <Sparkles className="w-3.5 h-3.5" />
+            正在基于社区作品《{forkPostTitle || `#${forkPostId}`}》进行 2D 场景二次创作，点击右上角「发布社区」将自动关联原作并通知原作者。
+          </span>
+        </div>
+      )}
 
       {/* 草稿恢复提示横幅 */}
       {draftBanner && (

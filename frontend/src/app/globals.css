@@ -1,5 +1,23 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: 'VG-KaiTi';
+  src: local('Kaiti SC'), local('STKaiti'), local('KaiTi'), local('Kai'), url('/fonts/Kai.ttf') format('truetype');
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'VG-Weibei';
+  src: local('Weibei SC'), local('WeibeiSC-Bold'), url('/fonts/WeibeiSC.otf') format('opentype');
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'VG-Wawa';
+  src: local('Wawa SC'), local('WawaSC-Regular'), url('/fonts/WawaSC.otf') format('opentype');
+  font-display: swap;
+}
+
 :root {
   --background: #000000;
   --foreground: #f2f2f2;

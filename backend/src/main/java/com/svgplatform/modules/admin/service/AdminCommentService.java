@@ -89,7 +89,7 @@ public class AdminCommentService {
     }
 
     @Transactional
-    @CacheEvict(value = CacheNames.STATS_OVERVIEW, allEntries = true)
+    @CacheEvict(value = { CacheNames.POST_LIST, CacheNames.POST_DETAIL, CacheNames.STATS_OVERVIEW }, allEntries = true)
     public void updateStatus(Long commentId, String newStatus) {
         if (!Arrays.asList("normal", "hidden").contains(newStatus)) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "状态只能是 normal / hidden");
@@ -102,7 +102,7 @@ public class AdminCommentService {
 
     /** 真删除 */
     @Transactional
-    @CacheEvict(value = CacheNames.STATS_OVERVIEW, allEntries = true)
+    @CacheEvict(value = { CacheNames.POST_LIST, CacheNames.POST_DETAIL, CacheNames.STATS_OVERVIEW }, allEntries = true)
     public void delete(Long commentId) {
         Comment comment = commentMapper.selectById(commentId);
         if (comment == null) throw new BusinessException(ErrorCode.NOT_FOUND, "评论不存在");

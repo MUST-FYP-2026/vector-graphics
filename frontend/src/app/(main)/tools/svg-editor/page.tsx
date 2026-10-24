@@ -15,6 +15,7 @@ import {
 } from '@/components/svg-editor/svg-canvas';
 import { LayerPanel, type LayerItem } from '@/components/svg-editor/layer-panel';
 import { PathEditCanvas, type PathEditCanvasHandle } from '@/components/svg-editor/path-edit-canvas';
+import { SvgCodeDrawer } from '@/components/svg-code-drawer';
 import { ThumbnailImage } from '@/components/thumbnail-image';
 import { getMyFiles, saveSvg } from '@/lib/api/files';
 import { assetUrl } from '@/lib/api/client';
@@ -47,6 +48,7 @@ import {
   Share2,
   Sparkles,
   GitFork,
+  Code2,
 } from 'lucide-react';
 
 const EDITOR_DRAFT_KEY = 'vg_editor_draft_v1';
@@ -140,6 +142,7 @@ function SvgEditorContent() {
   const [histIdx, setHistIdx] = useState(0);
 
   const [showPicker, setShowPicker] = useState(false);
+  const [codeDrawerOpen, setCodeDrawerOpen] = useState(false);
   // 编辑模式：'transform' = 变换/裁剪/调整（现有）；'path-edit' = 曲线编辑（新）
   const [mode, setMode] = useState<'transform' | 'path-edit'>('transform');
   // 曲线编辑模式下的图层列表和选中项
@@ -610,6 +613,19 @@ function SvgEditorContent() {
 
           {svgContent && (
             <div className="flex items-center gap-2">
+              <button
+                onClick={() => setCodeDrawerOpen((v) => !v)}
+                className={
+                  'px-3 py-2 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 border ' +
+                  (codeDrawerOpen
+                    ? 'bg-[#f9cf00] text-black border-[#f9cf00]'
+                    : 'bg-white/5 border-white/10 text-white/80 hover:bg-white/10')
+                }
+                title="实时查看与双向编辑 <svg> XML 源码"
+              >
+                <Code2 className="w-3.5 h-3.5" />
+                SVG 源码
+              </button>
               <button
                 onClick={handleSave}
                 disabled={saving || publishing}
@@ -1266,6 +1282,18 @@ function SvgEditorContent() {
             </div>
           </div>
       </main>
+
+      <SvgCodeDrawer
+        open={codeDrawerOpen && !!svgContent}
+        onClose={() => setCodeDrawerOpen(false)}
+        getSvgCode={() => getCurrentSvg() || svgContent}
+        syncTrigger={{ svgContent, transform, crop, adjust, mode, canUndoPath, canRedoPath }}
+        onApplySvgCode={(newSvg) => {
+          resetEditState(customName || baseName || 'edited', newSvg);
+          setPathCanvasKey((k) => k + 1);
+        }}
+        title="SVG 编辑器源码实时查看与修改"
+      />
 
       <input
         ref={fileInputRef}

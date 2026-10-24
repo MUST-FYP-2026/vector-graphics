@@ -438,7 +438,7 @@ public class PostService {
     }
 
     private List<PostResponse> enrichList(List<Post> posts) {
-        if (posts.isEmpty()) return List.of();
+        if (posts.isEmpty()) return new ArrayList<>();
 
         Set<Long> userIds = posts.stream().map(Post::getUserId).collect(Collectors.toSet());
         Map<Long, User> userMap = userMapper.selectBatchIds(userIds).stream()

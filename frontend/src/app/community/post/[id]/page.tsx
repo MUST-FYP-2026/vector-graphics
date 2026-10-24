@@ -1507,6 +1507,28 @@ export default function PostDetailPage() {
                   </p>
                 </div>
               </button>
+
+              <button
+                onClick={() => {
+                  setShowForkModal(false);
+                  router.push(
+                    `/tools/scene-composer?forkPostId=${post.id}&fileUrl=${encodeURIComponent(forkTargetUrl)}&postTitle=${encodeURIComponent(post.title)}`
+                  );
+                }}
+                className="w-full p-4 rounded-xl bg-white/5 border border-white/10 hover:border-emerald-400/50 hover:bg-emerald-500/5 transition-all text-left flex items-start gap-3.5 group"
+              >
+                <div className="w-9 h-9 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0 mt-0.5">
+                  <Sparkles className="w-4 h-4" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <span className="text-sm font-semibold text-white group-hover:text-emerald-300 transition-colors">
+                    导入到 2D 场景合成工作台
+                  </span>
+                  <p className="text-xs text-white/50 mt-1">
+                    将该 SVG 作为独立图层融入 2D 多层次场景，搭配内置矢量素材与天空氛围合成新场景。
+                  </p>
+                </div>
+              </button>
             </div>
           </div>
         </div>
