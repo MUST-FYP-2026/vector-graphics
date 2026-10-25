@@ -79,7 +79,18 @@ export default function CommunityPage() {
             {/* 左列：欢迎卡 + 三个大按钮 */}
             <div className="flex flex-col gap-5">
               {/* 欢迎卡片 */}
-              <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#1a1c20] via-[#15161a] to-black border border-white/5 p-8 md:p-10 flex-1">
+              <div 
+                className="relative overflow-hidden rounded-3xl border border-white/5 p-8 md:p-10 flex-1"
+                style={{ backgroundColor: announcement?.heroBgColor || '#1a1c20' }}
+              >
+                {announcement?.heroBgImageUrl && (
+                  <img
+                    src={assetUrl(announcement.heroBgImageUrl) || ''}
+                    alt=""
+                    className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+                    style={{ opacity: announcement.heroBgOpacity ?? 0.3 }}
+                  />
+                )}
                 <div className="absolute top-0 right-0 w-64 h-64 bg-[#f9cf00]/10 blur-[80px] rounded-full pointer-events-none" />
 
                 <div className="relative">
@@ -133,7 +144,7 @@ export default function CommunityPage() {
               <div className="grid grid-cols-3 gap-4">
                 <Link
                   href="/community/tags"
-                  className="flex flex-col items-center justify-center gap-2 px-4 py-5 rounded-2xl bg-[#f9cf00]/8 border border-[#f9cf00]/20 hover:bg-[#f9cf00]/15 transition-all group"
+                  className="flex flex-col items-center justify-center gap-2 px-4 py-5 rounded-2xl bg-[#f9cf00]/10 backdrop-blur-md border border-[#f9cf00]/20 hover:bg-[#f9cf00]/20 transition-all group shadow-lg"
                 >
                   <Hash className="w-5 h-5 text-[#f9cf00]" />
                   <span className="text-sm font-medium text-white group-hover:text-[#f9cf00] transition-colors">
@@ -143,7 +154,7 @@ export default function CommunityPage() {
 
                 <Link
                   href="/community/search"
-                  className="flex flex-col items-center justify-center gap-2 px-4 py-5 rounded-2xl bg-white/5 border border-white/10 hover:bg-white/10 transition-all group"
+                  className="flex flex-col items-center justify-center gap-2 px-4 py-5 rounded-2xl bg-white/5 backdrop-blur-md border border-white/10 hover:bg-white/10 transition-all group shadow-lg"
                 >
                   <SearchIcon className="w-5 h-5 text-white/70 group-hover:text-white transition-colors" />
                   <span className="text-sm font-medium text-white/90 group-hover:text-white transition-colors">
@@ -153,7 +164,7 @@ export default function CommunityPage() {
 
                 <Link
                   href="/community/posts"
-                  className="flex flex-col items-center justify-center gap-2 px-4 py-5 rounded-2xl bg-white/5 border border-white/10 hover:bg-white/10 transition-all group"
+                  className="flex flex-col items-center justify-center gap-2 px-4 py-5 rounded-2xl bg-white/5 backdrop-blur-md border border-white/10 hover:bg-white/10 transition-all group shadow-lg"
                 >
                   <LayoutGrid className="w-5 h-5 text-white/70 group-hover:text-white transition-colors" />
                   <span className="text-sm font-medium text-white/90 group-hover:text-white transition-colors">

@@ -487,7 +487,7 @@ function SearchContent() {
                     <EmptyHint text="没有找到符合条件的作品" />
                   ) : (
                     <>
-                      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-5">
+                      <div className="grid gap-5 grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
                         {posts.map((p) => <PostCard key={p.id} post={p} />)}
                       </div>
 
@@ -554,7 +554,7 @@ function SearchContent() {
                 userTotal === 0 ? (
                   <EmptyHint text="没有找到相关用户" />
                 ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  <div className="grid gap-4 grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
                     {users.map((u) => <UserCard key={u.id} user={u} />)}
                   </div>
                 )

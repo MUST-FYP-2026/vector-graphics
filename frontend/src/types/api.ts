@@ -238,6 +238,9 @@ export interface RatingStats {
 
 /** 公告 */
 export interface Announcement {
+  heroBgColor?: string | null;
+  heroBgImageUrl?: string | null;
+  heroBgOpacity?: number | null;
   title: string;
   content: string;
   bgColor: string;
@@ -292,6 +295,12 @@ export interface StatsOverview {
   last7Days: DailyCount[];
   last7DaysUsers: DailyCount[];
   last7DaysConversions: DailyCount[];
+  last7DaysConvert?: DailyCount[];
+  last7DaysUpscale?: DailyCount[];
+  last7DaysCanvasPng?: DailyCount[];
+  lastMonthsCanvasPng?: DailyCount[];
+  lastMonthsConvert?: DailyCount[];
+  lastMonthsUpscale?: DailyCount[];
 
   postSourceDist: Record<string, number>;
   topCreators: TopCreator[];

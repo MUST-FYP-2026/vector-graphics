@@ -163,7 +163,7 @@ export default function ProfilePage() {
             <span className="text-[#f2f2f2]/80">{user.username} 的主页</span>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-[300px_1fr] gap-6">
+          <div className="grid lg:grid-cols-[300px_1fr] gap-6 grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
             {/* ==================== 左侧：个人信息 ==================== */}
             <aside className="lg:sticky lg:top-24 lg:self-start">
               <div className="glass-card p-6 flex flex-col items-center text-center">
@@ -259,7 +259,7 @@ export default function ProfilePage() {
             {/* ==================== 右侧：内容区 ==================== */}
             <section className="min-w-0">
               {/* 4 个实时统计卡片 */}
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
+              <div className="grid gap-3 mb-6 grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
                 <StatCard
                   icon={LayoutGrid}
                   value={stats.postCount}
@@ -401,7 +401,7 @@ function PostGrid({ posts, emptyText }: { posts: PostItem[]; emptyText: string }
     );
   }
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+    <div className="grid gap-4 grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
       {posts.map((p) => (
         <Link
           key={p.id}
