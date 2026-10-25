@@ -26,6 +26,12 @@ public class StatsOverview implements Serializable {
     private List<DailyCount> last7Days;
     private List<DailyCount> last7DaysUsers;
     private List<DailyCount> last7DaysConversions;
+    private List<DailyCount> last7DaysConvert;
+    private List<DailyCount> last7DaysUpscale;
+    private List<DailyCount> last7DaysCanvasPng;
+    private List<DailyCount> lastMonthsCanvasPng;
+    private List<DailyCount> lastMonthsConvert;
+    private List<DailyCount> lastMonthsUpscale;
 
     private Map<String, Long> postSourceDist;
     private List<TopUser> topCreators;

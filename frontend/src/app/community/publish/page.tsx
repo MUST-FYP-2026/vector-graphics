@@ -222,7 +222,7 @@ export default function PublishPage() {
                 </Link>
               </div>
             ) : (
-              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-3">
+              <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-5 lg:grid-cols-6 gap-3">
                 {files.map((f) => {
                   const selected = selectedFileIds.includes(f.id);
                   const thumb = f.thumbnailUrl ? assetUrl(f.thumbnailUrl) : (f.svgUrl ? assetUrl(f.svgUrl) : assetUrl(f.originalUrl));

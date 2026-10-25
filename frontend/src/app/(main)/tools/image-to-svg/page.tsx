@@ -649,7 +649,7 @@ export default function ImageToSvgPage() {
                     <div className="relative rounded-xl overflow-hidden border border-white/10 bg-white/5 cursor-zoom-in group"
                         style={{ aspectRatio: '16 / 9', contain: 'layout paint style' }} onClick={() => openViewer(assetUrl(result.originalUrl)!)}>
                       <img src={assetUrl(result.originalUrl)} alt="原图" decoding="async" className="absolute inset-0 w-full h-full object-contain p-2 pointer-events-none select-none" />
-                      <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100"><ZoomIn className="w-6 h-6" /></div>
+                      
                     </div>
                   </div>
                   <div className="flex flex-col">
@@ -661,7 +661,7 @@ export default function ImageToSvgPage() {
                         
                         className="absolute inset-0 w-full h-full object-contain p-2 pointer-events-none select-none" 
                        onLoad={() => genProgress.close()} />
-                      <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100"><ZoomIn className="w-6 h-6" /></div>
+                      
                     </div>
                   </div>
                 </div>

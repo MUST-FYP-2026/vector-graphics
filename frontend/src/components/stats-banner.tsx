@@ -25,6 +25,7 @@ export function StatsBanner() {
   if (loading || !stats) {
     return (
       <div className="flex items-center justify-center py-16 text-white/40">
+<div className='bg-black/80 p-2 text-xs text-red-500'></div>
         <Loader2 className="w-5 h-5 animate-spin mr-2" /> 加载统计...
       </div>
     );
@@ -94,20 +95,16 @@ export function StatsBanner() {
         <div className="glass-card p-5">
           <div className="flex items-center justify-between mb-5">
             <div>
-              <div className="text-sm font-medium">近 7 天趋势</div>
-              <div className="text-xs text-white/40 mt-0.5">作品 / 用户 / 转换</div>
+              <div className="text-sm font-medium">转换量趋势</div>
+              <div className="text-xs text-white/40 mt-0.5">图片转SVG / AI放大</div>
             </div>
-            <div className="flex items-center gap-3 text-xs">
-              <Legend color="#f9cf00" label="作品" />
-              <Legend color="#8b5cf6" label="用户" />
-              <Legend color="#3b82f6" label="转换" />
+            <div className="flex items-center gap-4 text-xs">
+              <Legend color="#f9cf00" label="图片转SVG" />
+              <Legend color="#3b82f6" label="AI放大" />
+              <Legend color="#10b981" label="SVG转PNG" />
             </div>
           </div>
-          <BarChart
-            days={stats.last7Days}
-            users={stats.last7DaysUsers}
-            conversions={stats.last7DaysConversions}
-          />
+          <LineChart stats={stats} />
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-[1fr_1.2fr] gap-5">
@@ -279,3 +276,158 @@ function Bar({ value, max, color }: { value: number; max: number; color: string 
     />
   );
 }
+const LineChart = ({ stats }: { stats: any }) => {
+  const [mode, setMode] = useState<'day' | 'month'>('day');
+  const [animKey, setAnimKey] = useState(0);
+  const [hovered, setHovered] = useState<{ x: number, y: number, val: number, date: string, color: string } | null>(null);
+
+  const toggleMode = (m: 'day' | 'month') => {
+    if (m === mode) return;
+    setMode(m);
+    setAnimKey(prev => prev + 1);
+    setHovered(null);
+  };
+
+  const dataConvert = mode === 'day' ? (stats?.last7DaysConvert ?? []) : (stats?.lastMonthsConvert ?? []);
+  const dataUpscale = mode === 'day' ? (stats?.last7DaysUpscale ?? []) : (stats?.lastMonthsUpscale ?? []);
+  const dataCanvasPng = mode === 'day' ? (stats?.last7DaysCanvasPng ?? []) : (stats?.lastMonthsCanvasPng ?? []);
+  
+  if (!dataConvert.length) return <div className="h-48 flex items-center justify-center text-white/30 text-sm">暂无数据</div>;
+
+  const W = 500, H = 200;
+  const padL = 30, padR = 20, padT = 20, padB = 40;
+  const w = W - padL - padR;
+  const h = H - padT - padB;
+
+  const maxVal = Math.max(
+    ...dataConvert.map((d: any) => d.count),
+    ...dataUpscale.map((d: any) => d.count),
+    ...dataCanvasPng.map((d: any) => d.count),
+    10
+  );
+  
+  const getX = (i: number, len: number) => padL + (i / (len - 1)) * w;
+  const getY = (val: number) => padT + h - (val / maxVal) * h;
+
+  const pathConvert = dataConvert.map((d: any, i: number) => `${i === 0 ? 'M' : 'L'} ${getX(i, dataConvert.length)} ${getY(d.count)}`).join(' ');
+  const pathUpscale = dataUpscale.map((d: any, i: number) => `${i === 0 ? 'M' : 'L'} ${getX(i, dataUpscale.length)} ${getY(d.count)}`).join(' ');
+  const pathCanvasPng = dataCanvasPng.map((d: any, i: number) => `${i === 0 ? 'M' : 'L'} ${getX(i, dataCanvasPng.length)} ${getY(d.count)}`).join(' ');
+
+  return (
+    <div>
+      <div className="flex justify-end mb-2">
+        <div className="inline-flex bg-white/5 border border-white/10 rounded-lg p-1">
+          <button onClick={() => toggleMode('day')} className={`px-3 py-1 text-xs rounded ${mode === 'day' ? 'bg-[#f9cf00] text-black font-medium' : 'text-white/50 hover:text-white'}`}>每日</button>
+          <button onClick={() => toggleMode('month')} className={`px-3 py-1 text-xs rounded ${mode === 'month' ? 'bg-[#f9cf00] text-black font-medium' : 'text-white/50 hover:text-white'}`}>每月</button>
+        </div>
+      </div>
+
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto">
+        <style>{`
+          @keyframes draw-line {
+            from { stroke-dashoffset: 2000; }
+            to { stroke-dashoffset: 0; }
+          }
+          @keyframes fade-in {
+            from { opacity: 0; }
+            to { opacity: 1; }
+          }
+          .line-path {
+            stroke-dasharray: 2000;
+            animation: draw-line 0.8s ease-out forwards;
+            animation-delay: 0.4s;
+          }
+          .point-node {
+            animation: fade-in 0.2s ease-out forwards;
+            opacity: 0;
+          }
+        `}</style>
+
+        {/* 网格线 */}
+        {[0, 0.25, 0.5, 0.75, 1].map((ratio, idx) => {
+          const y = padT + h - ratio * h;
+          return (
+            <g key={idx}>
+              <line x1={padL} y1={y} x2={W - padR} y2={y} stroke="rgba(255,255,255,0.05)" strokeDasharray="4 4" />
+              <text x={padL - 8} y={y + 4} fill="rgba(255,255,255,0.3)" fontSize="10" textAnchor="end">
+                {Math.round(ratio * maxVal)}
+              </text>
+            </g>
+          );
+        })}
+
+        <line x1={padL} y1={padT + h} x2={W - padR} y2={padT + h} stroke="rgba(255,255,255,0.1)" />
+
+        {dataConvert.map((d: any, i: number) => (
+          <text key={i} x={getX(i, dataConvert.length)} y={H - 8} fill="rgba(255,255,255,0.5)" fontSize="10" textAnchor="middle">
+            {d.date}
+          </text>
+        ))}
+
+        {/* 折线 */}
+        <path key={`path-svg-${animKey}`} d={pathConvert} fill="none" stroke="#FFEE00" strokeWidth="1.5" className="line-path" strokeLinecap="round" strokeLinejoin="round" />
+        <path key={`path-upscale-${animKey}`} d={pathUpscale} fill="none" stroke="#00E5FF" strokeWidth="1.5" className="line-path" strokeLinecap="round" strokeLinejoin="round" />
+        <path key={`path-canvas-${animKey}`} d={pathCanvasPng} fill="none" stroke="#00FF7F" strokeWidth="1.5" className="line-path" strokeLinecap="round" strokeLinejoin="round" />
+
+        {/* 数据点与交互热区 */}
+        {dataConvert.map((d: any, i: number) => (
+          <g key={`pt-c-${animKey}-${i}`}>
+            <circle cx={getX(i, dataConvert.length)} cy={getY(d.count)} r="2.5" fill="#FFEE00" stroke="#1a1c20" strokeWidth="2" className="point-node" />
+            <circle 
+              cx={getX(i, dataConvert.length)} cy={getY(d.count)} r="12" fill="transparent" className="cursor-pointer"
+              onMouseEnter={() => setHovered({ x: getX(i, dataConvert.length), y: getY(d.count), val: d.count, date: d.date, color: '#FFEE00' })}
+              onMouseLeave={() => setHovered(null)}
+            />
+          </g>
+        ))}
+        {dataUpscale.map((d: any, i: number) => (
+          <g key={`pt-u-${animKey}-${i}`}>
+            <circle cx={getX(i, dataUpscale.length)} cy={getY(d.count)} r="2.5" fill="#00E5FF" stroke="#1a1c20" strokeWidth="2" className="point-node" />
+            <circle 
+              cx={getX(i, dataUpscale.length)} cy={getY(d.count)} r="12" fill="transparent" className="cursor-pointer"
+              onMouseEnter={() => setHovered({ x: getX(i, dataUpscale.length), y: getY(d.count), val: d.count, date: d.date, color: '#00E5FF' })}
+              onMouseLeave={() => setHovered(null)}
+            />
+          </g>
+        ))}
+        {dataCanvasPng.map((d: any, i: number) => (
+          <g key={`pt-cp-${animKey}-${i}`}>
+            <circle cx={getX(i, dataCanvasPng.length)} cy={getY(d.count)} r="2.5" fill="#00FF7F" stroke="#1a1c20" strokeWidth="2" className="point-node" />
+            <circle 
+              cx={getX(i, dataCanvasPng.length)} cy={getY(d.count)} r="12" fill="transparent" className="cursor-pointer"
+              onMouseEnter={() => setHovered({ x: getX(i, dataCanvasPng.length), y: getY(d.count), val: d.count, date: d.date, color: '#00FF7F' })}
+              onMouseLeave={() => setHovered(null)}
+            />
+          </g>
+        ))}
+
+        {/* 悬浮提示框 Tooltip */}
+        {hovered && (
+          <g className="pointer-events-none">
+            <rect 
+              x={Math.max(padL, Math.min(hovered.x - 25, W - padR - 50))} 
+              y={Math.max(5, hovered.y - 38)} 
+              width="50" height="26" rx="4" 
+              fill="rgba(20,20,25,0.95)" stroke="rgba(255,255,255,0.15)" 
+            />
+            <text 
+              x={Math.max(padL + 25, Math.min(hovered.x, W - padR - 25))} 
+              y={Math.max(15, hovered.y - 27)} 
+              fill="rgba(255,255,255,0.5)" fontSize="9" textAnchor="middle"
+            >
+              {hovered.date}
+            </text>
+            <text 
+              x={Math.max(padL + 25, Math.min(hovered.x, W - padR - 25))} 
+              y={Math.max(25, hovered.y - 15)} 
+              fill={hovered.color} fontSize="11" fontWeight="bold" textAnchor="middle"
+            >
+              {hovered.val}
+            </text>
+          </g>
+        )}
+      </svg>
+    </div>
+  );
+};
+
