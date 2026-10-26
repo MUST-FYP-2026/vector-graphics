@@ -64,7 +64,7 @@ function InfoRow({
 }) {
   return (
     <div className="flex items-center justify-between gap-3 py-1.5 text-xs">
-      <span className="flex items-center gap-1.5 text-white/70 shrink-0">
+      <span className="flex items-center gap-1.5 text-white shrink-0">
         {icon}
         {label}
       </span>
@@ -75,7 +75,7 @@ function InfoRow({
 
 function SectionTitle({ children }: { children: React.ReactNode }) {
   return (
-    <h4 className="text-[11px] uppercase tracking-wider text-white/40 font-semibold mb-1 mt-4 first:mt-0">
+    <h4 className="text-[11px] uppercase tracking-wider text-white/80 font-semibold mb-1 mt-4 first:mt-0">
       {children}
     </h4>
   );
@@ -136,6 +136,7 @@ export function ImageInfoPanel({
         <>
           <SectionTitle>{t.image}</SectionTitle>
           <InfoRow label={t.dimensions} value={`${info.width} × ${info.height}`} icon={<Ruler className="w-3 h-3" />} />
+          
           <InfoRow label={t.ratio} value={info.aspectRatio} />
           <InfoRow label={t.colors} value={`${info.colorCount} 色`} icon={<Palette className="w-3 h-3" />} />
         </>

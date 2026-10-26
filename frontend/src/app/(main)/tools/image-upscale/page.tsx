@@ -6,6 +6,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useDropzone } from 'react-dropzone';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Header } from '@/components/layout/header';
+import { ImageCropperOverlay, CropperRef } from '@/components/tools/image-cropper-overlay';
+import { Crop } from 'lucide-react';
 import { ImageViewer } from '@/components/image-viewer';
 import { ParticleProgress } from '@/components/particle-progress';
 import { SaveNameDialog } from '@/components/save-name-dialog';
@@ -93,6 +95,8 @@ export default function ImageUpscalePage() {
   const [mode, setMode] = useState<ModeKey>('anime');
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string>('');
+  const [isCropping, setIsCropping] = useState(false);
+  const cropperRef = useRef<CropperRef>(null);
   const [result, setResult] = useState<UpscaleResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -152,6 +156,7 @@ export default function ImageUpscalePage() {
     accept: { 'image/png': ['.png'], 'image/jpeg': ['.jpg', '.jpeg'], 'image/webp': ['.webp'] },
     maxFiles: 1,
     maxSize: 50 * 1024 * 1024,
+    disabled: isCropping,
   });
 
   const handleUpscale = async (e: React.MouseEvent) => {
@@ -279,8 +284,25 @@ export default function ImageUpscalePage() {
 
           {!result ? (
             <div className={file ? 'grid md:grid-cols-[1fr_300px] gap-6 items-start' : ''}>
-              <div className="glass-card rounded-2xl">
-                <div {...getRootProps()} className={`group/upload cursor-pointer transition-all rounded-t-2xl ${isDragActive ? 'bg-[#f9cf00]/5' : 'hover:bg-white/[0.02]'}`}>
+              <div className="glass-card rounded-2xl relative">
+                {preview && !isCropping && (
+                    <div className="absolute top-4 right-4 flex items-center gap-2 z-30">
+                      <button 
+                        onClick={(e) => { e.stopPropagation(); setIsCropping(true); }} 
+                        className="px-3 py-1.5 rounded-lg bg-black/60 backdrop-blur border border-white/10 text-[#f9cf00] text-xs font-medium hover:bg-black/80 transition-colors flex items-center gap-1.5 shadow-sm"
+                      >
+                        <Crop className="w-3.5 h-3.5" /> 裁剪
+                      </button>
+                      <button 
+                        onClick={(e) => { e.stopPropagation(); clearAll(); }} 
+                        className="w-8 h-8 rounded-full bg-black/60 backdrop-blur flex items-center justify-center hover:bg-black/80 transition-colors border border-white/10 shadow-sm"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  )}
+
+                  <div {...getRootProps()} className={`group/upload cursor-pointer transition-all rounded-t-2xl ${isDragActive ? 'bg-[#f9cf00]/5' : 'hover:bg-white/[0.02]'}`}>
                   <input {...getInputProps()} />
                   <div className="py-10 px-4 md:py-16 md:px-6">
                     {loadingInitial ? (
@@ -295,7 +317,7 @@ export default function ImageUpscalePage() {
                           alt="预览"
                           className={`max-h-96 mx-auto rounded-xl transition-all ${error ? 'opacity-40' : ''}`}
                         />
-                        <button onClick={(e) => { e.stopPropagation(); clearAll(); }} className="absolute top-2 right-2 w-8 h-8 rounded-full bg-black/60 backdrop-blur flex items-center justify-center hover:bg-black/80 transition-colors z-10"><X className="w-4 h-4" /></button>
+                        
                         {error && (
                           <button
                             onClick={(e) => { e.stopPropagation(); handleUpscale(e); }}
