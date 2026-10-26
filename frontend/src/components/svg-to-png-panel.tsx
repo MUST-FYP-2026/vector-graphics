@@ -12,6 +12,7 @@ import { ParticleProgress } from '@/components/particle-progress';
 import { SaveNameDialog } from '@/components/save-name-dialog';
 import { SvgInfoPanel, SvgResultStats } from '@/components/tools/image-info-panel';
 import { ImageViewer } from '@/components/image-viewer';
+import { PngFeatures } from '@/components/tools/png-features';
 import { IsolatedSvgPreview } from '@/components/isolated-svg-preview';
 import type { FileItem } from '@/types/api';
 import { Upload, Download, Save, FileImage, Loader2, X, ZoomIn, StopCircle, ArrowRight, Check, Sparkles, Clock, PanelRightOpen, ChevronRight, ChevronLeft } from 'lucide-react';
@@ -837,6 +838,7 @@ function FilePickerModal({
           )}
         </div>
       </div>
+      <PngFeatures />
     </div>
   );
 }

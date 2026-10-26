@@ -2,117 +2,77 @@
 
 import Link from 'next/link';
 import { Header } from '@/components/layout/header';
-import { ImagePlus, FileImage, ArrowRight, Sparkles, Zap } from 'lucide-react';
+import { ImagePlus, FileImage, ArrowRight, Zap } from 'lucide-react';
 
-/**
- * SVG 工作台介绍页。
- * 左右对称展示两个核心功能：图片转 SVG、SVG 转 PNG。
- */
 export default function ToolsPage() {
   return (
-    <div className="min-h-screen relative">
+    <>
       <Header />
+      <main className="min-h-screen py-16 px-6 relative overflow-hidden flex flex-col justify-center">
+        {/* 背景光晕 */}
+        <div className="absolute top-0 left-1/4 w-[800px] h-[500px] bg-[#f9cf00]/10 blur-[150px] rounded-full pointer-events-none" />
+        <div className="absolute bottom-0 right-1/4 w-[600px] h-[400px] bg-blue-500/10 blur-[120px] rounded-full pointer-events-none" />
 
-      <main className="relative z-10 max-w-7xl mx-auto px-6 pt-16 pb-24">
-        {/* 顶部标题 */}
-        <div className="text-center mb-14">
-          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/5 border border-white/10 text-sm text-[#f2f2f2]/70 mb-6">
-            <Sparkles className="w-3.5 h-3.5 text-[#f9cf00]" />
-            SVG 工作台
+        <div className="relative max-w-5xl mx-auto w-full">
+          <div className="text-center mb-16">
+            <h1 className="text-4xl font-bold mb-4 text-white">
+              SVG <span className="text-[#f9cf00]">工作台</span>
+            </h1>
+            <p className="text-lg text-white/80">
+              从位图到矢量，从矢量到位图。一站式打通你的图像处理工作流。
+            </p>
           </div>
-          <h1 className="text-4xl md:text-5xl font-bold tracking-tight mb-4">
-            两种模式，一个工作台
-          </h1>
-          <p className="text-base text-white/50 max-w-2xl mx-auto">
-            上传图片生成矢量图形，或将 SVG 导出为任意分辨率的位图
-          </p>
-        </div>
 
-        {/* 左右对称两个卡片 */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 max-w-5xl mx-auto">
-          {/* 左：图片转 SVG */}
-          <Link
-            href="/tools/image-to-svg?tab=img2svg"
-            className="group relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#f9cf00]/10 via-transparent to-transparent border border-white/10 hover:border-[#f9cf00]/50 transition-all p-8 min-h-[420px] flex flex-col"
-          >
-            <div className="absolute top-0 right-0 w-64 h-64 bg-[#f9cf00]/10 blur-3xl rounded-full pointer-events-none" />
-
-            <div className="relative flex-1">
-              <div className="w-14 h-14 rounded-2xl bg-[#f9cf00]/15 border border-[#f9cf00]/30 flex items-center justify-center mb-6">
-                <ImagePlus className="w-7 h-7 text-[#f9cf00]" />
+          {/* 两大核心工具卡片 */}
+          <div className="grid md:grid-cols-2 gap-8">
+            {/* 图片转 SVG */}
+            <Link
+              href="/tools/image-to-svg"
+              className="group relative flex flex-col p-10 rounded-3xl backdrop-blur-2xl bg-white/[0.04] border border-white/10 hover:bg-white/[0.08] hover:border-[#f9cf00]/40 transition-all duration-300 shadow-2xl overflow-hidden"
+            >
+              <div className="absolute top-0 right-0 w-48 h-48 bg-[#f9cf00]/10 blur-[60px] rounded-full pointer-events-none group-hover:bg-[#f9cf00]/20 transition-colors" />
+              <div className="w-16 h-16 rounded-2xl bg-[#f9cf00]/15 flex items-center justify-center mb-8 border border-[#f9cf00]/30 group-hover:scale-110 transition-transform duration-300">
+                <ImagePlus className="w-8 h-8 text-[#f9cf00]" />
               </div>
-
-              <h2 className="text-2xl font-bold text-white mb-3">
-                图片转 SVG
-              </h2>
-              <p className="text-sm text-white/60 leading-relaxed mb-6">
-                上传 PNG / JPG / WebP 图片，用 VTracer 引擎自动矢量化，
-                生成可任意缩放不失真的矢量图形。
+              <h2 className="text-2xl font-bold text-white mb-3">图片转 SVG</h2>
+              <p className="text-sm text-white/70 leading-relaxed mb-8 flex-1">
+                上传 PNG / JPG / WebP 图片，使用 VTracer 引擎自动矢量化，生成可无限放大的矢量图形。支持 AI 滤波预处理，让边缘更平滑。
               </p>
-
-              <div className="space-y-2 text-xs">
-                <div className="flex items-center gap-2 text-white/50">
-                  <Zap className="w-3.5 h-3.5 text-[#f9cf00]" />
-                  <span>三档精度：标准 / 高精度 / 超高清</span>
-                </div>
-                <div className="flex items-center gap-2 text-white/50">
-                  <Zap className="w-3.5 h-3.5 text-[#f9cf00]" />
-                  <span>适合图标、Logo、插画</span>
-                </div>
-                <div className="flex items-center gap-2 text-white/50">
-                  <Zap className="w-3.5 h-3.5 text-[#f9cf00]" />
-                  <span>文件小，可无限放大</span>
-                </div>
+              <ul className="space-y-3 mb-8">
+                <li className="flex items-center gap-2 text-sm text-white/90"><Zap className="w-4 h-4 text-[#f9cf00]" /> 三档精度：标准 / 高精度 / 超高清</li>
+                <li className="flex items-center gap-2 text-sm text-white/90"><Zap className="w-4 h-4 text-[#f9cf00]" /> 适合图标、Logo、插画及二次元线稿</li>
+                <li className="flex items-center gap-2 text-sm text-white/90"><Zap className="w-4 h-4 text-[#f9cf00]" /> 支持参数微调，预览即所得</li>
+              </ul>
+              <div className="mt-auto inline-flex items-center gap-2 text-sm font-medium text-[#f9cf00] group-hover:gap-3 transition-all">
+                开始转换 <ArrowRight className="w-4 h-4" />
               </div>
-            </div>
+            </Link>
 
-            <div className="relative mt-8 inline-flex items-center gap-2 text-[#f9cf00] text-sm font-medium group-hover:gap-3 transition-all">
-              开始使用 <ArrowRight className="w-4 h-4" />
-            </div>
-          </Link>
-
-          {/* 右：SVG 转 PNG */}
-          <Link
-            href="/tools/image-to-svg?tab=svg2png"
-            className="group relative overflow-hidden rounded-3xl bg-gradient-to-br from-blue-500/10 via-transparent to-transparent border border-white/10 hover:border-blue-400/50 transition-all p-8 min-h-[420px] flex flex-col"
-          >
-            <div className="absolute top-0 right-0 w-64 h-64 bg-blue-500/10 blur-3xl rounded-full pointer-events-none" />
-
-            <div className="relative flex-1">
-              <div className="w-14 h-14 rounded-2xl bg-blue-500/15 border border-blue-400/30 flex items-center justify-center mb-6">
-                <FileImage className="w-7 h-7 text-blue-400" />
+            {/* SVG 转 PNG */}
+            <Link
+              href="/tools/image-to-svg?tab=svg2png"
+              className="group relative flex flex-col p-10 rounded-3xl backdrop-blur-2xl bg-white/[0.04] border border-white/10 hover:bg-white/[0.08] hover:border-blue-400/40 transition-all duration-300 shadow-2xl overflow-hidden"
+            >
+              <div className="absolute top-0 right-0 w-48 h-48 bg-blue-500/10 blur-[60px] rounded-full pointer-events-none group-hover:bg-blue-500/20 transition-colors" />
+              <div className="w-16 h-16 rounded-2xl bg-blue-500/15 flex items-center justify-center mb-8 border border-blue-500/30 group-hover:scale-110 transition-transform duration-300">
+                <FileImage className="w-8 h-8 text-blue-400" />
               </div>
-
-              <h2 className="text-2xl font-bold text-white mb-3">
-                SVG 转 PNG
-              </h2>
-              <p className="text-sm text-white/60 leading-relaxed mb-6">
-                把矢量 SVG 导出为像素位图，支持 1x / 2x / 4x 分辨率，
-                保留透明度，适合预览、分享或嵌入其他应用。
+              <h2 className="text-2xl font-bold text-white mb-3">SVG 转 PNG</h2>
+              <p className="text-sm text-white/70 leading-relaxed mb-8 flex-1">
+                把矢量 SVG 导出为高分辨率像素位图，支持自定义多倍分辨率与背景透明度，满足分享、打印或嵌入各类应用的需求。
               </p>
-
-              <div className="space-y-2 text-xs">
-                <div className="flex items-center gap-2 text-white/50">
-                  <Zap className="w-3.5 h-3.5 text-blue-400" />
-                  <span>1x / 2x / 4x 多倍分辨率</span>
-                </div>
-                <div className="flex items-center gap-2 text-white/50">
-                  <Zap className="w-3.5 h-3.5 text-blue-400" />
-                  <span>保留透明背景</span>
-                </div>
-                <div className="flex items-center gap-2 text-white/50">
-                  <Zap className="w-3.5 h-3.5 text-blue-400" />
-                  <span>本地渲染，无需上传服务器</span>
-                </div>
+              <ul className="space-y-3 mb-8">
+                <li className="flex items-center gap-2 text-sm text-white/90"><Zap className="w-4 h-4 text-blue-400" /> 1x / 2x / 4x 多倍分辨率导出</li>
+                <li className="flex items-center gap-2 text-sm text-white/90"><Zap className="w-4 h-4 text-blue-400" /> 完美保留透明背景色板</li>
+                <li className="flex items-center gap-2 text-sm text-white/90"><Zap className="w-4 h-4 text-blue-400" /> 纯浏览器本地渲染，极速且隐私安全</li>
+              </ul>
+              <div className="mt-auto inline-flex items-center gap-2 text-sm font-medium text-blue-400 group-hover:gap-3 transition-all">
+                开始导出 <ArrowRight className="w-4 h-4" />
               </div>
-            </div>
-
-            <div className="relative mt-8 inline-flex items-center gap-2 text-blue-400 text-sm font-medium group-hover:gap-3 transition-all">
-              开始使用 <ArrowRight className="w-4 h-4" />
-            </div>
-          </Link>
+            </Link>
+          </div>
         </div>
       </main>
-    </div>
+    </>
   );
 }

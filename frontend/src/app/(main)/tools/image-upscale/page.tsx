@@ -15,6 +15,7 @@ import { upscaleImage } from '@/lib/api/upscale';
 import { assetUrl } from '@/lib/api/client';
 import { downloadFile } from '@/lib/utils';
 import { useGenerationProgress } from '@/hooks/use-generation-progress';
+import { UpscaleFeatures } from '@/components/tools/upscale-features';
 import { useAuthStore } from '@/stores/auth-store';
 import type { UpscaleResponse } from '@/types/api';
 import { ImagePlus, FolderUp, Download, X, ArrowRight, Loader2, ZoomIn, RefreshCw, Sparkles, Clock, StopCircle, Check, PanelRightOpen, ChevronRight, ChevronLeft } from 'lucide-react';
@@ -433,6 +434,7 @@ export default function ImageUpscalePage() {
             </div>
           )}
         </div>
+        <UpscaleFeatures />
       </main>
 
       {genProgress.visible && preview && (
