@@ -80,7 +80,7 @@ export default function MyFilesPage() {
   const [files, setFiles] = useState<FileItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [cardWidth, setCardWidth] = useState(320);
+  const [cardWidth, setCardWidth] = useState(240);
   const [viewerSrc, setViewerSrc] = useState<string | null>(null);
   const [viewerDownload, setViewerDownload] = useState<string | undefined>();
   const [selectMode, setSelectMode] = useState(false);
