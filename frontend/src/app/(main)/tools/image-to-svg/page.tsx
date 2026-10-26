@@ -1,9 +1,12 @@
 'use client';
 
+import { toast } from '@/lib/toast-store';
 import { useCallback, useEffect, useState, useRef } from 'react';
 import { useDropzone } from 'react-dropzone';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Header } from '@/components/layout/header';
+import { ImageCropperOverlay, CropperRef } from '@/components/tools/image-cropper-overlay';
+import { Crop } from 'lucide-react';
 import { ImageViewer } from '@/components/image-viewer';
 import { SaveNameDialog } from '@/components/save-name-dialog';
 import { ParticleProgress } from '@/components/particle-progress';
@@ -122,6 +125,8 @@ export default function ImageToSvgPage() {
   const [gpuStatus, setGpuStatus] = useState<'checking' | 'online' | 'offline'>('checking');
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string>('');
+  const [isCropping, setIsCropping] = useState(false);
+  const cropperRef = useRef<CropperRef>(null);
   const [result, setResult] = useState<ConvertResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -195,12 +200,30 @@ export default function ImageToSvgPage() {
   }, []);
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
-    onDrop, accept: { 'image/png': ['.png'], 'image/jpeg': ['.jpg', '.jpeg'], 'image/webp': ['.webp'] }, maxFiles: 1, maxSize: 50 * 1024 * 1024,
+    onDrop, 
+    accept: { 'image/png': ['.png'], 'image/jpeg': ['.jpg', '.jpeg'], 'image/webp': ['.webp'] }, 
+    maxFiles: 1, 
+    maxSize: 50 * 1024 * 1024,
+    disabled: isCropping, // 裁剪模式下禁用整个拖拽/点击上传
   });
 
   const clearAll = () => {
     setFile(null); setPreview(''); setResult(null); setError(''); setSaved(false); setSavedMsg('');
     router.replace(tab === 'img2svg' ? '/tools/image-to-svg' : '/tools/image-to-svg?tab=svg2png');
+  };
+
+  const handleRegatherComplete = () => {
+    if (pendingResultRef.current) {
+      setResult(pendingResultRef.current);
+      pendingResultRef.current = null;
+      genProgress.close();
+    }
+  };
+
+  const handleCancel = () => {
+    if (abortRef.current) abortRef.current.abort();
+    genProgress.close();
+    setLoading(false);
   };
 
   const handleConvert = async (e: React.MouseEvent) => {
@@ -292,22 +315,99 @@ export default function ImageToSvgPage() {
 
             {!result ? (
               <div className={file ? 'grid md:grid-cols-[1fr_300px] gap-6 items-start' : ''}>
-                <div className="glass-card rounded-2xl">
+                <div className="glass-card rounded-2xl relative">
+                  {preview && !isCropping && (
+                    <div className="absolute top-4 right-4 flex items-center gap-2 z-30">
+                      <button 
+                        onClick={(e) => { e.stopPropagation(); setIsCropping(true); }} 
+                        className="px-3 py-1.5 rounded-lg bg-black/60 backdrop-blur border border-white/10 text-[#f9cf00] text-xs font-medium hover:bg-black/80 transition-colors flex items-center gap-1.5 shadow-sm"
+                      >
+                        <Crop className="w-3.5 h-3.5" /> 裁剪
+                      </button>
+                      <button 
+                        onClick={(e) => { e.stopPropagation(); clearAll(); }} 
+                        className="w-8 h-8 rounded-full bg-black/60 backdrop-blur flex items-center justify-center hover:bg-black/80 transition-colors border border-white/10 shadow-sm"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  )}
+
                   <div {...getRootProps()} className={`group/upload cursor-pointer transition-all rounded-t-2xl ${isDragActive ? 'bg-[#f9cf00]/5' : 'hover:bg-white/[0.02]'}`}>
                     <input {...getInputProps()} />
                     <div className="py-10 px-4 md:py-16 md:px-6">
                       {loadingInitialImg ? (
                         <div className="flex flex-col items-center justify-center gap-3 py-16 text-white/60"><Loader2 className="w-8 h-8 animate-spin text-[#f9cf00]" /><p className="text-sm">正在加载图片…</p></div>
                       ) : preview ? (
-                        <div className="relative">
-                          <img src={preview} alt="预览" className={`max-h-96 mx-auto rounded-xl transition-all ${error ? 'opacity-40' : ''}`} />
-                          {error && (
-                            <button onClick={(e) => { e.stopPropagation(); handleConvert(e); }} className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/50 rounded-xl group/retry">
-                              <div className="w-16 h-16 rounded-full bg-[#f9cf00]/20 border-2 border-[#f9cf00] flex items-center justify-center"><RefreshCw className="w-7 h-7 text-[#f9cf00]" /></div>
-                              <span className="text-white font-medium">点击重试</span>
-                            </button>
+                        <div className="flex flex-col items-center w-full">
+                          {/* 图片与遮罩层 */}
+                          <div className="relative inline-block max-w-full">
+                            <img 
+                              src={preview} 
+                              alt="预览" 
+                              className={`max-h-96 rounded-xl transition-all ${error ? 'opacity-40' : ''}`} 
+                            />
+                            
+                            {isCropping && (
+                              <ImageCropperOverlay ref={cropperRef} />
+                            )}
+
+                            {error && (
+                              <button onClick={(e) => { e.stopPropagation(); handleConvert(e); }} className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/50 rounded-xl group/retry z-10">
+                                <div className="w-16 h-16 rounded-full bg-[#f9cf00]/20 border-2 border-[#f9cf00] flex items-center justify-center"><RefreshCw className="w-7 h-7 text-[#f9cf00]" /></div>
+                                <span className="text-white font-medium">点击重试</span>
+                              </button>
+                            )}
+
+                            
+                          </div>
+
+                          {/* 外部操作按钮：完全在图片流之外 */}
+                          {isCropping && (
+                            <div className="flex items-center gap-4 mt-6">
+                              <button 
+                                onClick={(e) => { e.stopPropagation(); setIsCropping(false); }} 
+                                className="px-5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-sm font-medium transition-colors"
+                              >
+                                取消
+                              </button>
+                              <button 
+                                onClick={(e) => { 
+                                  e.stopPropagation(); 
+                                  const cropInfo = cropperRef.current?.getCrop();
+                                  if (!cropInfo || !file || !preview) return;
+                                  
+                                  const img = new Image();
+                                  img.src = preview;
+                                  img.onload = () => {
+                                    const canvas = document.createElement('canvas');
+                                    canvas.width = img.naturalWidth * cropInfo.w;
+                                    canvas.height = img.naturalHeight * cropInfo.h;
+                                    const ctx = canvas.getContext('2d');
+                                    if (!ctx) return;
+                                    ctx.drawImage(
+                                      img, 
+                                      img.naturalWidth * cropInfo.x, 
+                                      img.naturalHeight * cropInfo.y, 
+                                      img.naturalWidth * cropInfo.w, 
+                                      img.naturalHeight * cropInfo.h, 
+                                      0, 0, canvas.width, canvas.height
+                                    );
+                                    canvas.toBlob((blob) => {
+                                      if (!blob) return;
+                                      const newFile = new File([blob], file.name, { type: file.type });
+                                      setFile(newFile);
+                                      setPreview(URL.createObjectURL(newFile));
+                                      setIsCropping(false);
+                                    }, file.type, 0.95);
+                                  };
+                                }} 
+                                className="px-6 py-2 rounded-xl bg-[#f9cf00] text-black font-bold text-sm shadow-md hover:bg-[#e6bf00] transition-colors"
+                              >
+                                应用裁剪
+                              </button>
+                            </div>
                           )}
-                          <button onClick={(e) => { e.stopPropagation(); clearAll(); }} className="absolute top-2 right-2 w-8 h-8 rounded-full bg-black/60 backdrop-blur flex items-center justify-center hover:bg-black/80 transition-colors z-10"><X className="w-4 h-4" /></button>
                         </div>
                       ) : (
                         <div className="text-center">
@@ -340,7 +440,11 @@ export default function ImageToSvgPage() {
                     {error && <div className="mt-4 px-4 py-3 rounded-lg bg-red-500/10 border border-red-500/20 text-sm text-red-400">{error}</div>}
                   </div>
                 </div>
-                <ImageInfoPanel file={file} engine={engine} modeLabel={engine === 'supersvg' ? SUPERSVG_MODES[svgMode].label : MODES[mode].label} estimate={engine === 'supersvg' ? SUPERSVG_MODES[svgMode].estimate : MODES[mode].estimate} params={engine === 'supersvg' ? { path_num: SUPERSVG_MODES[svgMode].path_num } : undefined} customParams={engine === 'vtracer' ? customParams : undefined} onParamChange={(k, v) => { setCustomParams(prev => ({ ...prev, [k]: v })); setIsCustomMode(true); }} onResetParams={() => { setCustomParams({ ...MODES[mode].params }); setIsCustomMode(false); }} mode={mode} modes={MODES} onModeChange={(v) => { setMode(v as ModeKey); setCustomParams({ ...MODES[v as ModeKey].params }); setIsCustomMode(false); }} usePreprocess={usePreprocess} onTogglePreprocess={setUsePreprocess} />
+                <ImageInfoPanel file={file} engine={engine} modeLabel={engine === 'supersvg' ? SUPERSVG_MODES[svgMode].label : MODES[mode].label} estimate={engine === 'supersvg' ? SUPERSVG_MODES[svgMode].estimate : MODES[mode].estimate} params={engine === 'supersvg' ? { path_num: SUPERSVG_MODES[svgMode].path_num } : undefined} customParams={engine === 'vtracer' ? customParams : undefined} onParamChange={(k, v) => { setCustomParams(prev => ({ ...prev, [k]: v })); setIsCustomMode(true); }} onResetParams={() => { setCustomParams({ ...MODES[mode].params }); setIsCustomMode(false); }} mode={mode} modes={MODES} onModeChange={(v) => { setMode(v as ModeKey); setCustomParams({ ...MODES[v as ModeKey].params }); setIsCustomMode(false); }} usePreprocess={usePreprocess} onTogglePreprocess={setUsePreprocess}
+                onCrop={() => {
+                  // 简单的提示，或者你可以在这里调用裁剪组件
+                  toast.info('裁剪功能开发中，您可以点击右上角重新上传裁剪好的图片');
+                }} />
               </div>
             ) : (
               <div className={file ? 'grid md:grid-cols-[1fr_300px] gap-6 items-start' : ''}>
@@ -399,6 +503,29 @@ export default function ImageToSvgPage() {
       )}
 
       {viewerSrc && <ImageViewer src={viewerSrc} alt="预览" downloadUrl={viewerDownload} onClose={() => setViewerSrc(null)} />}
+
+      {/* 粒子进度条遮罩 */}
+      {genProgress.visible && preview && (
+        <div className="fixed inset-0 z-[200] bg-black/88 backdrop-blur-md flex flex-col items-center justify-center px-4">
+          <div className="w-full max-w-[900px]" style={{ height: 'min(65vh, 600px)' }}>
+            <ParticleProgress
+              imageUrl={preview}
+              progress={genProgress.progress}
+              onRegatherComplete={handleRegatherComplete}
+            />
+          </div>
+          <div className="mt-6 text-center">
+            <p className="text-lg font-medium text-white mb-2">生成中... {Math.floor(genProgress.progress)}%</p>
+            <p className="text-sm text-white/40 mb-4">{MODES[mode].label}模式 · 预计 {MODES[mode].estimate.replace('约 ', '')}</p>
+            <button
+              onClick={handleCancel}
+              className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-white/10 border border-white/15 text-white/80 hover:bg-white/15 transition-colors text-sm"
+            >
+              <StopCircle className="w-4 h-4" /> 终止转换
+            </button>
+          </div>
+        </div>
+      )}
 
       <SaveNameDialog
         open={dialogMode !== null}
