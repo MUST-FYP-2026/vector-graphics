@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Header } from '@/components/layout/header';
 import { useAuthStore } from '@/stores/auth-store';
+import { useCommunityRefresh } from '@/stores/community-refresh-store';
 import { getMyFiles } from '@/lib/api/files';
 import { createPost } from '@/lib/api/community';
 import { assetUrl } from '@/lib/api/client';
@@ -108,7 +109,10 @@ export default function PublishPage() {
         fileIds: selectedFileIds,
         tags: tags.length > 0 ? tags : undefined,
       });
-      router.push('/community?toast=' + encodeURIComponent('发布成功') + '&refresh=1');
+      // 触发全局刷新信号
+      useCommunityRefresh.getState().bump();
+      // 跳转到公开作品页
+      router.push('/community');
     } catch (err) {
       setError(err instanceof Error ? err.message : '发布失败');
       setSubmitting(false);
@@ -232,7 +236,7 @@ export default function PublishPage() {
                       key={f.id}
                       type="button"
                       onClick={() => toggleFile(f.id)}
-                      className={`relative aspect-square rounded-lg overflow-hidden border-2 transition-all ${
+                      className={`relative aspect-square rounded-lg overflow-hidden border-2 transition-all active:scale-95 ${
                         selected
                           ? 'border-[#f9cf00] ring-2 ring-[#f9cf00]/30'
                           : 'border-white/10 hover:border-white/30'

@@ -157,7 +157,7 @@ public class PostController {
     /**
      * 发布作品。
      */
-    @RateLimit(dimension = RateLimit.Dimension.USER, key = "post-create", limit = 10, windowSeconds = 60)
+    @RateLimit(dimension = RateLimit.Dimension.USER, key = "post-create", limit = 100, windowSeconds = 60)
     @PostMapping
     public ApiResponse<PostDetailResponse> create(@Valid @RequestBody PostCreateRequest req) {
         return ApiResponse.success(postService.create(SecurityUtils.currentUserId(), req));

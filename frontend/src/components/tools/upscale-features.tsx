@@ -24,7 +24,7 @@ export function UpscaleFeatures() {
   ];
 
   return (
-    <div className="w-full max-w-6xl mx-auto space-y-24 py-20 px-4 border-t border-white/10 mt-12">
+    <div className="w-full max-w-6xl mx-auto space-y-16 pt-8 pb-12 px-4 border-t border-white/10 mt-0">
       <section>
         <div className="text-center mb-16">
           <h2 className="text-3xl md:text-4xl font-bold text-white mb-4">突破像素限制，<span className="text-emerald-400">重构真实细节</span></h2>
