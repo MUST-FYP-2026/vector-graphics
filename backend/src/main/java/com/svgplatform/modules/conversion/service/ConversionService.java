@@ -20,7 +20,6 @@ import com.svgplatform.modules.file.repository.FileMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import javax.imageio.ImageIO;
@@ -49,6 +48,7 @@ public class ConversionService {
     private final EsrganClient esrganClient;
     private final SupersvgClient supersvgClient;
     private final SseEmitterService sseService;
+    private final com.svgplatform.modules.queue.producer.TaskProducer taskProducer;
 
     /**
      * 统一的「调用远程服务拿 SVG」抽象。
@@ -60,14 +60,62 @@ public class ConversionService {
         String produce(byte[] imageBytes, String filename, String params);
     }
 
-    /** VTracer 矢量化（本机 CPU 服务） */
-    @Transactional
+    /** 
+     * 异步图片转 SVG（VTracer 本机 CPU 服务）。
+     * 仅落库并发送 MQ 消息，立即返回。实际耗时逻辑在 ConvertConsumer 中。
+     */
     public ConvertResponse convert(Long userId, MultipartFile file, String params, String taskId) {
-        return doConvert(userId, file, params, taskId, vectorizerClient::vectorize);
+        sseService.send(taskId, "progress", "{\"percent\":5,\"stage\":\"uploading\"}");
+        validate(file);
+
+        String originalName = file.getOriginalFilename() == null ? "upload" : file.getOriginalFilename();
+        String ext = extractExt(originalName);
+        String format = ext.toUpperCase();
+        String datePath = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy/MM"));
+        String baseName = UUID.randomUUID().toString().replace("-", "");
+
+        byte[] imageBytes;
+        try {
+            imageBytes = file.getBytes();
+        } catch (Exception e) {
+            throw new BusinessException("读取文件失败");
+        }
+
+        String originalRelative = datePath + "/" + baseName + "." + ext.toLowerCase();
+        storageService.store(imageBytes, originalRelative);
+
+        FileEntity fileEntity = new FileEntity();
+        fileEntity.setUserId(userId);
+        fileEntity.setName(originalName);
+        fileEntity.setOriginalUrl(storageService.getPublicUrl(originalRelative));
+        fileEntity.setFormat("SVG");
+        fileEntity.setSource("convert");
+        fileEntity.setSize((long) imageBytes.length);
+        fileEntity.setStatus("temp");
+        fileMapper.insert(fileEntity);
+
+        Conversion conv = new Conversion();
+        conv.setUserId(userId);
+        conv.setFileId(fileEntity.getId());
+        conv.setSourceFormat(format);
+        conv.setTargetFormat("SVG");
+        conv.setStatus("pending");
+        conv.setParamsJson(params);
+        conversionMapper.insert(conv);
+
+        // 发送消息到 RabbitMQ
+        taskProducer.sendConvertTask(fileEntity.getId(), conv.getId(), params, taskId);
+
+        ConvertResponse resp = new ConvertResponse();
+        resp.setConversionId(conv.getId());
+        resp.setFileId(fileEntity.getId());
+        resp.setStatus("processing"); // 标识已受理，正在后台处理
+        resp.setOriginalUrl(fileEntity.getOriginalUrl());
+        resp.setMessage("任务已提交，正在后台处理");
+        return resp;
     }
 
     /** SuperSVG 矢量化（AutoDL 云机 GPU 服务，经端口转发隧道访问） */
-    @Transactional
     public ConvertResponse convertSupersvg(Long userId, MultipartFile file, String params, String taskId) {
         return doConvert(userId, file, params, taskId, supersvgClient::vectorize);
     }
@@ -194,7 +242,44 @@ public class ConversionService {
         if (conv == null) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "转换记录不存在");
         }
-        return toResponse(conv);
+        ConversionResponse resp = toResponse(conv);
+
+        // 1. 补充宽高（从 files 表拿）
+        if (conv.getFileId() != null) {
+            FileEntity file = fileMapper.selectById(conv.getFileId());
+            if (file != null) {
+                resp.setWidth(file.getWidth());
+                resp.setHeight(file.getHeight());
+            }
+        }
+
+        // 2. 补充耗时（毫秒）
+        if (conv.getCreatedAt() != null && conv.getFinishedAt() != null) {
+            resp.setProcessTimeMs(
+                    java.time.Duration.between(conv.getCreatedAt(), conv.getFinishedAt()).toMillis()
+            );
+        }
+
+        // 3. 补充输出大小（物理读取 SVG 文件，仅在转换成功时执行，避免轮询时频繁 IO）
+        // ======== 核心修复就是下面这个 if 保护 ========
+        if ("success".equals(conv.getStatus())) {
+            String svgUrl = conv.getResultUrl();
+            if (svgUrl != null && svgUrl.startsWith("/static/uploads")) {
+                String relativePath = svgUrl.substring("/static/uploads".length());
+                while (relativePath.startsWith("/") || relativePath.startsWith("\\")) {
+                    relativePath = relativePath.substring(1);
+                }
+                try {
+                    byte[] bytes = storageService.read(relativePath);
+                    resp.setFileSize((long) bytes.length);
+                } catch (Exception ignored) {
+                    // 读取失败不影响主流程，留空即可
+                }
+            }
+        }
+        // ==============================================
+
+        return resp;
     }
 
     private ConversionResponse toResponse(Conversion conv) {
@@ -243,8 +328,6 @@ public class ConversionService {
         }
         return null;
     }
-
-    @Transactional
     public UpscaleResponse upscale(Long userId, MultipartFile file, String model, String taskId) {
         sseService.send(taskId, "progress", "{\"percent\":5,\"stage\":\"uploading\"}");
         validate(file);

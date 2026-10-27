@@ -13,13 +13,13 @@ import { ParticleProgress } from '@/components/particle-progress';
 import { ImageInfoPanel, ResultStats } from '@/components/tools/image-info-panel';
 import { SvgToPngPanel } from '@/components/svg-to-png-panel';
 import { PngFeatures } from '@/components/tools/png-features';
-import { convertImage, convertImageSuperSvg, checkSupersvgHealth, type ConvertEngine } from '@/lib/api/conversion';
 import { getMyFiles, commitFile } from '@/lib/api/files';
 import { assetUrl } from '@/lib/api/client';
 import { downloadFile } from '@/lib/utils';
 import { preloadImage } from '@/lib/utils/preload';
 import { useGenerationProgress } from '@/hooks/use-generation-progress';
 import { useAuthStore } from '@/stores/auth-store';
+import { convertImage, convertImageSuperSvg, checkSupersvgHealth, getConversionById, type ConvertEngine } from '@/lib/api/conversion';
 import type { ConvertResponse } from '@/types/api';
 import { ImagePlus, FolderUp, Download, X, ArrowRight, Loader2, ZoomIn, RefreshCw, Sparkles, Clock, StopCircle, Check, FileImage } from 'lucide-react';
 
@@ -146,6 +146,7 @@ export default function ImageToSvgPage() {
 
   const genProgress = useGenerationProgress();
   const abortRef = useRef<AbortController | null>(null);
+  const pollTimerRef = useRef<number | null>(null);
   const pendingResultRef = useRef<ConvertResponse | null>(null);
 
   useEffect(() => {
@@ -222,6 +223,7 @@ export default function ImageToSvgPage() {
 
   const handleCancel = () => {
     if (abortRef.current) abortRef.current.abort();
+    if (pollTimerRef.current) clearInterval(pollTimerRef.current);
     genProgress.close();
     setLoading(false);
   };
@@ -242,24 +244,68 @@ export default function ImageToSvgPage() {
       const res = engine === 'supersvg'
         ? await convertImageSuperSvg(file, { path_num: SUPERSVG_MODES[svgMode].path_num }, controller.signal)
         : await convertImage(file, { ...(isCustomMode ? customParams : MODES[mode].params), use_preprocess: usePreprocess }, controller.signal);
+
       if (res.status === 'success' && res.originalUrl && res.svgUrl) {
+        // 同步模式（比如 SuperSVG 或其他未改造的）
         await Promise.all([preloadImage(assetUrl(res.originalUrl)), preloadImage(assetUrl(res.svgUrl))]);
-        await genProgress.complete();
         setResult(res);
-        genProgress.close();
         setLoading(false);
-      } else {
-        setError(res.message || '转换失败');
+      } else if (res.status === 'processing' && res.conversionId) {
+        // 异步模式（RabbitMQ）：开始轮询
+        let attempts = 0;
+        pollTimerRef.current = window.setInterval(async () => {
+          try {
+            attempts++;
+            const pollRes = await getConversionById(res.conversionId!);
+            
+            if (pollRes.status === 'success' && pollRes.resultUrl) {
+              // 处理成功，清理定时器，渲染结果
+              if (pollTimerRef.current) clearInterval(pollTimerRef.current);
+              const finalRes: ConvertResponse = {
+                ...res,
+                ...pollRes, // 关键修复：把轮询拿到的完整统计数据（尺寸、大小、路径数等）合并进来
+                status: 'success',
+                svgUrl: pollRes.resultUrl,
+              };
+              if (finalRes.originalUrl && finalRes.svgUrl) {
+                await Promise.all([preloadImage(assetUrl(res.originalUrl)), preloadImage(assetUrl(res.svgUrl))]);
+              }
+              // 先让结果区渲染出来，图片加载完成后由 <img onLoad> 收尾
+              setResult(finalRes);
+              setLoading(false);
+            } else if (pollRes.status === 'failed') {
+              // 处理失败
+              if (pollTimerRef.current) clearInterval(pollTimerRef.current);
+              setError(pollRes.errorMessage || '转换失败');
+              genProgress.close();
+              setLoading(false);
+              } else if (attempts > 300) {
+                // 最多等 5 分钟
+                if (pollTimerRef.current) clearInterval(pollTimerRef.current);
+                setError('图片较复杂，处理时间较长。已转入后台处理，请稍后在“我的文件”中查看。');
+                genProgress.close();
+                setLoading(false);
+              }
+          } catch (err) {
+            if (pollTimerRef.current) clearInterval(pollTimerRef.current);
+            setError(err instanceof Error ? err.message : '查询状态失败');
+            genProgress.close();
+            setLoading(false);
+          }
+        }, 1000);
+        } else {
+          // 其他异常
+          setError(res.message || '转换失败');
+          genProgress.close();
+          setLoading(false);
+        }
+      } catch (err) {
+        if ((err as Error).name === 'AbortError') return;
+        setError(err instanceof Error ? err.message : '转换失败');
         genProgress.close();
         setLoading(false);
       }
-    } catch (err) {
-      if ((err as Error).name === 'AbortError') return;
-      setError(err instanceof Error ? err.message : '转换失败');
-      genProgress.close();
-      setLoading(false);
-    }
-  };
+    };
 
   const handleDownloadSvg = async () => {
     if (!result?.svgUrl) return;
@@ -470,7 +516,7 @@ export default function ImageToSvgPage() {
                     <div className="flex flex-col">
                       <p className="text-sm text-[#f2f2f2]/50 mb-3">SVG</p>
                       <div className="relative rounded-xl overflow-hidden border border-white/10 bg-white/5 cursor-zoom-in group" style={{ aspectRatio: '16 / 9' }} onClick={() => openViewer(assetUrl(result.svgUrl)!, assetUrl(result.svgUrl)!)}>
-                        <img src={assetUrl(result.svgUrl)} alt="SVG" decoding="async" onLoad={() => genProgress.close()} className="absolute inset-0 w-full h-full object-contain p-2 pointer-events-none select-none" />
+                        <img src={assetUrl(result.svgUrl)} alt="SVG" decoding="async" onLoad={async () => { await genProgress.complete(); genProgress.close(); }} className="absolute inset-0 w-full h-full object-contain p-2 pointer-events-none select-none" />
                         <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100"><ZoomIn className="w-6 h-6" /></div>
                       </div>
                     </div>
@@ -481,7 +527,9 @@ export default function ImageToSvgPage() {
                   </div>
                   {savedMsg && <div className="mt-3 px-4 py-2 rounded-lg bg-[#f9cf00]/10 border border-[#f9cf00]/30 text-[#f9cf00] text-sm text-center">{savedMsg}</div>}
                 </div>
-                <ResultStats result={result} file={file} engine={engine} modeLabel={engine === 'supersvg' ? SUPERSVG_MODES[svgMode].label : MODES[mode].label} inputInfo={null} />
+                <div className="sticky top-24 self-start h-fit">
+                  <ResultStats result={result} file={file} engine={engine} modeLabel={engine === 'supersvg' ? SUPERSVG_MODES[svgMode].label : MODES[mode].label} inputInfo={null} />
+                </div>
               </div>
             )}
           </div>

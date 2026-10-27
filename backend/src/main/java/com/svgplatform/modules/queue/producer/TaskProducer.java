@@ -50,4 +50,27 @@ public class TaskProducer {
                 "cleanup"
         );
     }
+    /**
+     * 发图片转 SVG 异步任务。
+     *
+     * @param fileId       文件 ID
+     * @param conversionId 转换记录 ID
+     * @param params       矢量化参数 JSON
+     * @param taskId       SSE 进度任务 ID
+     */
+    public void sendConvertTask(Long fileId, Long conversionId, String params, String taskId) {
+        log.debug("[MQ] 发送转换任务: fileId={}, conversionId={}", fileId, conversionId);
+        
+        java.util.Map<String, Object> message = new java.util.HashMap<>();
+        message.put("fileId", fileId);
+        message.put("conversionId", conversionId);
+        message.put("params", params);
+        message.put("taskId", taskId);
+
+        rabbitTemplate.convertAndSend(
+                QueueNames.EXCHANGE,
+                QueueNames.CONVERT_ROUTING_KEY,
+                message
+        );
+    }
 }

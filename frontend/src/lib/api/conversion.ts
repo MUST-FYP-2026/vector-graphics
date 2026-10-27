@@ -1,4 +1,4 @@
-﻿import { request } from './client';
+import { request } from './client';
 import type { ConvertResponse } from '@/types/api';
 
 /**
@@ -49,5 +49,14 @@ export function checkSupersvgHealth(signal?: AbortSignal) {
   return request<{ available: boolean }>('/api/conversions/supersvg/health', {
     method: 'GET',
     signal,
+  });
+}
+
+/**
+ * 查询转换记录状态（轮询专用）。
+ */
+export function getConversionById(id: number) {
+  return request<{ status: string; resultUrl: string | null; errorMessage: string | null }>(`/api/conversions/${id}`, {
+    method: 'GET',
   });
 }

@@ -26,7 +26,7 @@ public class ConversionController {
 
     private final ConversionService conversionService;
 
-    @RateLimit(dimension = RateLimit.Dimension.USER, key = "convert", limit = 1000, windowSeconds = 60)
+    @RateLimit(dimension = RateLimit.Dimension.USER, key = "convert", limit = 30, windowSeconds = 60)
     @PostMapping("/convert")
     public ApiResponse<ConvertResponse> convert(
             @RequestParam("file") MultipartFile file,
