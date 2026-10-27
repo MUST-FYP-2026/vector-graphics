@@ -73,6 +73,22 @@ public class RabbitMQConfig {
                 .with(QueueNames.CLEANUP_ROUTING_KEY);
     }
 
+    // ==================== 转换队列 ====================
+
+    @Bean
+    public Queue convertQueue() {
+        return QueueBuilder.durable(QueueNames.CONVERT_QUEUE)
+                .withArgument("x-dead-letter-exchange", QueueNames.DLX_EXCHANGE)
+                .withArgument("x-dead-letter-routing-key", QueueNames.DLQ_ROUTING_KEY)
+                .build();
+    }
+
+    @Bean
+    public Binding convertBinding(Queue convertQueue, TopicExchange vgExchange) {
+        return BindingBuilder.bind(convertQueue).to(vgExchange)
+                .with(QueueNames.CONVERT_ROUTING_KEY);
+    }
+
     // ==================== 死信交换机 + 死信队列 ====================
 
     @Bean
