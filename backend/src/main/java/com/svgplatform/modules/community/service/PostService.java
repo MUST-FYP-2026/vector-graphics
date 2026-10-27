@@ -57,7 +57,7 @@ public class PostService {
     // ==================== 发布 ====================
 
     @Transactional
-    @CacheEvict(value = { "tags", CacheNames.POST_LIST }, allEntries = true)
+    @CacheEvict(value = { "tags", CacheNames.POST_LIST, CacheNames.SEARCH_RESULT }, allEntries = true)
     public PostDetailResponse create(Long userId, PostCreateRequest req) {
         List<FileEntity> files = loadOwnedFiles(userId, req.getFileIds());
 
