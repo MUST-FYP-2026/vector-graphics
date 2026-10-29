@@ -10,6 +10,8 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -34,6 +36,7 @@ public class PostController {
      *
      * @param sort 排序：latest / like / comment / favorite / hot
      */
+    @Cacheable(value = "posts")
     @GetMapping
     public ApiResponse<PageResponse<PostResponse>> list(
             @RequestParam(value = "sort", required = false, defaultValue = "latest") String sort,
@@ -48,6 +51,7 @@ public class PostController {
      *
      * @param period day / week / month / year / all
      */
+    @Cacheable(value = "posts")
     @GetMapping("/ranking")
     public ApiResponse<List<PostResponse>> ranking(
             @RequestParam(value = "period", required = false, defaultValue = "day") String period,
@@ -158,6 +162,7 @@ public class PostController {
      * 发布作品。
      */
     @RateLimit(dimension = RateLimit.Dimension.USER, key = "post-create", limit = 100, windowSeconds = 60)
+    @CacheEvict(value = "posts", allEntries = true)
     @PostMapping
     public ApiResponse<PostDetailResponse> create(@Valid @RequestBody PostCreateRequest req) {
         return ApiResponse.success(postService.create(SecurityUtils.currentUserId(), req));
@@ -166,6 +171,7 @@ public class PostController {
     /**
      * 编辑作品。
      */
+    @CacheEvict(value = "posts", allEntries = true)
     @PatchMapping("/{id}")
     public ApiResponse<PostDetailResponse> update(
             @PathVariable("id") Long id,
@@ -194,6 +200,7 @@ public class PostController {
     /**
      * 删除作品（软删除）。
      */
+    @CacheEvict(value = "posts", allEntries = true)
     @DeleteMapping("/{id}")
     public ApiResponse<Void> delete(@PathVariable("id") Long id) {
         postService.delete(SecurityUtils.currentUserId(), id);

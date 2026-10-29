@@ -7,6 +7,9 @@ import com.svgplatform.infrastructure.storage.StorageService;
 import com.svgplatform.modules.community.dto.AnnouncementResponse;
 import com.svgplatform.modules.community.service.SiteConfigService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -21,7 +24,7 @@ public class AdminSiteConfigController {
 
     private final SiteConfigService siteConfigService;
     private final StorageService storageService;
-
+    @CacheEvict(value = "site_config", allEntries = true)
     @PatchMapping("/announcement")
     public ApiResponse<AnnouncementResponse> updateAnnouncement(
             @RequestBody AnnouncementResponse req) {
