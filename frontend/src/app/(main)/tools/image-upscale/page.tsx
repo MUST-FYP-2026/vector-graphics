@@ -14,7 +14,7 @@ import { SaveNameDialog } from '@/components/save-name-dialog';
 import { ImageInfoPanel, ResultStats } from '@/components/tools/image-info-panel';
 import { commitFile, getMyFiles } from '@/lib/api/files';
 import { upscaleImage } from '@/lib/api/upscale';
-import { assetUrl } from '@/lib/api/client';
+import { request, assetUrl } from '@/lib/api/client';
 import { downloadFile } from '@/lib/utils';
 import { useGenerationProgress } from '@/hooks/use-generation-progress';
 import { UpscaleFeatures } from '@/components/tools/upscale-features';
@@ -159,6 +159,7 @@ export default function ImageUpscalePage() {
     disabled: isCropping,
   });
 
+  
   const handleUpscale = async (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!token) { router.push('/login'); return; }
@@ -170,17 +171,102 @@ export default function ImageUpscalePage() {
 
     const controller = new AbortController();
     abortRef.current = controller;
-
     setLoading(true);
+
     try {
-      const res = await upscaleImage(file, mode, controller.signal);
-      if (res.status === 'success' && res.originalUrl && res.resultUrl) {
-        // 移除了 preloadImage，直接交给 img 标签加载
+      const taskId = typeof crypto !== 'undefined' && crypto.randomUUID
+        ? crypto.randomUUID()
+        : Date.now().toString() + Math.random().toString(36).substring(2);
+
+      let sse: EventSource | null = null;
+      let currentConvId: number | null = null; // 局部变量，避免 window 污染
+
+      // 定义一个带重试的拉取函数
+      const fetchFinalResult = async (convId: number, retries = 10) => {
+        for (let i = 0; i < retries; i++) {
+          try {
+            const pollRes = await request<any>(`/api/conversions/${convId}`);
+            if (pollRes.status === 'success' && pollRes.resultUrl) {
+              const finalRes: UpscaleResponse = {
+                ...res,
+                status: 'success',
+                resultUrl: pollRes.resultUrl,
+                width: pollRes.width,
+                height: pollRes.height,
+                processTimeMs: pollRes.processTimeMs,
+                fileSize: pollRes.fileSize,
+              } as any;
+              await genProgress.complete();
+              setResult(finalRes);
+              setLoading(false);
+              return;
+            } else if (pollRes.status === 'failed') {
+              setError(pollRes.errorMessage || '超分失败');
+              genProgress.close();
+              setLoading(false);
+              return;
+            }
+          } catch (err) {
+            console.error('拉取状态失败，准备重试:', err);
+          }
+          // 没成功就等 500ms 再试
+          await new Promise(r => setTimeout(r, 500));
+        }
+        setError('拉取结果超时，请稍后在“我的文件”查看');
+        genProgress.close();
+        setLoading(false);
+      };
+
+      // 先建立 SSE
+      const sseUrl = `http://localhost:8080/api/sse/progress/${taskId}`;
+      sse = new EventSource(sseUrl);
+
+      sse.addEventListener('progress', async (e) => {
+        const data = JSON.parse(e.data);
+        if (data.percent) {
+          genProgress.setExternalProgress(data.percent);
+        }
+
+        if (data.percent === 100 || data.stage === 'done') {
+          if (sse) sse.close();
+          // 如果此时还没拿到 currentConvId，轮询等待一下
+          let waitCount = 0;
+          while (!currentConvId && waitCount < 20) {
+            await new Promise(r => setTimeout(r, 100));
+            waitCount++;
+          }
+          if (currentConvId) {
+            await fetchFinalResult(currentConvId);
+          }
+        }
+      });
+
+      sse.addEventListener('error', (e: any) => {
+        console.error('SSE Error:', e);
+        if (sse) sse.close();
+        if (currentConvId) {
+          fetchFinalResult(currentConvId); // 报错时兜底拉一次
+        } else {
+          setError('与服务器连接断开');
+          genProgress.close();
+          setLoading(false);
+        }
+      });
+
+      // 发起超分请求（这里也是异步的，所以不一定什么时候返回）
+      const res = await upscaleImage(file, mode, taskId, controller.signal);
+
+      if (res.status === 'processing' && res.conversionId) {
+        currentConvId = res.conversionId;
+        // 如果此时 SSE 已经收到了 100%（比如后端瞬间跑完了），马上拉取结果
+        // 由于上方的循环正在等待，这里赋了值它就能退出等待并去拉取
+      } else if (res.status === 'success' && res.resultUrl) {
+        if (sse) sse.close();
         await genProgress.complete();
         setResult(res);
-        // genProgress.close(); 等待图片渲染完成后再关闭
         setLoading(false);
       } else {
+        if (sse) sse.close();
         setError(res.message || '超分失败');
         genProgress.close();
         setLoading(false);
@@ -193,8 +279,6 @@ export default function ImageUpscalePage() {
       } else {
         setError(err instanceof Error ? err.message : '超分失败');
       }
-    } finally {
-      abortRef.current = null;
     }
   };
 

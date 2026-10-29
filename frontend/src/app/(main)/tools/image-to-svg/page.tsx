@@ -148,6 +148,16 @@ export default function ImageToSvgPage() {
   const abortRef = useRef<AbortController | null>(null);
   const pollTimerRef = useRef<number | null>(null);
   const pendingResultRef = useRef<ConvertResponse | null>(null);
+  const sseRef = useRef<EventSource | null>(null);
+  const currentTaskIdRef = useRef<string | null>(null);
+
+  // 彻底中断并清理旧任务
+  const cleanupOngoingTask = useCallback(() => {
+    if (abortRef.current) { abortRef.current.abort(); abortRef.current = null; }
+    if (sseRef.current) { sseRef.current.close(); sseRef.current = null; }
+    if (pollTimerRef.current) { clearInterval(pollTimerRef.current); pollTimerRef.current = null; }
+    currentTaskIdRef.current = null;
+  }, []);
 
   useEffect(() => {
     if (engine !== 'supersvg') return;
@@ -196,9 +206,12 @@ export default function ImageToSvgPage() {
   const onDrop = useCallback((accepted: File[]) => {
     const f = accepted[0];
     if (!f) return;
+    cleanupOngoingTask();
+    genProgress.close();
+    setLoading(false);
     setFile(f); setResult(null); setError(''); setPreview('');
     setTimeout(() => setPreview(URL.createObjectURL(f)), 0);
-  }, []);
+  }, [cleanupOngoingTask, genProgress]); 
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     onDrop, 
@@ -209,6 +222,9 @@ export default function ImageToSvgPage() {
   });
 
   const clearAll = () => {
+    cleanupOngoingTask();
+    genProgress.close();
+    setLoading(false);
     setFile(null); setPreview(''); setResult(null); setError(''); setSaved(false); setSavedMsg('');
     router.replace(tab === 'img2svg' ? '/tools/image-to-svg' : '/tools/image-to-svg?tab=svg2png');
   };
@@ -222,8 +238,7 @@ export default function ImageToSvgPage() {
   };
 
   const handleCancel = () => {
-    if (abortRef.current) abortRef.current.abort();
-    if (pollTimerRef.current) clearInterval(pollTimerRef.current);
+    cleanupOngoingTask();
     genProgress.close();
     setLoading(false);
   };
@@ -233,81 +248,123 @@ export default function ImageToSvgPage() {
     if (!token) { router.push('/login'); return; }
     if (!file) { setError('请先选择图片'); return; }
 
+    // 1. 彻底中断并清理之前的旧任务（防止旧图诈尸）
+    cleanupOngoingTask();
+
     pendingResultRef.current = null;
     setError('');
     await genProgress.start();
+
     const controller = new AbortController();
     abortRef.current = controller;
     setLoading(true);
 
     try {
+      // 2. 生成新的 taskId 并记录，标识当前唯一任务
+      const taskId = typeof crypto !== 'undefined' && crypto.randomUUID
+        ? crypto.randomUUID()
+        : Date.now().toString() + Math.random().toString(36).substring(2);
+      
+      currentTaskIdRef.current = taskId;
+
+      // 3. 发起请求
       const res = engine === 'supersvg'
-        ? await convertImageSuperSvg(file, { path_num: SUPERSVG_MODES[svgMode].path_num }, controller.signal)
-        : await convertImage(file, { ...(isCustomMode ? customParams : MODES[mode].params), use_preprocess: usePreprocess }, controller.signal);
+        ? await convertImageSuperSvg(file, { path_num: SUPERSVG_MODES[svgMode].path_num }, taskId, controller.signal)
+        : await convertImage(file, { ...(isCustomMode ? customParams : MODES[mode].params), use_preprocess: usePreprocess }, taskId, controller.signal);
+
+      // 如果请求返回时，发现当前 taskId 变了（用户取消了或者换了图），直接中断
+      if (currentTaskIdRef.current !== taskId) return;
 
       if (res.status === 'success' && res.originalUrl && res.svgUrl) {
-        // 同步模式（比如 SuperSVG 或其他未改造的）
+        // 同步模式（比如 SuperSVG）
         await Promise.all([preloadImage(assetUrl(res.originalUrl)), preloadImage(assetUrl(res.svgUrl))]);
         setResult(res);
         setLoading(false);
       } else if (res.status === 'processing' && res.conversionId) {
-        // 异步模式（RabbitMQ）：开始轮询
-        let attempts = 0;
-        pollTimerRef.current = window.setInterval(async () => {
-          try {
-            attempts++;
-            const pollRes = await getConversionById(res.conversionId!);
-            
-            if (pollRes.status === 'success' && pollRes.resultUrl) {
-              // 处理成功，清理定时器，渲染结果
-              if (pollTimerRef.current) clearInterval(pollTimerRef.current);
-              const finalRes: ConvertResponse = {
-                ...res,
-                ...pollRes, // 关键修复：把轮询拿到的完整统计数据（尺寸、大小、路径数等）合并进来
-                status: 'success',
-                svgUrl: pollRes.resultUrl,
-              };
-              if (finalRes.originalUrl && finalRes.svgUrl) {
-                await Promise.all([preloadImage(assetUrl(res.originalUrl)), preloadImage(assetUrl(res.svgUrl))]);
-              }
-              // 先让结果区渲染出来，图片加载完成后由 <img onLoad> 收尾
-              setResult(finalRes);
-              setLoading(false);
-            } else if (pollRes.status === 'failed') {
-              // 处理失败
-              if (pollTimerRef.current) clearInterval(pollTimerRef.current);
-              setError(pollRes.errorMessage || '转换失败');
-              genProgress.close();
-              setLoading(false);
-              } else if (attempts > 300) {
-                // 最多等 5 分钟
-                if (pollTimerRef.current) clearInterval(pollTimerRef.current);
-                setError('图片较复杂，处理时间较长。已转入后台处理，请稍后在“我的文件”中查看。');
+        // 异步模式（RabbitMQ）：启动 SSE 接收进度
+        const sseUrl = `http://localhost:8080/api/sse/progress/${taskId}`;
+        
+        // 4. 将 EventSource 挂载到 Ref 上，方便随时强制关闭
+        sseRef.current = new EventSource(sseUrl);
+        const sse = sseRef.current;
+
+        sse.addEventListener('progress', async (e) => {
+          // 竞态拦截：如果不是当前任务，直接丢弃回调
+          if (currentTaskIdRef.current !== taskId) return;
+
+          const data = JSON.parse(e.data);
+          if (data.percent) {
+            genProgress.setExternalProgress(data.percent); // 注入真实进度
+          }
+
+          if (data.percent === 100 || data.stage === 'done') {
+            if (sse) sse.close();
+            try {
+              const pollRes = await getConversionById(res.conversionId!);
+              
+              // 拉取结果时再次拦截竞态
+              if (currentTaskIdRef.current !== taskId) return;
+
+              if (pollRes.status === 'success' && pollRes.resultUrl) {
+                const finalRes: ConvertResponse = {
+                  ...res,
+                  ...pollRes,
+                  status: 'success',
+                  svgUrl: pollRes.resultUrl,
+                };
+                if (finalRes.originalUrl && finalRes.svgUrl) {
+                  await Promise.all([preloadImage(assetUrl(res.originalUrl)), preloadImage(assetUrl(res.svgUrl))]);
+                }
+                setResult(finalRes);
+                setLoading(false);
+              } else if (pollRes.status === 'failed') {
+                setError(pollRes.errorMessage || '转换失败');
                 genProgress.close();
                 setLoading(false);
               }
-          } catch (err) {
-            if (pollTimerRef.current) clearInterval(pollTimerRef.current);
-            setError(err instanceof Error ? err.message : '查询状态失败');
-            genProgress.close();
-            setLoading(false);
+            } catch (err) {
+              setError('拉取结果失败');
+              genProgress.close();
+              setLoading(false);
+            }
           }
-        }, 1000);
-        } else {
-          // 其他异常
-          setError(res.message || '转换失败');
+        });
+
+        sse.addEventListener('error', (e: any) => {
+          // 竞态拦截
+          if (currentTaskIdRef.current !== taskId) return;
+
+          console.error('SSE Error:', e);
+          if (e.data) {
+            try {
+              const errData = JSON.parse(e.data);
+              setError(errData.message || '转换失败');
+            } catch {
+              setError('转换失败');
+            }
+          } else {
+            setError('与服务器连接断开');
+          }
+          if (sse) sse.close();
           genProgress.close();
           setLoading(false);
-        }
-      } catch (err) {
-        if ((err as Error).name === 'AbortError') return;
-        setError(err instanceof Error ? err.message : '转换失败');
+        });
+
+      } else {
+        // 其他异常
+        setError(res.message || '转换失败');
         genProgress.close();
         setLoading(false);
       }
-    };
+    } catch (err) {
+      if ((err as Error).name === 'AbortError') return;
+      setError(err instanceof Error ? err.message : '转换失败');
+      genProgress.close();
+      setLoading(false);
+    }
+  };
 
-  const handleDownloadSvg = async () => {
+    const handleDownloadSvg = async () => {
     if (!result?.svgUrl) return;
     setDownloading(true);
     try {
@@ -315,7 +372,9 @@ export default function ImageToSvgPage() {
       await downloadFile(assetUrl(result.svgUrl), name);
     } catch (err) {
       setError(err instanceof Error ? err.message : '下载失败');
-    } finally { setDownloading(false); }
+    } finally {
+      setDownloading(false);
+    }
   };
 
   const handleSaveClick = () => {
