@@ -48,7 +48,8 @@ public class SecurityConfig {
                     "/swagger-ui/**",
                     "/swagger-ui.html",
                     "/static/**",
-                    "/error"
+                    "/error",
+                    "/api/sse/**"
                 ).permitAll()
 
                 // 社区读接口（广场、详情、排行、某用户作品、评论列表）公开

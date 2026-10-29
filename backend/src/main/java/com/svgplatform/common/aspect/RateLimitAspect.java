@@ -48,7 +48,12 @@ public class RateLimitAspect {
      */
     private static final DefaultRedisScript<Long> SCRIPT = new DefaultRedisScript<>(
         "local current = redis.call('INCR', KEYS[1]) " +
-        "if current == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end " +
+        "if current == 1 then " +
+        "  redis.call('EXPIRE', KEYS[1], ARGV[1]) " +
+        "else " +
+        "  local ttl = redis.call('TTL', KEYS[1]) " +
+        "  if ttl == -1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end " +
+        "end " +
         "return current",
         Long.class
     );
