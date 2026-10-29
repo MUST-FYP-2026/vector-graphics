@@ -6,6 +6,7 @@ import java.io.Serializable;
 @Data
 public class UpscaleResponse implements Serializable {
     private Long fileId;
+    private Long conversionId;
     private String status;
     private String originalUrl;
     private String resultUrl;

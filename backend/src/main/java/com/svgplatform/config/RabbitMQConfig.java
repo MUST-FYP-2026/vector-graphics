@@ -89,6 +89,22 @@ public class RabbitMQConfig {
                 .with(QueueNames.CONVERT_ROUTING_KEY);
     }
 
+    // ==================== 超分队列 ====================
+
+    @Bean
+    public Queue upscaleQueue() {
+        return QueueBuilder.durable(QueueNames.UPSCALE_QUEUE)
+                .withArgument("x-dead-letter-exchange", QueueNames.DLX_EXCHANGE)
+                .withArgument("x-dead-letter-routing-key", QueueNames.DLQ_ROUTING_KEY)
+                .build();
+    }
+
+    @Bean
+    public Binding upscaleBinding(Queue upscaleQueue, TopicExchange vgExchange) {
+        return BindingBuilder.bind(upscaleQueue).to(vgExchange)
+                .with(QueueNames.UPSCALE_ROUTING_KEY);
+    }
+
     // ==================== 死信交换机 + 死信队列 ====================
 
     @Bean

@@ -352,7 +352,6 @@ public class ConversionService {
         fileEntity.setUserId(userId);
         fileEntity.setName(originalName);
         fileEntity.setOriginalUrl(storageService.getPublicUrl(originalRelative));
-        // 超分后文件为 PNG（原图格式记录在 conversions.source_format）
         fileEntity.setFormat("PNG");
         fileEntity.setSource("upscale");
         fileEntity.setSize((long) imageBytes.length);
@@ -364,66 +363,19 @@ public class ConversionService {
         conv.setFileId(fileEntity.getId());
         conv.setSourceFormat(format);
         conv.setTargetFormat("UPSCALED");
-        conv.setStatus("processing");
+        conv.setStatus("pending");
         conv.setParamsJson("{\"model\":\"" + model + "\"}");
         conversionMapper.insert(conv);
 
-        byte[] upscaledBytes;
-        long upscaleStartMs = System.currentTimeMillis();
-        long upscaleEndMs = 0;
-        try {
-            sseService.send(taskId, "progress", "{\"percent\":30,\"stage\":\"upscaling\"}");
-            upscaledBytes = esrganClient.upscale(imageBytes, originalName, model);
-            upscaleEndMs = System.currentTimeMillis();
-        } catch (BusinessException e) {
-            conv.setStatus("failed");
-            conv.setErrorMessage(e.getMessage());
-            conv.setFinishedAt(LocalDateTime.now());
-            conversionMapper.updateById(conv);
-
-            UpscaleResponse resp = new UpscaleResponse();
-            resp.setFileId(fileEntity.getId());
-            resp.setStatus("failed");
-            resp.setOriginalUrl(fileEntity.getOriginalUrl());
-            resp.setMessage(e.getMessage());
-            return resp;
-        }
-
-        sseService.send(taskId, "progress", "{\"percent\":80,\"stage\":\"saving\"}");
-        String upscaledRelative = datePath + "/" + baseName + "_upscaled.png";
-        storageService.store(upscaledBytes, upscaledRelative);
-        String upscaledUrl = storageService.getPublicUrl(upscaledRelative);
-
-        Integer width = null, height = null;
-        try {
-            BufferedImage img = ImageIO.read(new ByteArrayInputStream(upscaledBytes));
-            if (img != null) {
-                width = img.getWidth();
-                height = img.getHeight();
-            }
-        } catch (Exception ignored) {
-        }
-
-        fileEntity.setSvgUrl(upscaledUrl);
-        fileEntity.setWidth(width);
-        fileEntity.setHeight(height);
-        fileMapper.updateById(fileEntity);
-
-        conv.setStatus("success");
-        conv.setResultUrl(upscaledUrl);
-        conv.setFinishedAt(LocalDateTime.now());
-        conversionMapper.updateById(conv);
+        // 发送 MQ 消息
+        taskProducer.sendUpscaleTask(fileEntity.getId(), conv.getId(), model, taskId);
 
         UpscaleResponse resp = new UpscaleResponse();
         resp.setFileId(fileEntity.getId());
-        resp.setStatus("success");
-        resp.setProcessTimeMs(upscaleEndMs - upscaleStartMs);
-        resp.setFileSize(upscaledBytes.length);
+        resp.setConversionId(conv.getId());
+        resp.setStatus("processing");
         resp.setOriginalUrl(fileEntity.getOriginalUrl());
-        resp.setResultUrl(upscaledUrl);
-        resp.setWidth(width);
-        resp.setHeight(height);
-        resp.setMessage("超分成功");
+        resp.setMessage("超分任务已提交，正在后台处理");
         return resp;
     }
 }
