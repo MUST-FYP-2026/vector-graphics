@@ -6,20 +6,35 @@ import { toast } from '@/lib/toast-store';
 
 import { useEffect, useState } from 'react';
 import { useCommunityRefresh } from '@/stores/community-refresh-store';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Header } from '@/components/layout/header';
 import { getUserByUsername } from '@/lib/api/users';
 import { assetUrl, request } from '@/lib/api/client';
-import { getUserStats } from '@/lib/api/community';
+import {
+  getUserStats,
+  followUser,
+  unfollowUser,
+  getFollowStatus,
+  listUserFollowers,
+  listUserFollowing,
+} from '@/lib/api/community';
 import { useAuthStore } from '@/stores/auth-store';
 import { FavoriteFoldersPanel } from '@/components/favorite-folders-panel';
 import { adminUpdateUserStatus } from '@/lib/api/admin';
-import type { User, PostItem, UserCommentResponse, PageResponse, UserStats } from '@/types/api';
+import type {
+  User,
+  PostItem,
+  UserCommentResponse,
+  PageResponse,
+  UserStats,
+  FollowStatusResponse,
+  FollowUserItem,
+} from '@/types/api';
 import {
   Pencil, Image as ImageIcon, Heart, Star, MessageCircle,
   Loader2, ImageOff, Eye, LayoutGrid, Activity, Ban,
-  Calendar, Link2, Sparkles,
+  Calendar, Link2, Sparkles, UserPlus, UserCheck, Users, X,
 } from 'lucide-react';
 
 const MAIN_TABS = [
@@ -40,8 +55,10 @@ type ActivityTabKey = typeof ACTIVITY_TABS[number]['key'];
 export default function ProfilePage() {
   const communityVersion = useCommunityRefresh((s) => s.version);
   const params = useParams();
+  const router = useRouter();
   const username = params.username as string;
   const currentUser = useAuthStore((s) => s.user);
+  const token = useAuthStore((s) => s.token);
 
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
@@ -51,8 +68,15 @@ export default function ProfilePage() {
 
   // 实时统计
   const [stats, setStats] = useState<UserStats>({
-    postCount: 0, likedCount: 0, favoritedCount: 0, commentCount: 0,
+    postCount: 0, likedCount: 0, favoritedCount: 0, commentCount: 0, followingCount: 0, followerCount: 0,
   });
+
+  // 关注状态与粉丝/关注列表弹窗
+  const [followStatus, setFollowStatus] = useState<FollowStatusResponse | null>(null);
+  const [followLoading, setFollowLoading] = useState(false);
+  const [followModalType, setFollowModalType] = useState<'followers' | 'following' | null>(null);
+  const [followList, setFollowList] = useState<FollowUserItem[]>([]);
+  const [followListLoading, setFollowListLoading] = useState(false);
 
   const [posts, setPosts] = useState<PostItem[]>([]);
   const [liked, setLiked] = useState<PostItem[]>([]);
@@ -82,8 +106,78 @@ export default function ProfilePage() {
         if (!cancelled) setStats(s);
       })
       .catch(() => {});
+    getFollowStatus(user.id)
+      .then((fs) => {
+        if (!cancelled) setFollowStatus(fs);
+      })
+      .catch(() => {});
     return () => { cancelled = true; };
-  }, [user, communityVersion]);
+  }, [user, communityVersion, token]);
+
+  const handleToggleFollow = async () => {
+    if (!user) return;
+    if (!token) {
+      router.push(`/login?redirect=/profile/${encodeURIComponent(user.username)}`);
+      return;
+    }
+    if (followLoading) return;
+    setFollowLoading(true);
+    try {
+      const next = followStatus?.following
+        ? await unfollowUser(user.id)
+        : await followUser(user.id);
+      setFollowStatus(next);
+      setStats((prev) => ({
+        ...prev,
+        followerCount: next.followerCount,
+        followingCount: next.followingCount,
+      }));
+      toast.success(next.following ? `已关注 @${user.username}` : `已取消关注 @${user.username}`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '操作失败');
+    } finally {
+      setFollowLoading(false);
+    }
+  };
+
+  const openFollowModal = async (type: 'followers' | 'following') => {
+    if (!user) return;
+    setFollowModalType(type);
+    setFollowListLoading(true);
+    try {
+      const res =
+        type === 'followers'
+          ? await listUserFollowers(user.id, 1, 50)
+          : await listUserFollowing(user.id, 1, 50);
+      setFollowList(res.items || []);
+    } catch {
+      setFollowList([]);
+    } finally {
+      setFollowListLoading(false);
+    }
+  };
+
+  const handleToggleFollowInList = async (target: FollowUserItem) => {
+    if (!token) {
+      router.push(`/login?redirect=/profile/${encodeURIComponent(username)}`);
+      return;
+    }
+    try {
+      const res = target.following
+        ? await unfollowUser(target.id)
+        : await followUser(target.id);
+      setFollowList((prev) =>
+        prev.map((item) =>
+          item.id === target.id ? { ...item, following: res.following } : item
+        )
+      );
+      if (user) {
+        getFollowStatus(user.id).then(setFollowStatus).catch(() => {});
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '操作失败');
+    }
+  };
 
   // 加载 Tab 内容
   useEffect(() => {
@@ -188,6 +282,52 @@ export default function ProfilePage() {
                   </p>
                 )}
 
+                {/* 关注 / 粉丝 统计栏 */}
+                <div className="w-full grid grid-cols-2 gap-2 mt-4 pt-4 border-t border-white/5">
+                  <button
+                    onClick={() => openFollowModal('following')}
+                    className="py-2 rounded-xl bg-white/[0.03] hover:bg-white/[0.07] border border-white/5 transition-colors text-center"
+                  >
+                    <div className="text-base font-bold text-white">
+                      {followStatus?.followingCount ?? stats.followingCount ?? 0}
+                    </div>
+                    <div className="text-[11px] text-white/45">关注</div>
+                  </button>
+                  <button
+                    onClick={() => openFollowModal('followers')}
+                    className="py-2 rounded-xl bg-white/[0.03] hover:bg-white/[0.07] border border-white/5 transition-colors text-center"
+                  >
+                    <div className="text-base font-bold text-[#f9cf00]">
+                      {followStatus?.followerCount ?? stats.followerCount ?? 0}
+                    </div>
+                    <div className="text-[11px] text-white/45">粉丝</div>
+                  </button>
+                </div>
+
+                {!isMe && (
+                  <button
+                    onClick={handleToggleFollow}
+                    disabled={followLoading}
+                    className={`mt-4 w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg font-medium text-sm transition-all ${
+                      followStatus?.following
+                        ? 'bg-white/10 border border-white/15 text-white hover:border-rose-500/40 hover:text-rose-300'
+                        : 'bg-[#f9cf00] text-black hover:bg-[#e6bf00]'
+                    }`}
+                  >
+                    {followStatus?.following ? (
+                      <>
+                        <UserCheck className="w-4 h-4" />
+                        {followStatus.followedBy ? '互相关注' : '已关注'}
+                      </>
+                    ) : (
+                      <>
+                        <UserPlus className="w-4 h-4" />
+                        {followStatus?.followedBy ? '回关创作者' : '关注创作者'}
+                      </>
+                    )}
+                  </button>
+                )}
+
                 <div className="w-full mt-5 pt-5 border-t border-white/5 space-y-2.5 text-left">
                   <div className="flex items-center gap-2 text-xs text-[#f2f2f2]/50">
                     <Link2 className="w-3.5 h-3.5 shrink-0" />
@@ -288,6 +428,13 @@ export default function ProfilePage() {
                   color="text-blue-400"
                   bg="bg-blue-500/10"
                 />
+                <StatCard
+                  icon={Users}
+                  value={followStatus?.followerCount ?? stats.followerCount ?? 0}
+                  label="粉丝"
+                  color="text-emerald-400"
+                  bg="bg-emerald-500/10"
+                />
               </div>
 
               {/* 顶级 Tab */}
@@ -365,6 +512,100 @@ export default function ProfilePage() {
           </div>
         </div>
       </main>
+
+      {/* 关注 / 粉丝列表弹窗 */}
+      {followModalType && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+          onClick={() => setFollowModalType(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-white/15 bg-[#14151a] text-white shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-5 py-4 border-b border-white/10">
+              <div className="flex items-center gap-4">
+                <button
+                  onClick={() => openFollowModal('following')}
+                  className={`text-sm font-semibold transition-colors ${
+                    followModalType === 'following' ? 'text-[#f9cf00]' : 'text-white/50 hover:text-white'
+                  }`}
+                >
+                  关注 ({followStatus?.followingCount ?? stats.followingCount ?? 0})
+                </button>
+                <button
+                  onClick={() => openFollowModal('followers')}
+                  className={`text-sm font-semibold transition-colors ${
+                    followModalType === 'followers' ? 'text-[#f9cf00]' : 'text-white/50 hover:text-white'
+                  }`}
+                >
+                  粉丝 ({followStatus?.followerCount ?? stats.followerCount ?? 0})
+                </button>
+              </div>
+              <button
+                onClick={() => setFollowModalType(null)}
+                className="p-1 rounded-lg text-white/50 hover:text-white hover:bg-white/10"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="max-h-[380px] overflow-y-auto divide-y divide-white/5">
+              {followListLoading ? (
+                <div className="py-12 text-center text-white/40 text-xs">
+                  <Loader2 className="w-5 h-5 animate-spin inline mr-2" /> 加载列表中...
+                </div>
+              ) : followList.length === 0 ? (
+                <div className="py-12 text-center text-white/40 text-xs">
+                  {followModalType === 'followers' ? '还没有粉丝关注' : '还没有关注其他创作者'}
+                </div>
+              ) : (
+                followList.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex items-center justify-between gap-3 px-5 py-3.5 hover:bg-white/[0.02]"
+                  >
+                    <Link
+                      href={`/profile/${item.username}`}
+                      onClick={() => setFollowModalType(null)}
+                      className="flex items-center gap-3 min-w-0 flex-1"
+                    >
+                      <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#f9cf00] to-[#ff9500] flex items-center justify-center text-black font-bold text-sm overflow-hidden shrink-0">
+                        {item.avatarUrl ? (
+                          <img src={assetUrl(item.avatarUrl)} alt="" className="w-full h-full object-cover" />
+                        ) : (
+                          item.username[0]?.toUpperCase() || 'U'
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-white truncate hover:text-[#f9cf00] transition-colors">
+                          {item.username}
+                        </p>
+                        <p className="text-xs text-white/40 truncate">
+                          {item.bio || '这位创作者还没有填写简介'}
+                        </p>
+                      </div>
+                    </Link>
+
+                    {currentUser?.id !== item.id && (
+                      <button
+                        onClick={() => handleToggleFollowInList(item)}
+                        className={`px-3 py-1.5 rounded-full text-xs font-medium shrink-0 transition-colors ${
+                          item.following
+                            ? 'bg-white/10 border border-white/15 text-white/80 hover:text-rose-300'
+                            : 'bg-[#f9cf00] text-black hover:bg-[#ffe033]'
+                        }`}
+                      >
+                        {item.following ? (item.followedBy ? '互相关注' : '已关注') : '+ 关注'}
+                      </button>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }

@@ -52,12 +52,15 @@ public class SecurityConfig {
                     "/api/sse/**"
                 ).permitAll()
 
-                // 社区读接口（广场、详情、排行、某用户作品、评论列表）公开
+                // 社区读接口（广场、详情、排行、某用户作品、评论列表、关注计数与列表）公开
                 .requestMatchers(HttpMethod.GET, "/api/community/posts", "/api/community/posts/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/community/tags/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/community/posts/*/ratings").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/community/posts/*/ratings/stats").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/community/search/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/community/follows/status/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/community/follows/*/followers").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/community/follows/*/following").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/site-config/announcement").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/stats/overview").permitAll()
 

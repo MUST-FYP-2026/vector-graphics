@@ -12,6 +12,7 @@ import {
   Loader2,
   GitFork,
   Award,
+  UserPlus,
 } from 'lucide-react';
 import {
   getNotifications,
@@ -99,6 +100,8 @@ export function NotificationMenu() {
 
     if (n.targetType === 'POST' && n.targetId) {
       router.push(`/community/post/${n.targetId}`);
+    } else if ((n.type === 'FOLLOW' || n.targetType === 'USER') && n.actor?.username) {
+      router.push(`/profile/${n.actor.username}`);
     }
   };
 
@@ -114,6 +117,8 @@ export function NotificationMenu() {
         return <Award className="w-3.5 h-3.5 text-[#f9cf00] shrink-0" />;
       case 'FORK':
         return <GitFork className="w-3.5 h-3.5 text-purple-400 shrink-0" />;
+      case 'FOLLOW':
+        return <UserPlus className="w-3.5 h-3.5 text-emerald-400 shrink-0" />;
       default:
         return <Info className="w-3.5 h-3.5 text-blue-400 shrink-0" />;
     }

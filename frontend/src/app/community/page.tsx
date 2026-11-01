@@ -13,7 +13,7 @@ import { assetUrl } from '@/lib/api/client';
 import type { PostItem, PageResponse, Announcement } from '@/types/api';
 import { Heart, MessageCircle, Eye, Loader2, Plus, Bookmark,
   ImageOff, Flame, Sparkles, Search as SearchIcon, Star,
-  Hash, LayoutGrid, ChevronRight, Dices, ThumbsUp } from 'lucide-react';
+  Hash, LayoutGrid, ChevronRight, Dices, ThumbsUp, Users } from 'lucide-react';
 
 export default function CommunityPage() {
   const router = useRouter();
@@ -140,11 +140,11 @@ export default function CommunityPage() {
                 </div>
               </div>
 
-              {/* 三个大按钮（铺满左列宽度） */}
-              <div className="grid grid-cols-3 gap-4">
+              {/* 四个快捷大按钮（铺满左列宽度） */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
                 <Link
                   href="/community/tags"
-                  className="flex flex-col items-center justify-center gap-2 px-4 py-5 rounded-2xl bg-[#f9cf00]/10 backdrop-blur-md border border-[#f9cf00]/20 hover:bg-[#f9cf00]/20 transition-all group shadow-lg"
+                  className="flex flex-col items-center justify-center gap-2 px-3 py-5 rounded-2xl bg-[#f9cf00]/10 backdrop-blur-md border border-[#f9cf00]/20 hover:bg-[#f9cf00]/20 transition-all group shadow-lg"
                 >
                   <Hash className="w-5 h-5 text-[#f9cf00]" />
                   <span className="text-sm font-medium text-white group-hover:text-[#f9cf00] transition-colors">
@@ -154,7 +154,7 @@ export default function CommunityPage() {
 
                 <Link
                   href="/community/search"
-                  className="flex flex-col items-center justify-center gap-2 px-4 py-5 rounded-2xl bg-white/5 backdrop-blur-md border border-white/10 hover:bg-white/10 transition-all group shadow-lg"
+                  className="flex flex-col items-center justify-center gap-2 px-3 py-5 rounded-2xl bg-white/5 backdrop-blur-md border border-white/10 hover:bg-white/10 transition-all group shadow-lg"
                 >
                   <SearchIcon className="w-5 h-5 text-white/70 group-hover:text-white transition-colors" />
                   <span className="text-sm font-medium text-white/90 group-hover:text-white transition-colors">
@@ -164,11 +164,21 @@ export default function CommunityPage() {
 
                 <Link
                   href="/community/posts"
-                  className="flex flex-col items-center justify-center gap-2 px-4 py-5 rounded-2xl bg-white/5 backdrop-blur-md border border-white/10 hover:bg-white/10 transition-all group shadow-lg"
+                  className="flex flex-col items-center justify-center gap-2 px-3 py-5 rounded-2xl bg-white/5 backdrop-blur-md border border-white/10 hover:bg-white/10 transition-all group shadow-lg"
                 >
                   <LayoutGrid className="w-5 h-5 text-white/70 group-hover:text-white transition-colors" />
                   <span className="text-sm font-medium text-white/90 group-hover:text-white transition-colors">
                     公开作品
+                  </span>
+                </Link>
+
+                <Link
+                  href="/community/posts?feed=following"
+                  className="flex flex-col items-center justify-center gap-2 px-3 py-5 rounded-2xl bg-white/5 backdrop-blur-md border border-white/10 hover:bg-white/10 transition-all group shadow-lg"
+                >
+                  <Users className="w-5 h-5 text-emerald-400 group-hover:text-emerald-300 transition-colors" />
+                  <span className="text-sm font-medium text-white/90 group-hover:text-white transition-colors">
+                    关注动态
                   </span>
                 </Link>
               </div>

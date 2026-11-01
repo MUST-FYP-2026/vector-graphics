@@ -34,6 +34,7 @@ public class RatingService {
     private final PostMapper postMapper;
     private final UserMapper userMapper;
     private final com.svgplatform.modules.notification.service.NotificationService notificationService;
+    private final com.svgplatform.common.service.SensitiveWordService sensitiveWordService;
 
     /**
      * 提交或更新评分。
@@ -62,11 +63,15 @@ public class RatingService {
             recommend = "neutral";
         }
 
+        String cleanContent = req.getContent() != null
+                ? sensitiveWordService.validateAndClean(req.getContent().trim(), "评价内容")
+                : null;
+
         Rating result;
         if (existing != null) {
             existing.setScore(req.getScore());
             existing.setRecommend(recommend);
-            existing.setContent(req.getContent());
+            existing.setContent(cleanContent);
             ratingMapper.updateById(existing);
             result = existing;
         } else {
@@ -75,7 +80,7 @@ public class RatingService {
             r.setUserId(userId);
             r.setScore(req.getScore());
             r.setRecommend(recommend);
-            r.setContent(req.getContent());
+            r.setContent(cleanContent);
             ratingMapper.insert(r);
             result = r;
         }

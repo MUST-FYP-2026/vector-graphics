@@ -204,6 +204,28 @@ export interface UserStats {
   likedCount: number;
   favoritedCount: number;
   commentCount: number;
+  followingCount?: number;
+  followerCount?: number;
+}
+
+/** 关注状态与粉丝/关注计数 */
+export interface FollowStatusResponse {
+  following: boolean;
+  followedBy: boolean;
+  followerCount: number;
+  followingCount: number;
+}
+
+/** 粉丝/关注列表中的用户信息项 */
+export interface FollowUserItem {
+  id: number;
+  username: string;
+  avatarUrl: string | null;
+  bio: string | null;
+  role: string;
+  followedAt: string;
+  following: boolean;
+  followedBy: boolean;
 }
 // ==================== 收藏夹 ====================
 
@@ -303,6 +325,25 @@ export interface AdminReport {
   reason: string;
   status: 'pending' | 'resolved' | 'rejected';
   createdAt: string;
+}
+
+/** 敏感词库条目 */
+export interface SensitiveWordItem {
+  id: number;
+  word: string;
+  category: 'abuse' | 'ad' | 'porn' | 'contraband' | 'other' | string;
+  strategy: 'REJECT' | 'REPLACE';
+  enabled: number;
+  createdAt: string;
+}
+
+/** 敏感词在线检测结果 */
+export interface SensitiveCheckResult {
+  passed: boolean;
+  originalText: string;
+  cleanedText: string;
+  hitRejectWords: string[];
+  hitReplaceWords: string[];
 }
 // ==================== 统计 ====================
 export interface DailyCount {

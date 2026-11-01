@@ -29,6 +29,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ArrowRight,
+  UserPlus,
 } from 'lucide-react';
 
 const TABS: { key: string; label: string; icon: typeof Bell }[] = [
@@ -38,6 +39,7 @@ const TABS: { key: string; label: string; icon: typeof Bell }[] = [
   { key: 'COMMENT', label: '评论', icon: MessageSquare },
   { key: 'RATING', label: '评价', icon: Award },
   { key: 'FORK', label: '二次创作', icon: GitFork },
+  { key: 'FOLLOW', label: '新增关注', icon: UserPlus },
   { key: 'SYSTEM', label: '系统通知', icon: Info },
 ];
 
@@ -134,6 +136,8 @@ export default function NotificationsPage() {
 
     if (n.targetType === 'POST' && n.targetId) {
       router.push(`/community/post/${n.targetId}`);
+    } else if ((n.type === 'FOLLOW' || n.targetType === 'USER') && n.actor?.username) {
+      router.push(`/profile/${n.actor.username}`);
     }
   };
 
@@ -167,6 +171,12 @@ export default function NotificationsPage() {
         return (
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-purple-500/15 text-purple-300 border border-purple-500/30">
             <GitFork className="w-3 h-3" /> 二次创作
+          </span>
+        );
+      case 'FOLLOW':
+        return (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+            <UserPlus className="w-3 h-3" /> 新增关注
           </span>
         );
       default:

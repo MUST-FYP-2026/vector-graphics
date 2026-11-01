@@ -18,18 +18,23 @@ import {
   adminListTags, adminCreateTag, adminDeleteTag,
   adminUploadAnnouncementImage,
   adminListReports, adminGetPendingReportCount, adminHandleReport, adminDeleteReport,
+  adminListSensitiveWords, adminAddSensitiveWords, adminUpdateSensitiveWord,
+  adminDeleteSensitiveWord, adminTestSensitiveWords,
 } from '@/lib/api/admin';
 import { getAnnouncement } from '@/lib/api/community';
-import type { User, PostItem, AdminComment, AdminReport, Announcement, PageResponse, PostTag } from '@/types/api';
+import type {
+  User, PostItem, AdminComment, AdminReport, Announcement, PageResponse, PostTag,
+  SensitiveWordItem, SensitiveCheckResult,
+} from '@/types/api';
 import {
   Loader2, Shield, Users, ImageIcon, MessageCircle, Megaphone,
   Search, ChevronLeft, ChevronRight, Ban, CheckCircle2, Eye, Hash, X,
-  EyeOff, Trash2, Save, AlertCircle, Flag, XCircle,
+  EyeOff, Trash2, Save, AlertCircle, Flag, XCircle, ShieldAlert,
 } from 'lucide-react';
 import { toast } from '@/lib/toast-store';
 import { confirm } from '@/lib/confirm-store';
 
-type TabKey = 'users' | 'posts' | 'comments' | 'reports' | 'tags' | 'announcement';
+type TabKey = 'users' | 'posts' | 'comments' | 'reports' | 'sensitive' | 'tags' | 'announcement';
 
 export default function AdminPage() {
   return (
@@ -79,6 +84,7 @@ function AdminContent() {
             { key: 'posts' as TabKey,        label: '作品',     icon: ImageIcon },
             { key: 'comments' as TabKey,     label: '评论',     icon: MessageCircle },
             { key: 'reports' as TabKey,      label: '举报审核', icon: Flag, badge: pendingReports },
+            { key: 'sensitive' as TabKey,    label: '敏感词库', icon: ShieldAlert },
             { key: 'tags' as TabKey,         label: '标签',     icon: Hash },
             { key: 'announcement' as TabKey, label: '公告',     icon: Megaphone },
           ].map((t) => {
@@ -112,6 +118,7 @@ function AdminContent() {
         {tab === 'posts' && <PostsTab />}
         {tab === 'comments' && <CommentsTab />}
         {tab === 'reports' && <ReportsTab onCountChange={refreshPendingReports} />}
+        {tab === 'sensitive' && <SensitiveWordsTab />}
         {tab === 'tags' && <TagsTab />}
         {tab === 'announcement' && <AnnouncementTab />}
       </div>
@@ -1644,6 +1651,387 @@ function ReportsTab({ onCountChange }: { onCountChange?: () => void }) {
               </button>
             </div>
           </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ==================== 敏感词库与 DFA 合规检测 Tab ====================
+
+function SensitiveWordsTab() {
+  const [list, setList] = useState<SensitiveWordItem[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [size] = useState(20);
+  const [keyword, setKeyword] = useState('');
+  const [searchInput, setSearchInput] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('');
+  const [loading, setLoading] = useState(true);
+
+  // 新增词条表单
+  const [newWords, setNewWords] = useState('');
+  const [newCategory, setNewCategory] = useState('ad');
+  const [newStrategy, setNewStrategy] = useState<'REPLACE' | 'REJECT'>('REPLACE');
+  const [adding, setAdding] = useState(false);
+
+  // 在线 DFA 检测沙盒
+  const [testText, setTestText] = useState('');
+  const [testResult, setTestResult] = useState<SensitiveCheckResult | null>(null);
+  const [testing, setTesting] = useState(false);
+
+  const load = useCallback(() => {
+    setLoading(true);
+    adminListSensitiveWords({
+      keyword: keyword || undefined,
+      category: categoryFilter || undefined,
+      page,
+      size,
+    })
+      .then((res) => {
+        setList(res.items || []);
+        setTotal(res.total || 0);
+      })
+      .catch((err) => toast.error(err instanceof Error ? err.message : '加载敏感词失败'))
+      .finally(() => setLoading(false));
+  }, [keyword, categoryFilter, page, size]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const handleAddWords = async () => {
+    if (!newWords.trim() || adding) return;
+    setAdding(true);
+    try {
+      const res = await adminAddSensitiveWords({
+        word: newWords.trim(),
+        category: newCategory,
+        strategy: newStrategy,
+        enabled: 1,
+      });
+      toast.success(`成功导入 ${res.added} 个敏感词，DFA 状态机已实时热更新`);
+      setNewWords('');
+      load();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '添加失败');
+    } finally {
+      setAdding(false);
+    }
+  };
+
+  const handleToggleEnabled = async (item: SensitiveWordItem) => {
+    try {
+      await adminUpdateSensitiveWord(item.id, { enabled: item.enabled === 1 ? 0 : 1 });
+      load();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '操作失败');
+    }
+  };
+
+  const handleToggleStrategy = async (item: SensitiveWordItem) => {
+    const next = item.strategy === 'REJECT' ? 'REPLACE' : 'REJECT';
+    try {
+      await adminUpdateSensitiveWord(item.id, { strategy: next });
+      toast.success(`已切换策略为 ${next === 'REJECT' ? '拦截提交 (REJECT)' : '脱敏替换 (REPLACE)'}`);
+      load();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '操作失败');
+    }
+  };
+
+  const handleDeleteWord = async (item: SensitiveWordItem) => {
+    const ok = await confirm({
+      title: '删除敏感词',
+      message: `确定从词库中移除「${item.word}」吗？`,
+      danger: true,
+      confirmText: '删除',
+    });
+    if (!ok) return;
+    try {
+      await adminDeleteSensitiveWord(item.id);
+      toast.success('已删除');
+      load();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '删除失败');
+    }
+  };
+
+  const handleTestDfa = async () => {
+    if (!testText.trim() || testing) return;
+    setTesting(true);
+    try {
+      const res = await adminTestSensitiveWords(testText);
+      setTestResult(res);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '检测失败');
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  const totalPages = Math.max(1, Math.ceil(total / size));
+
+  return (
+    <div className="space-y-6">
+      {/* 顶部双栏：左 新增/批量导入词库 + 右 DFA 实时检测沙盒 */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* 新增敏感词 */}
+        <div className="glass-card p-5">
+          <h3 className="text-sm font-semibold text-white mb-1 flex items-center gap-2">
+            <Plus className="w-4 h-4 text-[#f9cf00]" />
+            添加 / 批量导入敏感词
+          </h3>
+          <p className="text-xs text-white/45 mb-4">
+            支持用逗号、空格或换行分隔一次导入多个词条；添加后自动触发后端 DFA 字典树热重载。
+          </p>
+
+          <div className="space-y-3">
+            <textarea
+              rows={3}
+              value={newWords}
+              onChange={(e) => setNewWords(e.target.value)}
+              placeholder="输入敏感词，支持逗号或换行批量分隔..."
+              className="w-full px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-xs text-white placeholder:text-white/30 outline-none focus:border-[#f9cf00] resize-none"
+            />
+            <div className="flex flex-wrap items-center gap-3">
+              <select
+                value={newCategory}
+                onChange={(e) => setNewCategory(e.target.value)}
+                className="px-3 py-2 rounded-xl bg-[#15161a] border border-white/10 text-xs text-white outline-none"
+              >
+                <option value="ad">垃圾广告 (ad)</option>
+                <option value="abuse">辱骂攻击 (abuse)</option>
+                <option value="contraband">违禁违法 (contraband)</option>
+                <option value="porn">低俗色情 (porn)</option>
+                <option value="other">其他常规 (other)</option>
+              </select>
+
+              <select
+                value={newStrategy}
+                onChange={(e) => setNewStrategy(e.target.value as 'REPLACE' | 'REJECT')}
+                className="px-3 py-2 rounded-xl bg-[#15161a] border border-white/10 text-xs text-white outline-none"
+              >
+                <option value="REPLACE">脱敏替换为 *** (REPLACE)</option>
+                <option value="REJECT">直接阻断并报错 (REJECT)</option>
+              </select>
+
+              <button
+                onClick={handleAddWords}
+                disabled={!newWords.trim() || adding}
+                className="ml-auto px-4 py-2 rounded-xl bg-[#f9cf00] text-black text-xs font-semibold hover:bg-[#ffe033] disabled:opacity-40 transition-colors"
+              >
+                {adding ? '导入中...' : '立即导入词库'}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* DFA 实时检测沙盒 */}
+        <div className="glass-card p-5">
+          <h3 className="text-sm font-semibold text-white mb-1 flex items-center gap-2">
+            <ShieldAlert className="w-4 h-4 text-[#f9cf00]" />
+            DFA 敏感词状态机实时检测测试
+          </h3>
+          <p className="text-xs text-white/45 mb-4">
+            作品标题/描述/标签、评论、作品评分简评、个人简介提交时均会自动经过此状态机校验。
+          </p>
+
+          <div className="space-y-3">
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={testText}
+                onChange={(e) => setTestText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') handleTestDfa();
+                }}
+                placeholder="输入任意测试文本（如：加微信领免费刷单兼职 或 垃圾废物）..."
+                className="flex-1 px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-xs text-white placeholder:text-white/30 outline-none focus:border-[#f9cf00]"
+              />
+              <button
+                onClick={handleTestDfa}
+                disabled={!testText.trim() || testing}
+                className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-medium text-white transition-colors"
+              >
+                {testing ? '检测中...' : '执行检测'}
+              </button>
+            </div>
+
+            {testResult && (
+              <div className="p-3.5 rounded-xl bg-black/40 border border-white/10 text-xs space-y-1.5">
+                <div className="flex items-center gap-2">
+                  <span className="text-white/50">判定结果：</span>
+                  {!testResult.passed ? (
+                    <span className="px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/30 font-medium">
+                      阻断提交 (触发 REJECT 词条)
+                    </span>
+                  ) : testResult.hitReplaceWords?.length > 0 ? (
+                    <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 font-medium">
+                      自动脱敏放行 (触发 REPLACE 词条)
+                    </span>
+                  ) : (
+                    <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-medium">
+                      合规通过
+                    </span>
+                  )}
+                </div>
+                {(testResult.hitRejectWords?.length > 0 || testResult.hitReplaceWords?.length > 0) && (
+                  <div>
+                    <span className="text-white/50">命中敏感词：</span>
+                    <span className="text-[#f9cf00] font-mono">
+                      {[...(testResult.hitRejectWords || []), ...(testResult.hitReplaceWords || [])].join('、')}
+                    </span>
+                  </div>
+                )}
+                <div>
+                  <span className="text-white/50">脱敏后文本：</span>
+                  <span className="text-white/90">{testResult.cleanedText}</span>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* 筛选栏 */}
+      <div className="glass-card p-4 flex flex-wrap items-center gap-3">
+        <div className="flex items-center gap-2 flex-1 min-w-[200px]">
+          <input
+            type="text"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                setKeyword(searchInput.trim());
+                setPage(1);
+              }
+            }}
+            placeholder="搜索敏感词..."
+            className="flex-1 px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-sm outline-none focus:border-[#f9cf00]"
+          />
+          <button
+            onClick={() => {
+              setKeyword(searchInput.trim());
+              setPage(1);
+            }}
+            className="px-4 py-2 rounded-lg bg-[#f9cf00] text-black text-sm font-medium hover:bg-[#e6bf00]"
+          >
+            <Search className="w-4 h-4" />
+          </button>
+        </div>
+
+        <select
+          value={categoryFilter}
+          onChange={(e) => {
+            setCategoryFilter(e.target.value);
+            setPage(1);
+          }}
+          className="px-3 py-2 rounded-lg bg-[#15161a] border border-white/10 text-sm text-white outline-none"
+        >
+          <option value="">全部分类</option>
+          <option value="ad">垃圾广告 (ad)</option>
+          <option value="abuse">辱骂攻击 (abuse)</option>
+          <option value="contraband">违禁违法 (contraband)</option>
+          <option value="porn">低俗色情 (porn)</option>
+          <option value="other">其他常规 (other)</option>
+        </select>
+
+        <span className="text-xs text-white/45 ml-auto">共 {total} 条敏感词规则</span>
+      </div>
+
+      {/* 词库表格 */}
+      <div className="glass-card overflow-hidden">
+        {loading ? (
+          <div className="py-16 text-center text-white/40 text-sm">
+            <Loader2 className="w-5 h-5 animate-spin inline mr-2" /> 加载敏感词库...
+          </div>
+        ) : list.length === 0 ? (
+          <div className="py-16 text-center text-white/40 text-sm">没有匹配的敏感词规则</div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-white/5 text-left text-xs text-white/45">
+                  <th className="py-3.5 px-4">ID</th>
+                  <th className="py-3.5 px-4">敏感词条</th>
+                  <th className="py-3.5 px-4">分类</th>
+                  <th className="py-3.5 px-4">拦截策略（点击可切换）</th>
+                  <th className="py-3.5 px-4">状态</th>
+                  <th className="py-3.5 px-4 text-right">操作</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/5">
+                {list.map((item) => (
+                  <tr key={item.id} className="hover:bg-white/[0.02]">
+                    <td className="py-3 px-4 text-xs text-white/40 font-mono">#{item.id}</td>
+                    <td className="py-3 px-4 font-medium text-white">{item.word}</td>
+                    <td className="py-3 px-4">
+                      <span className="px-2 py-0.5 rounded bg-white/5 border border-white/10 text-xs text-white/75">
+                        {item.category}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4">
+                      <button
+                        onClick={() => handleToggleStrategy(item)}
+                        className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
+                          item.strategy === 'REJECT'
+                            ? 'bg-rose-500/15 border-rose-500/30 text-rose-300 hover:bg-rose-500/25'
+                            : 'bg-amber-500/15 border-amber-500/30 text-amber-300 hover:bg-amber-500/25'
+                        }`}
+                        title="点击切换策略"
+                      >
+                        {item.strategy === 'REJECT' ? '阻断提交 (REJECT)' : '脱敏为 *** (REPLACE)'}
+                      </button>
+                    </td>
+                    <td className="py-3 px-4">
+                      <button
+                        onClick={() => handleToggleEnabled(item)}
+                        className={`px-2.5 py-1 rounded-full text-xs font-medium ${
+                          item.enabled === 1
+                            ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                            : 'bg-white/5 text-white/40 border border-white/10'
+                        }`}
+                      >
+                        {item.enabled === 1 ? '已启用' : '已停用'}
+                      </button>
+                    </td>
+                    <td className="py-3 px-4 text-right">
+                      <button
+                        onClick={() => handleDeleteWord(item)}
+                        className="p-1.5 rounded-lg text-white/40 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
+                        title="删除词条"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {totalPages > 1 && (
+        <div className="flex items-center justify-center gap-2">
+          <button
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            disabled={page <= 1}
+            className="w-9 h-9 rounded-lg bg-white/5 border border-white/10 hover:bg-white/10 flex items-center justify-center disabled:opacity-30"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+          <span className="px-3 text-sm text-[#f2f2f2]/60">
+            第 {page} / {totalPages} 页
+          </span>
+          <button
+            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+            disabled={page >= totalPages}
+            className="w-9 h-9 rounded-lg bg-white/5 border border-white/10 hover:bg-white/10 flex items-center justify-center disabled:opacity-30"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
         </div>
       )}
     </div>

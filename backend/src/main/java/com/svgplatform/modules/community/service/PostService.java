@@ -51,21 +51,26 @@ public class PostService {
     private final FavoriteMapper favoriteMapper;
     private final RatingMapper ratingMapper;
     private final CommentMapper commentMapper;
+    private final UserFollowMapper userFollowMapper;
     private final FileMapper fileMapper;
     private final UserMapper userMapper;
     private final com.svgplatform.modules.notification.service.NotificationService notificationService;
+    private final com.svgplatform.common.service.SensitiveWordService sensitiveWordService;
 
     // ==================== 发布 ====================
 
     @Transactional
-    @CacheEvict(value = { "tags", CacheNames.POST_LIST, CacheNames.SEARCH_RESULT }, allEntries = true)
+    @CacheEvict(value = { "posts", "tags", CacheNames.POST_LIST, CacheNames.SEARCH_RESULT }, allEntries = true)
     public PostDetailResponse create(Long userId, PostCreateRequest req) {
+        String cleanTitle = sensitiveWordService.validateAndClean(req.getTitle().trim(), "作品标题");
+        String cleanDesc = sensitiveWordService.validateAndClean(req.getDescription(), "作品描述");
+
         List<FileEntity> files = loadOwnedFiles(userId, req.getFileIds());
 
         Post post = new Post();
         post.setUserId(userId);
-        post.setTitle(req.getTitle().trim());
-        post.setDescription(req.getDescription());
+        post.setTitle(cleanTitle);
+        post.setDescription(cleanDesc);
         post.setCoverUrl(pickCoverUrl(files));
         post.setStatus("normal");
         post.setLikeCount(0);
@@ -118,10 +123,13 @@ public class PostService {
             throw new BusinessException(ErrorCode.FORBIDDEN, "只能编辑自己的作品");
         }
 
+        String cleanTitle = sensitiveWordService.validateAndClean(req.getTitle().trim(), "作品标题");
+        String cleanDesc = sensitiveWordService.validateAndClean(req.getDescription(), "作品描述");
+
         List<FileEntity> files = loadOwnedFiles(userId, req.getFileIds());
 
-        post.setTitle(req.getTitle().trim());
-        post.setDescription(req.getDescription());
+        post.setTitle(cleanTitle);
+        post.setDescription(cleanDesc);
         post.setCoverUrl(pickCoverUrl(files));
         postMapper.updateById(post);
 
@@ -401,6 +409,7 @@ public class PostService {
                 .filter(Objects::nonNull)
                 .map(String::trim)
                 .filter(s -> !s.isEmpty())
+                .map(s -> sensitiveWordService.validateAndClean(s, "作品标签"))
                 .distinct()
                 .limit(5)
                 .toList();
@@ -437,7 +446,7 @@ public class PostService {
         return base + "-" + hash;
     }
 
-    private List<PostResponse> enrichList(List<Post> posts) {
+    public List<PostResponse> enrichList(List<Post> posts) {
         if (posts.isEmpty()) return new ArrayList<>();
 
         Set<Long> userIds = posts.stream().map(Post::getUserId).collect(Collectors.toSet());
@@ -544,6 +553,10 @@ public class PostService {
                 new LambdaQueryWrapper<Comment>()
                         .eq(Comment::getUserId, userId)
                         .eq(Comment::getStatus, "normal")));
+        stats.setFollowingCount(userFollowMapper.selectCount(
+                new LambdaQueryWrapper<UserFollow>().eq(UserFollow::getFollowerId, userId)));
+        stats.setFollowerCount(userFollowMapper.selectCount(
+                new LambdaQueryWrapper<UserFollow>().eq(UserFollow::getFollowingId, userId)));
         return stats;
     }
 

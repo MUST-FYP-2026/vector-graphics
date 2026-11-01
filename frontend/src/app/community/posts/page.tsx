@@ -5,13 +5,14 @@ import { useSearchParams, useRouter } from 'next/navigation';
 import { useCommunityRefresh } from '@/stores/community-refresh-store';
 import Link from 'next/link';
 import { Header } from '@/components/layout/header';
-import { searchPagedPosts, listAllTags } from '@/lib/api/community';
+import { searchPagedPosts, listAllTags, listFollowingFeed } from '@/lib/api/community';
 import { assetUrl } from '@/lib/api/client';
+import { useAuthStore } from '@/stores/auth-store';
 import type { PostItem, PostTag } from '@/types/api';
 import {
   Loader2, Heart, MessageCircle, Eye, ImageOff,
   ChevronDown, ArrowUpDown, ChevronLeft, ChevronRight,
-  LayoutGrid, Hash, X,
+  LayoutGrid, Hash, X, Users,
 } from 'lucide-react';
 
 const SORT_OPTIONS = [
@@ -43,7 +44,11 @@ export default function PostsPage() {
 function PostsContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const token = useAuthStore((s) => s.token);
 
+  const [feedMode, setFeedMode] = useState<'all' | 'following'>(
+    searchParams.get('feed') === 'following' ? 'following' : 'all'
+  );
   const [sort, setSort] = useState<string>('latest');
   const [order, setOrder] = useState<string>('desc');
   const communityVersion = useCommunityRefresh((s) => s.version);
@@ -71,6 +76,31 @@ function PostsContent() {
     let cancelled = false;
     setLoading(true);
     setError('');
+    if (feedMode === 'following') {
+      if (!token) {
+        setPosts([]);
+        setTotal(0);
+        setLoading(false);
+        return;
+      }
+      listFollowingFeed(page, size)
+        .then((res) => {
+          if (cancelled) return;
+          setPosts(res.items);
+          setTotal(res.total);
+        })
+        .catch((err) => {
+          if (cancelled) return;
+          setError(err instanceof Error ? err.message : '加载失败');
+        })
+        .finally(() => {
+          if (!cancelled) setLoading(false);
+        });
+      return () => {
+        cancelled = true;
+      };
+    }
+
     searchPagedPosts({
       sort, order,
       tagId: tagId ?? undefined,
@@ -89,7 +119,7 @@ function PostsContent() {
         if (!cancelled) setLoading(false);
       });
     return () => { cancelled = true; };
-  }, [sort, order, tagId, page, size, communityVersion]);
+  }, [feedMode, token, sort, order, tagId, page, size, communityVersion]);
 
   
   useEffect(() => {
@@ -127,15 +157,59 @@ function PostsContent() {
             </span>
           </div>
 
-          {/* 标题 */}
-          <div className="mb-6">
-            <h1 className="text-3xl font-bold mb-2 flex items-center gap-3">
-              <LayoutGrid className="w-7 h-7 text-[#f9cf00]" />
-              {currentTag ? `#${currentTag.name}` : '公开作品'}
-            </h1>
-            <p className="text-sm text-[#f2f2f2]/50">
-              共 {total} 件作品
-            </p>
+          {/* 标题 + 动态切换 */}
+          <div className="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div>
+              <h1 className="text-3xl font-bold mb-2 flex items-center gap-3">
+                {feedMode === 'following' ? (
+                  <>
+                    <Users className="w-7 h-7 text-[#f9cf00]" />
+                    关注动态
+                  </>
+                ) : (
+                  <>
+                    <LayoutGrid className="w-7 h-7 text-[#f9cf00]" />
+                    {currentTag ? `#${currentTag.name}` : '公开作品'}
+                  </>
+                )}
+              </h1>
+              <p className="text-sm text-[#f2f2f2]/50">
+                {feedMode === 'following'
+                  ? `你关注的创作者共发布了 ${total} 件作品`
+                  : `共 ${total} 件作品`}
+              </p>
+            </div>
+
+            <div className="inline-flex p-1 rounded-xl bg-white/5 border border-white/10 self-start">
+              <button
+                onClick={() => {
+                  setFeedMode('all');
+                  setPage(1);
+                }}
+                className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium transition-all ${
+                  feedMode === 'all'
+                    ? 'bg-[#f9cf00] text-black font-semibold shadow'
+                    : 'text-white/65 hover:text-white'
+                }`}
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+                全部公开作品
+              </button>
+              <button
+                onClick={() => {
+                  setFeedMode('following');
+                  setPage(1);
+                }}
+                className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium transition-all ${
+                  feedMode === 'following'
+                    ? 'bg-[#f9cf00] text-black font-semibold shadow'
+                    : 'text-white/65 hover:text-white'
+                }`}
+              >
+                <Users className="w-3.5 h-3.5" />
+                关注动态
+              </button>
+            </div>
           </div>
 
           {/* 排序 + 标签筛选 */}
@@ -276,7 +350,21 @@ function PostsContent() {
           {!loading && posts.length === 0 && (
             <div className="glass-card p-16 text-center">
               <ImageOff className="w-12 h-12 mx-auto mb-4 text-[#f2f2f2]/20" />
-              <p className="text-[#f2f2f2]/60 mb-4">没有符合条件的作品</p>
+              <p className="text-[#f2f2f2]/60 mb-4">
+                {feedMode === 'following'
+                  ? token
+                    ? '你关注的创作者还没有发布作品，去探索更多创作者吧'
+                    : '请先登录后查看你关注的创作者动态'
+                  : '没有符合条件的作品'}
+              </p>
+              {feedMode === 'following' && !token && (
+                <Link
+                  href="/login?redirect=/community/posts?feed=following"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#f9cf00] text-black text-xs font-semibold"
+                >
+                  立即登录
+                </Link>
+              )}
             </div>
           )}
 

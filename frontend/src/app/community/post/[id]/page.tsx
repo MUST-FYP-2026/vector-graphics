@@ -12,12 +12,14 @@ import { RatingModal } from '@/components/community/rating-modal';
 import { RatingDistributionModal } from '@/components/community/rating-distribution-modal';
 import { TagEditorModal } from '@/components/community/tag-editor-modal';
 import { ReportModal } from '@/components/community/report-modal';
+import { SharePostModal } from '@/components/community/share-modal';
 import {
   getPostDetail, deletePost, viewPost,
   likePost, unlikePost, favoritePost, unfavoritePost,
   listComments, createComment, deleteComment,
   listFavoriteFolders, createFavoriteFolder,
   listRatings, getRatingStats, submitRating, deleteMyRating, downloadPost,
+  followUser, unfollowUser, getFollowStatus,
 } from '@/lib/api/community';
 import { assetUrl } from '@/lib/api/client';
 import { adminUpdateCommentStatus, adminDeleteComment, adminUpdateUserStatus, adminAddPostTag, adminRemovePostTag } from '@/lib/api/admin';
@@ -26,14 +28,14 @@ import { toast } from '@/lib/toast-store';
 import { confirm } from '@/lib/confirm-store';
 import type {
   PostDetail, CommentItem, FavoriteFolder,
-  Rating, RatingStats,
+  Rating, RatingStats, FollowStatusResponse,
 } from '@/types/api';
 import {
   Loader2, ArrowLeft, Eye, Heart, Star, MessageCircle,
   Trash2, ImageOff, AlertCircle, ChevronLeft, ChevronRight,
   Send, CornerDownRight, X, FolderPlus, Download, Share2,
   ThumbsUp, CheckCircle2, XCircle, MinusCircle, Info, Images, Plus,
-  GitFork, Palette, Edit3, Sparkles, Flag,
+  GitFork, Palette, Edit3, Sparkles, Flag, UserPlus, UserCheck,
 } from 'lucide-react';
 import { getStatsOverview } from '@/lib/api/stats';
 import type { StatsOverview } from '@/types/api';
@@ -75,6 +77,11 @@ export default function PostDetailPage() {
   // ==================== 二次创作 Fork ====================
   const [showForkModal, setShowForkModal] = useState(false);
   const [forkTargetUrl, setForkTargetUrl] = useState('');
+  const [showShareModal, setShowShareModal] = useState(false);
+
+  // ==================== 创作者关注状态 ====================
+  const [followStatus, setFollowStatus] = useState<FollowStatusResponse | null>(null);
+  const [followLoading, setFollowLoading] = useState(false);
 
   // ==================== 举报状态 ====================
   const [reportTarget, setReportTarget] = useState<{
@@ -158,6 +165,9 @@ export default function PostDetailPage() {
       setFavoriteCount(res.favoriteCount);
       setCommentCount(res.commentCount);
       setImageIndex(0);
+      if (res.userId) {
+        getFollowStatus(res.userId).then(setFollowStatus).catch(() => {});
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : '加载失败');
     } finally {
@@ -292,23 +302,29 @@ export default function PostDetailPage() {
     }
   };
 
-  // ==================== 分享 ====================
-  const handleShare = async () => {
-    const url = window.location.href;
+  // ==================== 分享与关注 ====================
+  const handleShare = () => {
+    setShowShareModal(true);
+  };
+
+  const handleToggleFollow = async () => {
+    if (!post?.userId) return;
+    if (!token) {
+      router.push(`/login?redirect=/community/post/${postId}`);
+      return;
+    }
+    if (followLoading) return;
+    setFollowLoading(true);
     try {
-      if (navigator.clipboard && window.isSecureContext) {
-        await navigator.clipboard.writeText(url);
-      } else {
-        const ta = document.createElement('textarea');
-        ta.value = url;
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand('copy');
-        document.body.removeChild(ta);
-      }
-      toast.success('链接已复制到剪贴板');
-    } catch {
-      toast.error('复制失败，请手动复制：' + url);
+      const next = followStatus?.following
+        ? await unfollowUser(post.userId)
+        : await followUser(post.userId);
+      setFollowStatus(next);
+      toast.success(next.following ? `已关注 @${post.username || '创作者'}` : '已取消关注');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '操作失败');
+    } finally {
+      setFollowLoading(false);
     }
   };
 
@@ -726,9 +742,10 @@ export default function PostDetailPage() {
                   <button
                     onClick={handleShare}
                     className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-white/5 border border-white/10 hover:bg-white/10 text-sm transition-colors"
-                    title="复制链接"
+                    title="生成分享海报 / 嵌入代码"
                   >
                     <Share2 className="w-4 h-4" />
+                    <span className="text-xs">分享</span>
                   </button>
 
                   {!isMine && (
@@ -754,14 +771,44 @@ export default function PostDetailPage() {
                       )}
                     </div>
                     <div>
-                      <Link
-                        href={`/profile/${post.username}`}
-                        className="text-sm font-medium text-white/90 hover:text-[#f9cf00] transition-colors"
-                      >
-                        {post.username || '匿名'}
-                      </Link>
+                      <div className="flex items-center gap-2">
+                        <Link
+                          href={`/profile/${post.username}`}
+                          className="text-sm font-medium text-white/90 hover:text-[#f9cf00] transition-colors"
+                        >
+                          {post.username || '匿名'}
+                        </Link>
+                        {followStatus && (
+                          <span className="text-[11px] text-white/40">
+                            {followStatus.followerCount} 粉丝
+                          </span>
+                        )}
+                      </div>
                       <p className="text-xs text-white/40">{formatDate(post.createdAt)}</p>
                     </div>
+                    {!isMine && (
+                      <button
+                        onClick={handleToggleFollow}
+                        disabled={followLoading}
+                        className={`ml-2 inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium transition-all ${
+                          followStatus?.following
+                            ? 'bg-white/10 border border-white/15 text-white/80 hover:border-rose-500/40 hover:text-rose-300'
+                            : 'bg-[#f9cf00] text-black hover:bg-[#ffe033]'
+                        }`}
+                      >
+                        {followStatus?.following ? (
+                          <>
+                            <UserCheck className="w-3.5 h-3.5" />
+                            {followStatus.followedBy ? '互相关注' : '已关注'}
+                          </>
+                        ) : (
+                          <>
+                            <UserPlus className="w-3.5 h-3.5" />
+                            关注
+                          </>
+                        )}
+                      </button>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-4 text-sm text-white/60">
@@ -1432,6 +1479,16 @@ export default function PostDetailPage() {
           targetId={reportTarget.targetId}
           targetTitle={reportTarget.targetTitle}
           onClose={() => setReportTarget(null)}
+        />
+      )}
+
+      {/* ==================== 作品分享海报与嵌入弹窗 ==================== */}
+      {post && (
+        <SharePostModal
+          open={showShareModal}
+          onClose={() => setShowShareModal(false)}
+          post={post}
+          coverUrl={coverUrl || ''}
         />
       )}
 

@@ -38,6 +38,7 @@ public class CommentService {
     private final PostMapper postMapper;
     private final UserMapper userMapper;
     private final com.svgplatform.modules.notification.service.NotificationService notificationService;
+    private final com.svgplatform.common.service.SensitiveWordService sensitiveWordService;
 
     /**
      * 发表评论。
@@ -69,11 +70,13 @@ public class CommentService {
             }
         }
 
+        String cleanContent = sensitiveWordService.validateAndClean(req.getContent().trim(), "评论内容");
+
         Comment c = new Comment();
         c.setPostId(postId);
         c.setUserId(currentUserId);
         c.setParentId(req.getParentId());
-        c.setContent(req.getContent().trim());
+        c.setContent(cleanContent);
         c.setStatus("normal");
         commentMapper.insert(c);
 

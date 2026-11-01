@@ -3,7 +3,7 @@ import type { PageResponse } from '@/types/api';
 
 export interface NotificationItem {
   id: number;
-  type: 'LIKE' | 'FAVORITE' | 'COMMENT' | 'RATING' | 'FORK' | 'SYSTEM';
+  type: 'LIKE' | 'FAVORITE' | 'COMMENT' | 'RATING' | 'FORK' | 'FOLLOW' | 'SYSTEM';
   title: string;
   content: string;
   targetType: string;

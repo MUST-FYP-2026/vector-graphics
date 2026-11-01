@@ -1,6 +1,7 @@
 import { request } from './client';
 import type {
   User, PostItem, AdminComment, AdminReport, Announcement, PageResponse, PostTag,
+  SensitiveWordItem, SensitiveCheckResult,
 } from '@/types/api';
 
 // ==================== 用户管理 ====================
@@ -170,4 +171,57 @@ export function adminHandleReport(
 
 export function adminDeleteReport(reportId: number) {
   return request<void>(`/api/admin/reports/${reportId}`, { method: 'DELETE' });
+}
+
+// ==================== 敏感词库管理 ====================
+export function adminListSensitiveWords(params: {
+  category?: string;
+  keyword?: string;
+  page?: number;
+  size?: number;
+} = {}) {
+  const qs = new URLSearchParams();
+  if (params.category) qs.set('category', params.category);
+  if (params.keyword) qs.set('keyword', params.keyword);
+  qs.set('page', String(params.page ?? 1));
+  qs.set('size', String(params.size ?? 20));
+  return request<PageResponse<SensitiveWordItem>>(`/api/admin/sensitive-words?${qs.toString()}`);
+}
+
+export function adminAddSensitiveWords(data: {
+  word: string;
+  category?: string;
+  strategy?: 'REJECT' | 'REPLACE';
+  enabled?: number;
+}) {
+  return request<{ added: number }>('/api/admin/sensitive-words', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export function adminUpdateSensitiveWord(
+  id: number,
+  data: {
+    word?: string;
+    category?: string;
+    strategy?: 'REJECT' | 'REPLACE';
+    enabled?: number;
+  }
+) {
+  return request<SensitiveWordItem>(`/api/admin/sensitive-words/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(data),
+  });
+}
+
+export function adminDeleteSensitiveWord(id: number) {
+  return request<void>(`/api/admin/sensitive-words/${id}`, { method: 'DELETE' });
+}
+
+export function adminTestSensitiveWords(text: string) {
+  return request<SensitiveCheckResult>('/api/admin/sensitive-words/test', {
+    method: 'POST',
+    body: JSON.stringify({ text }),
+  });
 }
