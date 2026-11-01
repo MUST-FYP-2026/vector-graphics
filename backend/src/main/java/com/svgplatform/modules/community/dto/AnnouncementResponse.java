@@ -15,4 +15,9 @@ public class AnnouncementResponse implements Serializable {
     private String textColor;
     private String bgImageUrl;
     private Double bgOpacity;
+    
+    // 新增：左侧欢迎卡片的背景配置
+    private String heroBgColor;
+    private String heroBgImageUrl;
+    private Double heroBgOpacity;
 }

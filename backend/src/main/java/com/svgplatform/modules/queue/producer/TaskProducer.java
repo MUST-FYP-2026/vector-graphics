@@ -58,4 +58,45 @@ public class TaskProducer {
             log.warn("[MQ] 发送 temp 清理任务失败 (RabbitMQ 未就绪或连接异常，降级忽略): error={}", e.getMessage());
         }
     }
+    /**
+     * 发图片转 SVG 异步任务。
+     *
+     * @param fileId       文件 ID
+     * @param conversionId 转换记录 ID
+     * @param params       矢量化参数 JSON
+     * @param taskId       SSE 进度任务 ID
+     */
+    /**
+     * 发 AI 超分异步任务。
+     */
+    public void sendUpscaleTask(Long fileId, Long conversionId, String model, String taskId) {
+        log.debug("[MQ] 发送超分任务: fileId={}, conversionId={}", fileId, conversionId);
+        java.util.Map<String, Object> message = new java.util.HashMap<>();
+        message.put("fileId", fileId);
+        message.put("conversionId", conversionId);
+        message.put("model", model);
+        message.put("taskId", taskId);
+
+        rabbitTemplate.convertAndSend(
+                QueueNames.EXCHANGE,
+                QueueNames.UPSCALE_ROUTING_KEY,
+                message
+        );
+    }
+
+    public void sendConvertTask(Long fileId, Long conversionId, String params, String taskId) {
+        log.debug("[MQ] 发送转换任务: fileId={}, conversionId={}", fileId, conversionId);
+        
+        java.util.Map<String, Object> message = new java.util.HashMap<>();
+        message.put("fileId", fileId);
+        message.put("conversionId", conversionId);
+        message.put("params", params);
+        message.put("taskId", taskId);
+
+        rabbitTemplate.convertAndSend(
+                QueueNames.EXCHANGE,
+                QueueNames.CONVERT_ROUTING_KEY,
+                message
+        );
+    }
 }

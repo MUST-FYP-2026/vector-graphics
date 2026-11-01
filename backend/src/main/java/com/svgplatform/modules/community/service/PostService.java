@@ -58,7 +58,7 @@ public class PostService {
     // ==================== 发布 ====================
 
     @Transactional
-    @CacheEvict(value = { "tags", CacheNames.POST_LIST }, allEntries = true)
+    @CacheEvict(value = { "tags", CacheNames.POST_LIST, CacheNames.SEARCH_RESULT }, allEntries = true)
     public PostDetailResponse create(Long userId, PostCreateRequest req) {
         List<FileEntity> files = loadOwnedFiles(userId, req.getFileIds());
 
@@ -258,7 +258,7 @@ public class PostService {
      * 浏览量 +1。前端详情页挂载时调用一次。
      */
     @Transactional
-    @CacheEvict(value = { CacheNames.POST_LIST, CacheNames.POST_DETAIL, CacheNames.SEARCH_RESULT }, allEntries = true)
+    @CacheEvict(value = { "posts", CacheNames.POST_LIST, CacheNames.POST_DETAIL, CacheNames.SEARCH_RESULT }, allEntries = true)
     public void incrementView(Long postId) {
         postMapper.update(null,
                 new LambdaUpdateWrapper<Post>()

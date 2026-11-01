@@ -3,6 +3,7 @@ package com.svgplatform.modules.admin.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.svgplatform.common.constant.CacheNames;
 import com.svgplatform.common.constant.ErrorCode;
 import com.svgplatform.common.exception.BusinessException;
 import com.svgplatform.common.response.PageResponse;
@@ -19,6 +20,7 @@ import com.svgplatform.modules.user.entity.User;
 import com.svgplatform.modules.user.repository.UserMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -189,6 +191,7 @@ public class AdminReportService {
      * 处理举报（违规隐藏 / 违规删除 / 驳回举报），并联动发送站内系统通知。
      */
     @Transactional
+    @CacheEvict(value = { "posts", CacheNames.POST_LIST, CacheNames.POST_DETAIL, CacheNames.SEARCH_RESULT, "ranking", CacheNames.STATS_OVERVIEW }, allEntries = true)
     public void handleReport(Long reportId, AdminReportHandleRequest req) {
         Report report = reportMapper.selectById(reportId);
         if (report == null) {

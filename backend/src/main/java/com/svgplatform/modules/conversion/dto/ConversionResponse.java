@@ -15,6 +15,10 @@ public class ConversionResponse implements Serializable {
     private String paramsJson;
     private String resultUrl;
     private String errorMessage;
+    private Integer width;
+    private Integer height;
+    private Long processTimeMs;
+    private Long fileSize;
     private LocalDateTime createdAt;
     private LocalDateTime finishedAt;
 }

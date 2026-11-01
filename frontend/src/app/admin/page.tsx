@@ -1,5 +1,9 @@
 'use client';
 
+import { Flame } from 'lucide-react';
+import { Dices } from 'lucide-react';
+import { Plus } from 'lucide-react';
+import { Sparkles } from 'lucide-react';
 import { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
 import { Header } from '@/components/layout/header';
@@ -762,6 +766,7 @@ function CommentsTab() {
 
 function AnnouncementTab() {
   const [cropSrc, setCropSrc] = useState<string | null>(null);
+  const [heroCropSrc, setHeroCropSrc] = useState<string | null>(null);
 
   const [data, setData] = useState<Announcement>({
     title: '',
@@ -770,6 +775,9 @@ function AnnouncementTab() {
     textColor: '#ffffff',
     bgImageUrl: null,
     bgOpacity: 0.3,
+    heroBgColor: '#1a1c20',
+    heroBgImageUrl: null,
+    heroBgOpacity: 0.3,
   });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -877,6 +885,81 @@ function AnnouncementTab() {
               </div>
             </div>
           </div>
+            <div className="pt-4 border-t border-white/10 mt-4">
+              <h4 className="text-sm font-medium text-[#f9cf00] mb-3">左侧欢迎卡片设置</h4>
+            </div>
+            <div>
+              <label className="block text-xs text-[#f2f2f2]/60 mb-2">欢迎卡背景色</label>
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded border border-white/20" style={{ backgroundColor: data.heroBgColor || '#1a1c20' }} />
+                <input
+                  type="text"
+                  value={data.heroBgColor || ''}
+                  onChange={(e) => setData({ ...data, heroBgColor: e.target.value })}
+                  placeholder="#1a1c20"
+                  className="flex-1 px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-sm outline-none focus:border-[#f9cf00] transition-colors font-mono"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs text-[#f2f2f2]/60 mb-2">欢迎卡背景图</label>
+              <div className="flex items-center gap-2">
+                <label className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-white/5 border border-white/10 hover:bg-white/10 hover:border-[#f9cf00]/50 cursor-pointer transition-colors text-sm text-white/80">
+                  <ImageIcon className="w-4 h-4" />
+                  {data.heroBgImageUrl ? '更换背景图' : '选择背景图'}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (!f) return;
+                      const reader = new FileReader();
+                      reader.onload = () => setHeroCropSrc(reader.result as string);
+                      reader.readAsDataURL(f);
+                    }}
+                  />
+                </label>
+                {data.heroBgImageUrl && (
+                  <button onClick={() => setData({ ...data, heroBgImageUrl: null })}
+                    className="px-3 py-1.5 rounded bg-red-500/10 border border-red-500/30 text-red-400 text-xs">
+                    移除
+                  </button>
+                )}
+              </div>
+            </div>
+            
+          {data.heroBgImageUrl && (
+            <div>
+              <label className="block text-xs text-[#f2f2f2]/60 mb-2">
+                欢迎卡图片透明度（{(data.heroBgOpacity ?? 0.3).toFixed(2)}）
+              </label>
+              <div className="relative flex items-center w-full h-4">
+                <input
+                  type="range"
+                  min={0.05} max={1} step={0.05}
+                  value={data.heroBgOpacity ?? 0.3}
+                  onChange={(e) => setData({ ...data, heroBgOpacity: Number(e.target.value) })}
+                  className="w-full h-1 bg-white/20 rounded-full appearance-none cursor-pointer outline-none
+                             [&::-webkit-slider-runnable-track]:h-1 [&::-webkit-slider-runnable-track]:bg-transparent
+                             [&::-webkit-slider-thumb]:appearance-none 
+                             [&::-webkit-slider-thumb]:w-4 
+                             [&::-webkit-slider-thumb]:h-4 
+                             [&::-webkit-slider-thumb]:rounded-full 
+                             [&::-webkit-slider-thumb]:bg-[#f9cf00] 
+                             [&::-webkit-slider-thumb]:shadow-[0_0_10px_rgba(249,207,0,0.8)]
+                             [&::-webkit-slider-thumb]:-mt-1.5
+                             [&::-webkit-slider-thumb]:transition-transform
+                             hover:[&::-webkit-slider-thumb]:scale-125"
+                />
+              </div>
+            </div>
+          )}
+
+          {/* 下面原本是右侧公告卡设置 */}
+            <div className="pt-4 border-t border-white/10 mt-4">
+              <h4 className="text-sm font-medium text-[#f9cf00] mb-3">右侧公告卡片设置</h4>
+            </div>
             <div>
               <label className="block text-xs text-[#f2f2f2]/60 mb-2">背景图</label>
               <div className="flex items-center gap-2">
@@ -910,14 +993,23 @@ function AnnouncementTab() {
               <label className="block text-xs text-[#f2f2f2]/60 mb-2">
                 图片透明度（{(data.bgOpacity ?? 0.3).toFixed(2)}）
               </label>
-              <input
-                type="range"
-                min={0.05} max={1} step={0.05}
-                value={data.bgOpacity ?? 0.3}
-                onChange={(e) => setData({ ...data, bgOpacity: Number(e.target.value) })}
-                className="w-full h-1 cursor-pointer"
-                style={{ accentColor: '#f9cf00' }}
-              />
+              <div className="relative flex items-center w-full h-4">
+                <input
+                  type="range"
+                  min={0.05} max={1} step={0.05}
+                  value={data.bgOpacity ?? 0.3}
+                  onChange={(e) => setData({ ...data, bgOpacity: Number(e.target.value) })}
+                  className="w-full h-1 bg-white/20 rounded-full appearance-none cursor-pointer outline-none
+                             [&::-webkit-slider-thumb]:appearance-none 
+                             [&::-webkit-slider-thumb]:w-3.5 
+                             [&::-webkit-slider-thumb]:h-3.5 
+                             [&::-webkit-slider-thumb]:rounded-full 
+                             [&::-webkit-slider-thumb]:bg-[#f9cf00] 
+                             [&::-webkit-slider-thumb]:shadow-[0_0_10px_rgba(249,207,0,0.8)]
+                             [&::-webkit-slider-thumb]:transition-transform
+                             hover:[&::-webkit-slider-thumb]:scale-125"
+                />
+              </div>
             </div>
           )}
         </div>
@@ -926,30 +1018,73 @@ function AnnouncementTab() {
       {/* 预览 */}
       <div className="glass-card p-6 mb-6">
         <h3 className="text-base font-medium mb-4">实时预览</h3>
-                <div
-          className="relative overflow-hidden rounded-3xl border border-white/10 p-8 md:p-10 backdrop-blur-xl"
-          style={{ backgroundColor: data.bgColor, color: data.textColor }}
-        >
-          {data.bgImageUrl && (
-            <img
-              src={data.bgImageUrl.startsWith('http') ? data.bgImageUrl : (process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8080') + data.bgImageUrl}
-              alt=""
-              className="absolute inset-0 w-full h-full object-cover"
-              style={{ opacity: data.bgOpacity ?? 0.3 }}
-            />
-          )}
-          <div className="absolute inset-0 opacity-40 bg-[radial-gradient(circle_at_top_right,rgba(249,207,0,0.15),transparent_60%)] pointer-events-none" />
-          <div className="relative h-full flex flex-col justify-end min-h-[200px]">
-            <div className="inline-flex items-center gap-2 self-start px-3 py-1 rounded-full bg-white/10 border border-white/20 text-[10px] mb-4">
-              <span className="w-1.5 h-1.5 rounded-full bg-current animate-pulse" />
-              公告
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          {/* 左侧：欢迎卡片预览 */}
+          <div 
+            className="relative overflow-hidden rounded-3xl border border-white/5 p-8 md:p-10"
+            style={{ backgroundColor: data.heroBgColor || '#1a1c20' }}
+          >
+            {data.heroBgImageUrl && (
+              <img
+                src={assetUrl(data.heroBgImageUrl) || ''}
+                alt=""
+                className="absolute inset-0 w-full h-full object-cover"
+                style={{ opacity: data.heroBgOpacity ?? 0.3 }}
+              />
+            )}
+            <div className="absolute top-0 right-0 w-64 h-64 bg-[#f9cf00]/10 blur-[80px] rounded-full pointer-events-none" />
+            <div className="relative">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#f9cf00]/10 border border-[#f9cf00]/20 text-[#f9cf00] text-xs mb-5">
+                <Sparkles className="w-3 h-3" />
+                欢迎来到 Vector Graphics
+              </span>
+              <h1 className="text-3xl md:text-4xl font-bold leading-tight mb-4">
+                一站式 <span className="text-[#f9cf00]">SVG 矢量</span> 创作社区！
+              </h1>
+              <p className="text-[#f2f2f2]/60 mb-7 max-w-md">
+                免费、高质量的图片转 SVG 平台
+              </p>
+              <div className="flex items-center gap-3 flex-wrap">
+                <div className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#f9cf00] text-black font-medium text-sm">
+                  <Plus className="w-4 h-4" />
+                  发布作品
+                </div>
+                <div className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-white/5 border border-white/10 text-white/70">
+                  <Dices className="w-4 h-4" />
+                </div>
+                <div className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-white/5 border border-white/10 text-white/70">
+                  <Flame className="w-4 h-4" />
+                </div>
+              </div>
             </div>
-            <h2 className="text-xl md:text-2xl font-semibold mb-2">
-              {data.title || '公告标题'}
-            </h2>
-            <p className="text-sm leading-relaxed opacity-80 whitespace-pre-wrap">
-              {data.content || '公告内容'}
-            </p>
+          </div>
+
+          {/* 右侧：公告卡片预览 */}
+          <div
+            className="relative overflow-hidden rounded-3xl border border-white/10 p-8 md:p-10 backdrop-blur-xl"
+            style={{ backgroundColor: data.bgColor, color: data.textColor }}
+          >
+            {data.bgImageUrl && (
+              <img
+                src={assetUrl(data.bgImageUrl) || ''}
+                alt=""
+                className="absolute inset-0 w-full h-full object-cover"
+                style={{ opacity: data.bgOpacity ?? 0.3 }}
+              />
+            )}
+            <div className="absolute inset-0 opacity-40 bg-[radial-gradient(circle_at_top_right,rgba(249,207,0,0.15),transparent_60%)] pointer-events-none" />
+            <div className="relative h-full flex flex-col justify-end min-h-[200px]">
+              <div className="inline-flex items-center gap-2 self-start px-3 py-1 rounded-full bg-white/10 border border-white/20 text-[10px] mb-4">
+                <span className="w-1.5 h-1.5 rounded-full bg-current animate-pulse" />
+                公告
+              </div>
+              <h2 className="text-xl md:text-2xl font-semibold mb-2">
+                {data.title || '公告标题'}
+              </h2>
+              <p className="text-sm leading-relaxed opacity-80 whitespace-pre-wrap">
+                {data.content || '公告内容'}
+              </p>
+            </div>
           </div>
         </div>
       </div>
@@ -965,6 +1100,24 @@ function AnnouncementTab() {
           保存公告
         </button>
       </div>
+
+      {heroCropSrc && (
+        <ImageCropper
+          imageSrc={heroCropSrc}
+          aspect={4 / 3}
+          onCancel={() => setHeroCropSrc(null)}
+          onComplete={async (blob) => {
+            setHeroCropSrc(null);
+            try {
+              const f = new File([blob], 'hero.jpg', { type: 'image/jpeg' });
+              const r = await adminUploadAnnouncementImage(f);
+              setData({ ...data, heroBgImageUrl: r.url });
+            } catch (err) {
+              toast.error(err instanceof Error ? err.message : '上传失败');
+            }
+          }}
+        />
+      )}
 
       {cropSrc && (
         <ImageCropper
@@ -984,8 +1137,8 @@ function AnnouncementTab() {
         />
       )}
 
-      {toast && (
-        <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[80] px-5 py-2.5 rounded-lg bg-[#f9cf00] text-black font-bold text-sm shadow-2xl">
+      {banner && (
+        <div className="fixed bottom-8 left-1/2 -translate-x-1/2 z-[80] px-5 py-2.5 rounded-lg bg-[#f9cf00] text-black font-bold text-sm shadow-2xl animate-in fade-in slide-in-from-bottom-4">
           {banner}
         </div>
       )}

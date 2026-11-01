@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useRef, useEffect } from 'react';
 
 interface ThumbnailImageProps {
   src: string;
@@ -47,10 +47,28 @@ export function ThumbnailImage({
     }
   };
 
+  const [inView, setInView] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!containerRef.current) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setInView(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '200px' } // 提前 200px 开始加载
+    );
+    observer.observe(containerRef.current);
+    return () => observer.disconnect();
+  }, []);
+
   return (
-    <div className="relative w-full h-full">
+    <div ref={containerRef} className="relative w-full h-full">
       {/* 骨架 */}
-      {!loaded && !errored && (
+      {(!inView || (!loaded && !errored)) && (
         <div className={`absolute inset-0 animate-pulse ${skeletonClass}`} />
       )}
 

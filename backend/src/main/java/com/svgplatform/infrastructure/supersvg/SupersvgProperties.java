@@ -19,8 +19,8 @@ public class SupersvgProperties {
     /** 服务地址，经隧道映射后指向云机 */
     private String baseUrl = "http://localhost:8002";
 
-    /** 单次转换超时（毫秒）。高精细档耗时可达 30 分钟以上，默认 60 分钟 */
-    private int timeoutMs = 3600000;
+    /** 单次转换超时（毫秒）。SuperSVG 较慢，默认 30 分钟 */
+    private int timeoutMs = 1800000;
 
     /** 健康检查超时（毫秒） */
     private int healthTimeoutMs = 5000;

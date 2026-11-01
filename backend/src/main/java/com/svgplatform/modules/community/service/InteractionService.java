@@ -39,7 +39,7 @@ public class InteractionService {
     // ==================== 点赞 ====================
 
     @Transactional
-    @CacheEvict(value = { CacheNames.POST_LIST, CacheNames.POST_DETAIL, "ranking" }, allEntries = true)
+    @CacheEvict(value = { "posts", CacheNames.POST_LIST, CacheNames.POST_DETAIL, "ranking" }, allEntries = true)
     public void like(Long userId, Long postId) {
         Post post = postMapper.selectById(postId);
         if (post == null || !"normal".equals(post.getStatus())) {
@@ -73,7 +73,7 @@ public class InteractionService {
     }
 
     @Transactional
-    @CacheEvict(value = { CacheNames.POST_LIST, CacheNames.POST_DETAIL, "ranking" }, allEntries = true)
+    @CacheEvict(value = { "posts", CacheNames.POST_LIST, CacheNames.POST_DETAIL, "ranking" }, allEntries = true)
     public void unlike(Long userId, Long postId) {
         ensurePostExists(postId);
         int deleted = likeMapper.delete(
@@ -96,7 +96,7 @@ public class InteractionService {
      * 已收藏则只更新收藏夹归属，不重复计数。
      */
     @Transactional
-    @CacheEvict(value = { CacheNames.POST_LIST, CacheNames.POST_DETAIL, "ranking" }, allEntries = true)
+    @CacheEvict(value = { "posts", CacheNames.POST_LIST, CacheNames.POST_DETAIL, "ranking" }, allEntries = true)
     public void favorite(Long userId, Long postId, Long folderId) {
         ensurePostExists(postId);
 
@@ -170,7 +170,7 @@ public class InteractionService {
     }
 
     @Transactional
-    @CacheEvict(value = { CacheNames.POST_LIST, CacheNames.POST_DETAIL, "ranking" }, allEntries = true)
+    @CacheEvict(value = { "posts", CacheNames.POST_LIST, CacheNames.POST_DETAIL, "ranking" }, allEntries = true)
     public void unfavorite(Long userId, Long postId) {
         ensurePostExists(postId);
 

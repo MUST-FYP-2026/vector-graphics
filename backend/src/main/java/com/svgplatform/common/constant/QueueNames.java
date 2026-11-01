@@ -27,6 +27,18 @@ public final class QueueNames {
     /** temp 清理路由键 */
     public static final String CLEANUP_ROUTING_KEY = "cleanup.temp";
 
+    // ==================== SVG 转换任务 ====================
+    /** 转换队列 */
+    public static final String CONVERT_QUEUE = "vg.queue.convert";
+    /** 转换路由键 */
+    public static final String CONVERT_ROUTING_KEY = "convert.execute";
+
+    // ==================== 超分任务 ====================
+    /** 超分队列 */
+    public static final String UPSCALE_QUEUE = "vg.queue.upscale";
+    /** 超分路由键 */
+    public static final String UPSCALE_ROUTING_KEY = "upscale.execute";
+
     // ==================== 死信队列 ====================
     /** 死信交换机（Direct 类型） */
     public static final String DLX_EXCHANGE = "vg.exchange.dlx";
