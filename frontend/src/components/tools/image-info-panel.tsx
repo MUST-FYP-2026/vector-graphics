@@ -211,30 +211,42 @@ export function ImageInfoPanel({
               {advOpen && (
                 <div className="space-y-4 pt-2">
                   {[
-                    { key: 'color_precision', label: '颜色精度', min: 1, max: 8, step: 1 },
-                    { key: 'layer_difference', label: '图层差异', min: 1, max: 16, step: 1 },
-                    { key: 'filter_speckle', label: '噪点过滤', min: 0, max: 10, step: 1 },
-                    { key: 'length_threshold', label: '曲线平滑', min: 0.5, max: 10, step: 0.5 },
+                    { key: 'color_precision', label: '颜色精度', min: 1, max: 8, step: 1, defaultValue: 6, desc: '保留图片颜色的数量。', up: '渐变更细腻，文件更大', down: '色块更分明，文件更小' },
+                    { key: 'layer_difference', label: '图层差异', min: 1, max: 16, step: 1, defaultValue: 16, desc: '相近颜色的合并阈值。', up: '合并更多相近色，减少碎块', down: '保留细微颜色变化' },
+                    { key: 'filter_speckle', label: '噪点过滤', min: 0, max: 20, step: 1, defaultValue: 4, desc: '丢弃极小的色块和噪点。', up: '强力去锯齿，边缘更平滑', down: '保留极细微的细节' },
+                    { key: 'corner_threshold', label: '拐角平滑度', min: 40, max: 120, step: 1, defaultValue: 60, desc: '控制拐角被识别为曲线的角度。', up: '曲线更圆润，减少尖锐硬角', down: '保留更多锐利的尖角' },
+                    { key: 'length_threshold', label: '曲线拉伸度', min: 0.5, max: 10, step: 0.5, defaultValue: 4.0, desc: '控制线段被拟合为长曲线的长度。', up: '线条更连贯，减少断裂', down: '更贴合原图的一笔一划' },
+                    { key: 'splice_threshold', label: '拼接容差', min: 10, max: 90, step: 1, defaultValue: 45, desc: '合并相邻线段的阈值。', up: '合并更多零碎线段', down: '保留独立的线段' },
                   ].map(item => (
-                    <div key={item.key}>
-                      <div className="flex justify-between text-[11px] mb-2">
-                        <span className="text-white/70">{item.label}</span>
-                        <span className="text-[#f9cf00] font-medium">{customParams[item.key]}</span>
+                    <div key={item.key} className="group relative">
+                      {/* 悬浮提示卡片 */}
+                      <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-64 p-3 bg-[#1a1b20] border border-white/10 rounded-xl shadow-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-50 pointer-events-none">
+                        <p className="text-white/80 text-xs leading-relaxed mb-2">{item.desc}</p>
+                        <div className="text-[10px] space-y-1 border-t border-white/10 pt-2">
+                          <p className="text-emerald-400">↑ 调大：{item.up}</p>
+                          <p className="text-blue-400">↓ 调小：{item.down}</p>
+                        </div>
+                        <div className="absolute top-full left-1/2 -translate-x-1/2 border-[6px] border-transparent border-t-[#1a1b20]" />
+                      </div>
+
+                      <div className="flex justify-between text-[11px] mb-2 cursor-help">
+                        <span className="text-white/70 border-b border-dashed border-white/30 pb-[1px]">{item.label}</span>
+                        <span className="text-[#f9cf00] font-medium">{customParams[item.key] ?? item.defaultValue}</span>
                       </div>
                       <div className="relative flex items-center w-full h-4">
-                        <input 
-                          type="range" 
-                          min={item.min} 
-                          max={item.max} 
+                        <input
+                          type="range"
+                          min={item.min}
+                          max={item.max}
                           step={item.step}
-                          value={customParams[item.key] || 0}
+                          value={customParams[item.key] ?? item.defaultValue}
                           onChange={(e) => onParamChange(item.key, Number(e.target.value))}
                           className="w-full h-1 bg-white/20 rounded-full appearance-none cursor-pointer outline-none
-                                     [&::-webkit-slider-thumb]:appearance-none 
-                                     [&::-webkit-slider-thumb]:w-3.5 
-                                     [&::-webkit-slider-thumb]:h-3.5 
-                                     [&::-webkit-slider-thumb]:rounded-full 
-                                     [&::-webkit-slider-thumb]:bg-[#f9cf00] 
+                                     [&::-webkit-slider-thumb]:appearance-none
+                                     [&::-webkit-slider-thumb]:w-3.5
+                                     [&::-webkit-slider-thumb]:h-3.5
+                                     [&::-webkit-slider-thumb]:rounded-full
+                                     [&::-webkit-slider-thumb]:bg-[#f9cf00]
                                      [&::-webkit-slider-thumb]:shadow-[0_0_10px_rgba(249,207,0,0.8)]
                                      [&::-webkit-slider-thumb]:transition-transform
                                      hover:[&::-webkit-slider-thumb]:scale-125"
@@ -243,7 +255,7 @@ export function ImageInfoPanel({
                     </div>
                   ))}
                   {onResetParams && (
-                    <button 
+                    <button
                       onClick={onResetParams}
                       className="text-xs text-white/50 hover:text-white transition-colors mt-2 w-full text-center"
                     >
@@ -263,12 +275,16 @@ export function ImageInfoPanel({
   );
 }
 
-type StatsResult = (import('@/types/api').ConvertResponse | import('@/types/api').UpscaleResponse) & {
+type StatsResult = import('@/types/api').ConvertResponse & {
   fileSize?: number;
   processTimeMs?: number;
   pathCount?: number;
   nodeCount?: number;
   colorCount?: number;
+  width?: number | null;
+  height?: number | null;
+  svgUrl?: string | null;
+  originalUrl?: string | null;
 };
 
 interface ResultStatsProps {
