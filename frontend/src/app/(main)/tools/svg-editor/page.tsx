@@ -498,7 +498,7 @@ export default function SvgEditorPage() {
               <EmptyState onFile={handleFile} onPickFromMine={handleOpenPicker} />
             )}
 
-            <div className="flex flex-col gap-4">
+            <div className="glass-card p-5 flex flex-col gap-5">
               {svgContent && (
                 <div className="glass-card p-1">
                   <div className="flex items-center gap-1">
@@ -616,7 +616,7 @@ export default function SvgEditorPage() {
                 </>
               ) : (
                 <>
-              <div className="glass-card p-4">
+              <div className="border-b border-white/10 pb-5">
                 <h3 className="text-sm font-medium text-white/70 mb-3">
                   文件
                 </h3>
@@ -629,10 +629,10 @@ export default function SvgEditorPage() {
                 />
               </div>
 
-              <div className="glass-card overflow-hidden">
+              <div className="border-b border-white/10 pb-5">
                 <button
                   onClick={() => setShowCompose((v) => !v)}
-                  className="w-full p-4 flex items-center justify-between hover:bg-white/5 transition-colors"
+                  className="w-full flex items-center justify-between hover:opacity-80 transition-opacity mb-3"
                 >
                   <h3 className="text-sm font-medium text-white/70 flex items-center gap-2">
                     <Move className="w-3.5 h-3.5" /> 构图调整
@@ -640,7 +640,7 @@ export default function SvgEditorPage() {
                   <ChevronDown className={`w-4 h-4 text-white/40 transition-transform ${showCompose ? 'rotate-180' : ''}`} />
                 </button>
                 {showCompose && (
-                  <div className="px-4 pb-4 space-y-4">
+                  <div className="space-y-4 pt-2">
                     {/* 旋转 */}
                     <div>
                       <p className="text-xs text-white/50 mb-2 flex items-center gap-1.5">
@@ -769,7 +769,7 @@ export default function SvgEditorPage() {
                 )}
               </div>
 
-              <div className="glass-card p-4">
+              <div className="border-b border-white/10 pb-5">
                 <h3 className="text-sm font-medium text-white/70 mb-3 flex items-center gap-2">
                   <Crop className="w-3.5 h-3.5" /> 裁剪
                 </h3>
@@ -819,10 +819,10 @@ export default function SvgEditorPage() {
                 )}
               </div>
 
-              <div className="glass-card overflow-hidden">
+              <div className="border-b border-white/10 pb-5">
                 <button
                   onClick={() => setShowColor((v) => !v)}
-                  className="w-full p-4 flex items-center justify-between hover:bg-white/5 transition-colors"
+                  className="w-full flex items-center justify-between hover:opacity-80 transition-opacity mb-3"
                 >
                   <h3 className="text-sm font-medium text-white/70 flex items-center gap-2">
                     <Sliders className="w-3.5 h-3.5" /> 色彩调整
@@ -842,7 +842,7 @@ export default function SvgEditorPage() {
                   </div>
                 </button>
                 {showColor && (
-                  <div className="px-4 pb-4">
+                  <div className="pt-2">
                     <SliderRow
                       label="亮度"
                       value={adjust.brightness}
@@ -917,7 +917,7 @@ export default function SvgEditorPage() {
                 )}
               </div>
 
-              <div className="glass-card p-4">
+              <div>
                 <div className="flex gap-2 mb-3">
                   <button
                     onClick={undo}

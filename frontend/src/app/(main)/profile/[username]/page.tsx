@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { confirm } from '@/lib/confirm-store';
 
@@ -258,59 +258,60 @@ export default function ProfilePage() {
 
             {/* ==================== 右侧：内容区 ==================== */}
             <section className="min-w-0">
-              {/* 4 个实时统计卡片 */}
-              <div className="grid gap-3 mb-6 grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
-                <StatCard
-                  icon={LayoutGrid}
-                  value={stats.postCount}
-                  label="公开作品"
-                  color="text-[#f9cf00]"
-                  bg="bg-[#f9cf00]/10"
-                />
-                <StatCard
-                  icon={Heart}
-                  value={stats.likedCount}
-                  label="点赞"
-                  color="text-red-400"
-                  bg="bg-red-500/10"
-                />
-                <StatCard
-                  icon={Star}
-                  value={stats.favoritedCount}
-                  label="收藏"
-                  color="text-[#f9cf00]"
-                  bg="bg-[#f9cf00]/10"
-                />
-                <StatCard
-                  icon={MessageCircle}
-                  value={stats.commentCount}
-                  label="评论"
-                  color="text-blue-400"
-                  bg="bg-blue-500/10"
-                />
-              </div>
+              {/* 统一的统计与 Tab 大卡片 */}
+              <div className="glass-card mb-6 flex flex-col">
+                
+                {/* 上半部：4 个数据指标，用竖线分割 */}
+                <div className="flex items-center py-5 divide-x divide-white/10">
+                  <div className="flex-1 flex flex-col items-center gap-1.5">
+                    <span className="text-xs text-white/50">公开作品</span>
+                    <div className="flex items-center gap-1.5 text-lg font-semibold text-[#f9cf00]">
+                      <LayoutGrid className="w-4 h-4 opacity-70" /> {stats.postCount}
+                    </div>
+                  </div>
+                  <div className="flex-1 flex flex-col items-center gap-1.5">
+                    <span className="text-xs text-white/50">点赞</span>
+                    <div className="flex items-center gap-1.5 text-lg font-semibold text-red-400">
+                      <Heart className="w-4 h-4 opacity-70" /> {stats.likedCount}
+                    </div>
+                  </div>
+                  <div className="flex-1 flex flex-col items-center gap-1.5">
+                    <span className="text-xs text-white/50">收藏</span>
+                    <div className="flex items-center gap-1.5 text-lg font-semibold text-[#f9cf00]">
+                      <Star className="w-4 h-4 opacity-70" /> {stats.favoritedCount}
+                    </div>
+                  </div>
+                  <div className="flex-1 flex flex-col items-center gap-1.5">
+                    <span className="text-xs text-white/50">评论</span>
+                    <div className="flex items-center gap-1.5 text-lg font-semibold text-blue-400">
+                      <MessageCircle className="w-4 h-4 opacity-70" /> {stats.commentCount}
+                    </div>
+                  </div>
+                </div>
 
-              {/* 顶级 Tab */}
-              <div className="glass-card mb-6 flex items-center px-2">
-                {MAIN_TABS.map((t) => {
-                  const Icon = t.icon;
-                  const active = mainTab === t.key;
-                  return (
-                    <button
-                      key={t.key}
-                      onClick={() => setMainTab(t.key)}
-                      className={`relative flex-1 flex items-center justify-center gap-2 px-5 py-4 text-sm font-medium transition-colors ${
-                        active ? 'text-[#f9cf00]' : 'text-white/60 hover:text-white'
-                      }`}
-                    >
-                      <Icon className="w-4 h-4" />
-                      {t.label}
-                      {active && (
-                        <span className="absolute bottom-0 left-1/4 right-1/4 h-0.5 bg-[#f9cf00] rounded-full" />
-                      )}
-                    </button>
-                  );
-                })}
+                {/* 下半部：Tab 切换栏，用横线分割 */}
+                <div className="flex items-center px-2 border-t border-white/10">
+                  {MAIN_TABS.map((t) => {
+                    const Icon = t.icon;
+                    const active = mainTab === t.key;
+                    return (
+                      <button
+                        key={t.key}
+                        onClick={() => setMainTab(t.key)}
+                        className={`relative flex-1 flex items-center justify-center gap-2 px-5 py-4 text-sm font-medium transition-colors ${
+                          active ? 'text-[#f9cf00]' : 'text-white/60 hover:text-white'
+                        }`}
+                      >
+                        <Icon className="w-4 h-4" />
+                        {t.label}
+                        {active && (
+                          <span className="absolute bottom-0 left-1/4 right-1/4 h-0.5 bg-[#f9cf00] rounded-full" />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
               </div>
 
               {mainTab === 'activity' && (
