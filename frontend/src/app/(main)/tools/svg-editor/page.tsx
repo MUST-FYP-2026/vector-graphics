@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { useRef, useState, useCallback, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -122,6 +122,8 @@ export default function SvgEditorPage() {
   const [canRedoPath, setCanRedoPath] = useState(false);
   /** 强制重挂载 PathEditCanvas（用于"恢复原图"） */
   const [pathCanvasKey, setPathCanvasKey] = useState(0);
+  // 备份最初的 SVG 数据，用于恢复原图
+  const originalSvgRef = useRef<string>('');
   /** 是否显示"元素过多"提示卡片 */
   const [showElementWarning, setShowElementWarning] = useState(false);
   const toggleLayerHidden = (id: string) => {
@@ -150,6 +152,9 @@ export default function SvgEditorPage() {
 
   /** 恢复原图：清空所有编辑和隐藏状态 */
   const handleResetPathEdit = () => {
+    if (originalSvgRef.current) {
+      setSvgContent(originalSvgRef.current);
+    }
     setHiddenIds(new Set());
     setSelectedLayerId(null);
     setCanUndoPath(false);
@@ -192,6 +197,7 @@ export default function SvgEditorPage() {
 
   const resetEditState = (name: string, content: string) => {
     setSvgContent(content);
+    originalSvgRef.current = content;
     setBaseName(name);
     setCustomName(name);
     setTransform(INIT_TRANSFORM);
@@ -322,6 +328,9 @@ export default function SvgEditorPage() {
   };
 
   const handleReset = () => {
+    if (originalSvgRef.current) {
+      setSvgContent(originalSvgRef.current);
+    }
     setTransform(INIT_TRANSFORM);
     setAdjust(DEFAULT_ADJUST);
     setCrop(null);
@@ -501,7 +510,22 @@ export default function SvgEditorPage() {
                     ).map(({ k, label }) => (
                       <button
                         key={k}
-                        onClick={() => setMode(k)}
+                        onClick={() => {
+                          if (mode === 'transform' && k === 'path-edit') {
+                            // 从变换切到曲线：把变换结果“焊死”到 svgContent 里
+                            const appliedSvg = buildExportSvg();
+                            setSvgContent(appliedSvg);
+                            // 重置变换状态，防止重复叠加
+                            setTransform(INIT_TRANSFORM);
+                            setCrop(null);
+                            setAdjust(DEFAULT_ADJUST);
+                          } else if (mode === 'path-edit' && k === 'transform') {
+                            // 从曲线切到变换：把曲线编辑结果写回 svgContent
+                            const currentSvg = pathEditCanvasRef.current?.getCurrentSvg();
+                            if (currentSvg) setSvgContent(currentSvg);
+                          }
+                          setMode(k);
+                        }}
                         className={`flex-1 px-3 py-2 rounded-lg text-xs font-medium transition-colors ${
                           mode === k
                             ? 'bg-[#f9cf00]/15 text-[#f9cf00]'
@@ -753,6 +777,10 @@ export default function SvgEditorPage() {
                   <button
                     onClick={() => {
                       if (cropMode) {
+                        // 应用裁剪，写入 svgContent
+                        const appliedSvg = buildExportSvg();
+                        setSvgContent(appliedSvg);
+                        setTransform(INIT_TRANSFORM);
                         setCrop(null);
                         setCropMode(false);
                       } else {
@@ -766,11 +794,15 @@ export default function SvgEditorPage() {
                         : 'bg-white/5 border border-white/10 text-white/70 hover:bg-white/10'
                     }`}
                   >
-                    {cropMode ? '退出裁剪' : '进入裁剪'}
+                    {cropMode ? '应用并退出' : '进入裁剪'}
                   </button>
                   {crop && (
                     <button
                       onClick={() => {
+                        // 应用裁剪，写入 svgContent
+                        const appliedSvg = buildExportSvg();
+                        setSvgContent(appliedSvg);
+                        setTransform(INIT_TRANSFORM);
                         setCrop(null);
                         setCropMode(false);
                       }}
@@ -927,7 +959,7 @@ export default function SvgEditorPage() {
               </button>
 
               <button
-                onClick={handleSave}
+                onClick={mode === 'path-edit' ? handleSavePathEdit : handleSave}
                 disabled={saving}
                 className="btn-primary py-3 flex items-center justify-center gap-2"
               >
