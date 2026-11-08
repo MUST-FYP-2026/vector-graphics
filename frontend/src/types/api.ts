@@ -345,6 +345,30 @@ export interface SensitiveCheckResult {
   hitRejectWords: string[];
   hitReplaceWords: string[];
 }
+
+/** 管理员操作审计日志条目 */
+export interface AdminAuditLogItem {
+  id: number;
+  adminId: number;
+  adminUsername: string;
+  adminAvatar: string | null;
+  module: 'USER' | 'POST' | 'COMMENT' | 'REPORT' | 'SENSITIVE' | 'TAG' | 'ANNOUNCEMENT' | 'SYSTEM' | string;
+  action: string;
+  targetType: string | null;
+  targetId: number | null;
+  targetLabel: string | null;
+  detail: string | null;
+  ipAddress: string | null;
+  createdAt: string;
+}
+
+/** 管理员操作审计日志统计概览 */
+export interface AdminAuditStats {
+  totalCount: number;
+  todayCount: number;
+  highRiskCount: number;
+  moduleCounts: Record<string, number>;
+}
 // ==================== 统计 ====================
 export interface DailyCount {
   date: string;

@@ -127,16 +127,38 @@ function checkDir(p, label) {
   }
 }
 
-function checkDocker() {
+function findJavaHome() {
+  if (process.env.JAVA_HOME && fs.existsSync(process.env.JAVA_HOME)) {
+    return process.env.JAVA_HOME;
+  }
+  if (!isWindows) {
+    const candidates = [
+      '/Library/Java/JavaVirtualMachines/jdk-21.jdk/Contents/Home',
+      '/Library/Java/JavaVirtualMachines/jdk-23.jdk/Contents/Home',
+      '/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home',
+      '/opt/homebrew/opt/openjdk/libexec/openjdk.jdk/Contents/Home',
+    ];
+    for (const c of candidates) {
+      if (fs.existsSync(c)) return c;
+    }
+  }
+  return undefined;
+}
+
+function checkMiddlewareRunning() {
   try {
-    execSync('docker ps --filter name=vg-mysql --format "{{.Names}}"', {
+    if (!isWindows) {
+      const out = execSync('lsof -iTCP:3306 -sTCP:LISTEN -P -n', { stdio: 'pipe' }).toString();
+      if (out.includes('3306')) return true;
+    }
+    const out = execSync('docker ps --filter name=vg-mysql --format "{{.Names}}"', {
       stdio: 'pipe',
       shell: isWindows,
-    });
+    }).toString();
+    return out.includes('vg-mysql');
   } catch {
     return false;
   }
-  return true;
 }
 
 /**
@@ -249,8 +271,8 @@ async function main() {
   checkDir(path.join(root, 'backend'), 'backend');
   checkDir(path.join(root, 'frontend'), 'frontend');
 
-  if (!checkDocker()) {
-    log('system', '⚠️  Docker 中间件未运行，尝试启动...');
+  if (!checkMiddlewareRunning()) {
+    log('system', '⚠️  中间件未运行，尝试启动 Docker...');
     try {
       execSync('docker compose up -d', { cwd: root, stdio: 'inherit', shell: isWindows });
       log('system', '等待 MySQL 就绪（10 秒）...');
@@ -259,7 +281,7 @@ async function main() {
       log('system', '⚠️  Docker 启动失败，请手动执行: docker compose up -d');
     }
   } else {
-    log('system', '✓ Docker 中间件已运行');
+    log('system', '✓ 中间件（MySQL / Redis / RabbitMQ）已就绪');
   }
 
   // 生产模式：先构建前端
@@ -280,13 +302,21 @@ async function main() {
     args: ['-m', 'uvicorn', 'app.main:app', '--reload', '--port', '8000'],
   });
 
-  startService({
-    name: 'esrgan',
-    cwd: path.join(root, 'esrgan-service'),
-    command: findVenvPython(path.join(root, 'esrgan-service')),
-    args: ['-m', 'uvicorn', 'app.main:app', '--reload', '--port', '8001'],
-  });
+  const esrganDir = path.join(root, 'esrgan-service');
+  const esrganPython = findVenvPython(esrganDir);
+  if (fs.existsSync(path.join(esrganDir, '.venv')) || fs.existsSync(path.join(esrganDir, 'venv'))) {
+    startService({
+      name: 'esrgan',
+      cwd: esrganDir,
+      command: esrganPython,
+      args: ['-m', 'uvicorn', 'app.main:app', '--reload', '--port', '8001'],
+    });
+  } else {
+    log('esrgan', '未检测到虚拟环境 (.venv)，跳过本地超分服务启动');
+    status.esrgan = true;
+  }
 
+  const javaHome = findJavaHome();
   startService({
     name: 'backend',
     cwd: path.join(root, 'backend'),
@@ -295,6 +325,7 @@ async function main() {
     // 环境变量显式覆盖 RabbitMQ 配置（优先级 > yml）
     // 原因：macOS 下 localhost 可能解析到 IPv6 (::1)，连到错误的 broker
     extraEnv: {
+      ...(javaHome ? { JAVA_HOME: javaHome } : {}),
       SPRING_RABBITMQ_HOST: '127.0.0.1',
       SPRING_RABBITMQ_PORT: '5672',
       SPRING_RABBITMQ_USERNAME: 'vg',

@@ -20,21 +20,23 @@ import {
   adminListReports, adminGetPendingReportCount, adminHandleReport, adminDeleteReport,
   adminListSensitiveWords, adminAddSensitiveWords, adminUpdateSensitiveWord,
   adminDeleteSensitiveWord, adminTestSensitiveWords,
+  adminListAuditLogs, adminGetAuditStats,
 } from '@/lib/api/admin';
 import { getAnnouncement } from '@/lib/api/community';
 import type {
   User, PostItem, AdminComment, AdminReport, Announcement, PageResponse, PostTag,
-  SensitiveWordItem, SensitiveCheckResult,
+  SensitiveWordItem, SensitiveCheckResult, AdminAuditLogItem, AdminAuditStats,
 } from '@/types/api';
 import {
   Loader2, Shield, Users, ImageIcon, MessageCircle, Megaphone,
   Search, ChevronLeft, ChevronRight, Ban, CheckCircle2, Eye, Hash, X,
   EyeOff, Trash2, Save, AlertCircle, Flag, XCircle, ShieldAlert,
+  ClipboardList, Download, RefreshCw,
 } from 'lucide-react';
 import { toast } from '@/lib/toast-store';
 import { confirm } from '@/lib/confirm-store';
 
-type TabKey = 'users' | 'posts' | 'comments' | 'reports' | 'sensitive' | 'tags' | 'announcement';
+type TabKey = 'users' | 'posts' | 'comments' | 'reports' | 'sensitive' | 'tags' | 'announcement' | 'audit';
 
 export default function AdminPage() {
   return (
@@ -73,7 +75,7 @@ function AdminContent() {
             管理后台
           </h1>
           <p className="text-sm text-[#f2f2f2]/50">
-            管理用户、作品、评论、举报审核、标签和公告
+            管理用户、作品、评论、举报审核、敏感词库、标签、公告与安全操作审计日志
           </p>
         </div>
 
@@ -87,6 +89,7 @@ function AdminContent() {
             { key: 'sensitive' as TabKey,    label: '敏感词库', icon: ShieldAlert },
             { key: 'tags' as TabKey,         label: '标签',     icon: Hash },
             { key: 'announcement' as TabKey, label: '公告',     icon: Megaphone },
+            { key: 'audit' as TabKey,        label: '操作日志', icon: ClipboardList },
           ].map((t) => {
             const Icon = t.icon;
             const active = tab === t.key;
@@ -121,6 +124,7 @@ function AdminContent() {
         {tab === 'sensitive' && <SensitiveWordsTab />}
         {tab === 'tags' && <TagsTab />}
         {tab === 'announcement' && <AnnouncementTab />}
+        {tab === 'audit' && <AuditLogsTab />}
       </div>
     </main>
   );
@@ -2007,6 +2011,429 @@ function SensitiveWordsTab() {
                     </td>
                   </tr>
                 ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {totalPages > 1 && (
+        <div className="flex items-center justify-center gap-2">
+          <button
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            disabled={page <= 1}
+            className="w-9 h-9 rounded-lg bg-white/5 border border-white/10 hover:bg-white/10 flex items-center justify-center disabled:opacity-30"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+          <span className="px-3 text-sm text-[#f2f2f2]/60">
+            第 {page} / {totalPages} 页
+          </span>
+          <button
+            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+            disabled={page >= totalPages}
+            className="w-9 h-9 rounded-lg bg-white/5 border border-white/10 hover:bg-white/10 flex items-center justify-center disabled:opacity-30"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ==================== 操作审计日志 Tab ====================
+
+const AUDIT_MODULE_META: Record<string, { label: string; badgeClass: string }> = {
+  USER:         { label: '用户管理', badgeClass: 'bg-sky-500/15 text-sky-300 border-sky-500/30' },
+  POST:         { label: '作品管理', badgeClass: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30' },
+  COMMENT:      { label: '评论管理', badgeClass: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30' },
+  REPORT:       { label: '举报审核', badgeClass: 'bg-rose-500/15 text-rose-300 border-rose-500/30' },
+  SENSITIVE:    { label: '敏感词库', badgeClass: 'bg-amber-500/15 text-amber-300 border-amber-500/30' },
+  TAG:          { label: '标签管理', badgeClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' },
+  ANNOUNCEMENT: { label: '站点公告', badgeClass: 'bg-purple-500/15 text-purple-300 border-purple-500/30' },
+  SYSTEM:       { label: '系统维护', badgeClass: 'bg-white/10 text-white/75 border-white/20' },
+};
+
+const AUDIT_ACTION_META: Record<string, { label: string; tone: 'danger' | 'success' | 'warning' | 'info' }> = {
+  USER_BAN:              { label: '封禁用户',     tone: 'danger' },
+  USER_UNBAN:            { label: '解封用户',     tone: 'success' },
+  USER_DELETE:           { label: '删除用户',     tone: 'danger' },
+  POST_HIDE:             { label: '隐藏作品',     tone: 'warning' },
+  POST_RESTORE:          { label: '恢复作品',     tone: 'success' },
+  POST_DELETE:           { label: '删除作品',     tone: 'danger' },
+  COMMENT_HIDE:          { label: '隐藏评论',     tone: 'warning' },
+  COMMENT_RESTORE:       { label: '恢复评论',     tone: 'success' },
+  COMMENT_DELETE:        { label: '删除评论',     tone: 'danger' },
+  REPORT_RESOLVE_HIDE:   { label: '举报违规隐藏', tone: 'warning' },
+  REPORT_RESOLVE_DELETE: { label: '举报违规删除', tone: 'danger' },
+  REPORT_REJECT:         { label: '驳回举报',     tone: 'info' },
+  REPORT_DELETE:         { label: '删除举报记录', tone: 'warning' },
+  SENSITIVE_ADD:         { label: '导入敏感词',   tone: 'info' },
+  SENSITIVE_UPDATE:      { label: '更新敏感词',   tone: 'warning' },
+  SENSITIVE_DELETE:      { label: '删除敏感词',   tone: 'danger' },
+  TAG_CREATE:            { label: '新建标签',     tone: 'success' },
+  TAG_UPDATE:            { label: '重命名标签',   tone: 'info' },
+  TAG_DELETE:            { label: '删除标签',     tone: 'danger' },
+  POST_TAG_ADD:          { label: '作品加标签',   tone: 'info' },
+  POST_TAG_REMOVE:       { label: '作品移除标签', tone: 'warning' },
+  ANNOUNCEMENT_UPDATE:   { label: '更新站点公告', tone: 'info' },
+  FILE_MAINTENANCE:      { label: '存储与缩略图', tone: 'info' },
+  SYSTEM_INIT:           { label: '系统审计初始化', tone: 'success' },
+};
+
+function AuditLogsTab() {
+  const [list, setList] = useState<AdminAuditLogItem[]>([]);
+  const [stats, setStats] = useState<AdminAuditStats | null>(null);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [size] = useState(20);
+  const [moduleFilter, setModuleFilter] = useState('all');
+  const [actionFilter, setActionFilter] = useState('all');
+  const [keyword, setKeyword] = useState('');
+  const [searchInput, setSearchInput] = useState('');
+  const [loading, setLoading] = useState(true);
+
+  const load = useCallback(() => {
+    setLoading(true);
+    Promise.all([
+      adminListAuditLogs({
+        module: moduleFilter,
+        action: actionFilter,
+        keyword,
+        page,
+        size,
+      }),
+      adminGetAuditStats(),
+    ])
+      .then(([pageRes, statsRes]) => {
+        setList(pageRes.items || []);
+        setTotal(pageRes.total || 0);
+        setStats(statsRes);
+      })
+      .catch((err) => {
+        toast.error(err instanceof Error ? err.message : '加载审计日志失败');
+      })
+      .finally(() => setLoading(false));
+  }, [moduleFilter, actionFilter, keyword, page, size]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const handleExportCsv = () => {
+    if (list.length === 0) {
+      toast.info('当前没有可导出的审计记录');
+      return;
+    }
+    const headers = ['ID', '时间', '管理员', 'IP地址', '所属模块', '操作动作', '操作对象', '详细审计说明'];
+    const escapeCsv = (val: string | number | null | undefined) => {
+      const s = String(val ?? '').replace(/"/g, '""');
+      return `"${s}"`;
+    };
+    const rows = list.map((item) => [
+      item.id,
+      item.createdAt ? new Date(item.createdAt).toLocaleString('zh-CN') : '',
+      item.adminUsername,
+      item.ipAddress || '127.0.0.1',
+      AUDIT_MODULE_META[item.module]?.label || item.module,
+      AUDIT_ACTION_META[item.action]?.label || item.action,
+      item.targetLabel || '-',
+      item.detail || '-',
+    ]);
+    const csvContent = '\uFEFF' + [headers.map(escapeCsv).join(','), ...rows.map((r) => r.map(escapeCsv).join(','))].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `admin-audit-logs-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success(`已导出当前页 ${list.length} 条审计记录`);
+  };
+
+  const totalPages = Math.max(1, Math.ceil(total / size));
+
+  return (
+    <div className="space-y-6">
+      {/* 顶部审计统计概览卡片 */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="glass-card p-4 border border-white/10">
+          <div className="text-xs text-white/45 mb-1">累计安全审计记录</div>
+          <div className="text-2xl font-bold text-white font-mono">
+            {stats ? stats.totalCount : '—'}
+          </div>
+          <div className="text-[11px] text-white/35 mt-1">
+            全量追踪后台治理与配置变更
+          </div>
+        </div>
+
+        <div className="glass-card p-4 border border-white/10">
+          <div className="text-xs text-white/45 mb-1">今日管理操作数</div>
+          <div className="text-2xl font-bold text-[#f9cf00] font-mono">
+            {stats ? stats.todayCount : '—'}
+          </div>
+          <div className="text-[11px] text-white/35 mt-1">
+            今日零点以来管理员执行的动作
+          </div>
+        </div>
+
+        <div className="glass-card p-4 border border-white/10">
+          <div className="text-xs text-white/45 mb-1">高危/违规处置累计</div>
+          <div className="text-2xl font-bold text-rose-400 font-mono">
+            {stats ? stats.highRiskCount : '—'}
+          </div>
+          <div className="text-[11px] text-white/35 mt-1">
+            含封禁账号、违规隐藏与永久删除
+          </div>
+        </div>
+
+        <div className="glass-card p-4 border border-white/10">
+          <div className="text-xs text-white/45 mb-2">按模块快速筛选</div>
+          <div className="flex flex-wrap gap-1.5">
+            {Object.entries(AUDIT_MODULE_META).map(([modKey, meta]) => {
+              const cnt = stats?.moduleCounts?.[modKey] ?? 0;
+              const isSelected = moduleFilter === modKey;
+              return (
+                <button
+                  key={modKey}
+                  onClick={() => {
+                    setModuleFilter(isSelected ? 'all' : modKey);
+                    setPage(1);
+                  }}
+                  className={`px-2 py-0.5 rounded text-[11px] border transition-all ${
+                    isSelected
+                      ? 'bg-[#f9cf00] text-black border-[#f9cf00] font-semibold'
+                      : 'bg-white/5 text-white/65 border-white/10 hover:border-white/25'
+                  }`}
+                >
+                  {meta.label} ({cnt})
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* 筛选与工具栏 */}
+      <div className="glass-card p-4 flex flex-wrap items-center gap-3">
+        <div className="flex items-center gap-2 flex-1 min-w-[240px]">
+          <input
+            type="text"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                setKeyword(searchInput.trim());
+                setPage(1);
+              }
+            }}
+            placeholder="搜索操作对象、审计详情、管理员或 IP 地址..."
+            className="flex-1 px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-sm text-white placeholder:text-white/30 outline-none focus:border-[#f9cf00]"
+          />
+          <button
+            onClick={() => {
+              setKeyword(searchInput.trim());
+              setPage(1);
+            }}
+            className="px-4 py-2 rounded-lg bg-[#f9cf00] text-black text-sm font-medium hover:bg-[#e6bf00]"
+          >
+            <Search className="w-4 h-4" />
+          </button>
+        </div>
+
+        <select
+          value={moduleFilter}
+          onChange={(e) => {
+            setModuleFilter(e.target.value);
+            setPage(1);
+          }}
+          className="px-3 py-2 rounded-lg bg-[#15161a] border border-white/10 text-sm text-white outline-none focus:border-[#f9cf00]"
+        >
+          <option value="all">全部模块</option>
+          <option value="USER">用户管理 (USER)</option>
+          <option value="POST">作品管理 (POST)</option>
+          <option value="COMMENT">评论管理 (COMMENT)</option>
+          <option value="REPORT">举报审核 (REPORT)</option>
+          <option value="SENSITIVE">敏感词库 (SENSITIVE)</option>
+          <option value="TAG">标签管理 (TAG)</option>
+          <option value="ANNOUNCEMENT">站点公告 (ANNOUNCEMENT)</option>
+          <option value="SYSTEM">系统维护 (SYSTEM)</option>
+        </select>
+
+        <select
+          value={actionFilter}
+          onChange={(e) => {
+            setActionFilter(e.target.value);
+            setPage(1);
+          }}
+          className="px-3 py-2 rounded-lg bg-[#15161a] border border-white/10 text-sm text-white outline-none focus:border-[#f9cf00]"
+        >
+          <option value="all">全部操作类型</option>
+          <option value="HIGH_RISK">⚠️ 仅看高危/处置操作</option>
+          <option value="USER_BAN">封禁用户</option>
+          <option value="USER_UNBAN">解封用户</option>
+          <option value="USER_DELETE">删除用户</option>
+          <option value="POST_HIDE">隐藏作品</option>
+          <option value="POST_DELETE">删除作品</option>
+          <option value="COMMENT_HIDE">隐藏评论</option>
+          <option value="COMMENT_DELETE">删除评论</option>
+          <option value="REPORT_RESOLVE_HIDE">举报审核-违规隐藏</option>
+          <option value="REPORT_RESOLVE_DELETE">举报审核-违规删除</option>
+          <option value="REPORT_REJECT">举报审核-驳回</option>
+          <option value="SENSITIVE_ADD">导入敏感词</option>
+          <option value="SENSITIVE_UPDATE">更新敏感词</option>
+          <option value="SENSITIVE_DELETE">删除敏感词</option>
+          <option value="TAG_CREATE">新建标签</option>
+          <option value="TAG_DELETE">删除标签</option>
+          <option value="ANNOUNCEMENT_UPDATE">更新站点公告</option>
+        </select>
+
+        <div className="flex items-center gap-2 ml-auto">
+          <button
+            onClick={load}
+            className="px-3 py-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs text-white/80 flex items-center gap-1.5 transition-colors"
+            title="刷新审计日志"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            刷新
+          </button>
+          <button
+            onClick={handleExportCsv}
+            className="px-3 py-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs text-white/80 flex items-center gap-1.5 transition-colors"
+            title="导出当前页 CSV 报表"
+          >
+            <Download className="w-3.5 h-3.5 text-[#f9cf00]" />
+            导出 CSV
+          </button>
+          <span className="text-xs text-white/45 pl-1">共 {total} 条</span>
+        </div>
+      </div>
+
+      {/* 审计日志列表表格 */}
+      <div className="glass-card overflow-hidden">
+        {loading ? (
+          <div className="py-20 text-center text-white/45 text-sm">
+            <Loader2 className="w-5 h-5 animate-spin inline mr-2" /> 加载操作审计日志...
+          </div>
+        ) : list.length === 0 ? (
+          <div className="py-20 text-center text-white/40 text-sm">
+            暂无符合筛选条件的操作审计记录
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-white/5 text-left text-xs text-white/45">
+                  <th className="py-3.5 px-4 w-[76px]">ID</th>
+                  <th className="py-3.5 px-4 w-[168px]">操作时间</th>
+                  <th className="py-3.5 px-4 w-[180px]">管理员 / IP</th>
+                  <th className="py-3.5 px-4 w-[116px]">所属模块</th>
+                  <th className="py-3.5 px-4 w-[136px]">操作动作</th>
+                  <th className="py-3.5 px-4 w-[240px]">操作对象</th>
+                  <th className="py-3.5 px-4">详细审计轨迹说明</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/5">
+                {list.map((item) => {
+                  const modMeta = AUDIT_MODULE_META[item.module] || {
+                    label: item.module,
+                    badgeClass: 'bg-white/10 text-white/70 border-white/15',
+                  };
+                  const actMeta = AUDIT_ACTION_META[item.action] || {
+                    label: item.action,
+                    tone: 'info' as const,
+                  };
+                  const toneClass =
+                    actMeta.tone === 'danger'
+                      ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+                      : actMeta.tone === 'warning'
+                      ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                      : actMeta.tone === 'success'
+                      ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                      : 'bg-sky-500/15 text-sky-300 border-sky-500/30';
+
+                  const canLinkPost =
+                    item.targetType === 'POST' &&
+                    item.targetId != null &&
+                    item.action !== 'POST_DELETE' &&
+                    item.action !== 'REPORT_RESOLVE_DELETE';
+
+                  return (
+                    <tr key={item.id} className="hover:bg-white/[0.02] transition-colors">
+                      <td className="py-3.5 px-4 text-xs text-white/40 font-mono">
+                        #{item.id}
+                      </td>
+                      <td className="py-3.5 px-4 text-xs text-white/65 font-mono whitespace-nowrap">
+                        {item.createdAt
+                          ? new Date(item.createdAt).toLocaleString('zh-CN', {
+                              year: 'numeric',
+                              month: '2-digit',
+                              day: '2-digit',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                              second: '2-digit',
+                            })
+                          : '-'}
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <div className="flex items-center gap-2">
+                          <div className="w-6 h-6 rounded-full bg-[#f9cf00]/20 border border-[#f9cf00]/40 flex items-center justify-center text-[11px] font-bold text-[#f9cf00] shrink-0 overflow-hidden">
+                            {item.adminAvatar ? (
+                              <img
+                                src={assetUrl(item.adminAvatar)}
+                                alt=""
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              (item.adminUsername || 'A').charAt(0).toUpperCase()
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-xs font-medium text-white truncate">
+                              {item.adminUsername || 'admin'}
+                            </div>
+                            <div className="text-[10px] text-white/35 font-mono">
+                              {item.ipAddress || '127.0.0.1'}
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded border text-xs font-medium ${modMeta.badgeClass}`}
+                        >
+                          {modMeta.label}
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <span
+                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-xs font-medium ${toneClass}`}
+                        >
+                          {actMeta.label}
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-4">
+                        {canLinkPost ? (
+                          <Link
+                            href={`/community/post/${item.targetId}`}
+                            target="_blank"
+                            className="text-xs font-medium text-[#f9cf00] hover:underline line-clamp-1"
+                          >
+                            {item.targetLabel || `作品 #${item.targetId}`}
+                          </Link>
+                        ) : (
+                          <span className="text-xs font-medium text-white/85 line-clamp-1">
+                            {item.targetLabel || '-'}
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-3.5 px-4 text-xs text-white/65 leading-relaxed">
+                        {item.detail || '-'}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

@@ -42,6 +42,7 @@ public class AdminReportService {
     private final AdminPostService adminPostService;
     private final AdminCommentService adminCommentService;
     private final NotificationService notificationService;
+    private final AdminAuditLogService auditLogService;
 
     /**
      * 分页查询举报列表。
@@ -252,6 +253,14 @@ public class AdminReportService {
                     relatedPostId
             );
             log.info("管理员驳回举报 {}", reportId);
+            auditLogService.record(
+                    "REPORT",
+                    "REPORT_REJECT",
+                    report.getTargetType(),
+                    targetId,
+                    "举报 #" + reportId + " → " + targetDisplay,
+                    "核实驳回举报（原举报原因：" + report.getReason() + "）" + noteSuffix
+            );
             return;
         }
 
@@ -334,6 +343,15 @@ public class AdminReportService {
         }
 
         log.info("管理员处理举报 {} 完成: action={}, targetType={}, targetId={}", reportId, action, report.getTargetType(), targetId);
+
+        auditLogService.record(
+                "REPORT",
+                isDelete ? "REPORT_RESOLVE_DELETE" : "REPORT_RESOLVE_HIDE",
+                report.getTargetType(),
+                targetId,
+                "举报 #" + reportId + " → " + targetDisplay,
+                "审核认定违规并执行【" + actionLabel + "】处置（关联结案 " + pendingReports.size() + " 条）" + noteSuffix
+        );
     }
 
     /**
@@ -341,6 +359,15 @@ public class AdminReportService {
      */
     @Transactional
     public void delete(Long reportId) {
+        Report report = reportMapper.selectById(reportId);
         reportMapper.deleteById(reportId);
+        auditLogService.record(
+                "REPORT",
+                "REPORT_DELETE",
+                "REPORT",
+                reportId,
+                "举报记录 #" + reportId,
+                report != null ? "删除举报记录（原举报原因：" + report.getReason() + "）" : "删除举报记录"
+        );
     }
 }

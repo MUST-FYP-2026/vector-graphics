@@ -4,11 +4,10 @@ import com.svgplatform.common.constant.ErrorCode;
 import com.svgplatform.common.exception.BusinessException;
 import com.svgplatform.common.response.ApiResponse;
 import com.svgplatform.infrastructure.storage.StorageService;
+import com.svgplatform.modules.admin.service.AdminAuditLogService;
 import com.svgplatform.modules.community.dto.AnnouncementResponse;
 import com.svgplatform.modules.community.service.SiteConfigService;
 import lombok.RequiredArgsConstructor;
-import org.springframework.cache.annotation.CacheEvict;
-import org.springframework.cache.annotation.Cacheable;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -24,11 +23,23 @@ public class AdminSiteConfigController {
 
     private final SiteConfigService siteConfigService;
     private final StorageService storageService;
+    private final AdminAuditLogService auditLogService;
+
     @CacheEvict(value = "site_config", allEntries = true)
     @PatchMapping("/announcement")
     public ApiResponse<AnnouncementResponse> updateAnnouncement(
             @RequestBody AnnouncementResponse req) {
-        return ApiResponse.success(siteConfigService.updateAnnouncement(req));
+        AnnouncementResponse updated = siteConfigService.updateAnnouncement(req);
+        auditLogService.record(
+                "ANNOUNCEMENT",
+                "ANNOUNCEMENT_UPDATE",
+                "ANNOUNCEMENT",
+                1L,
+                "站点双栏公告",
+                "更新公告配置：标题「" + (updated.getTitle() != null ? updated.getTitle() : "")
+                        + "」，内容「" + (updated.getContent() != null ? updated.getContent() : "") + "」"
+        );
+        return ApiResponse.success(updated);
     }
 
     /** 上传公告背景图 */

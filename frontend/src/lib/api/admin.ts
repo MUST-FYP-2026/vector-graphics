@@ -1,7 +1,7 @@
 import { request } from './client';
 import type {
   User, PostItem, AdminComment, AdminReport, Announcement, PageResponse, PostTag,
-  SensitiveWordItem, SensitiveCheckResult,
+  SensitiveWordItem, SensitiveCheckResult, AdminAuditLogItem, AdminAuditStats,
 } from '@/types/api';
 
 // ==================== 用户管理 ====================
@@ -224,4 +224,25 @@ export function adminTestSensitiveWords(text: string) {
     method: 'POST',
     body: JSON.stringify({ text }),
   });
+}
+
+// ==================== 操作审计日志 ====================
+export function adminListAuditLogs(params: {
+  module?: string;
+  action?: string;
+  keyword?: string;
+  page?: number;
+  size?: number;
+} = {}) {
+  const qs = new URLSearchParams();
+  if (params.module) qs.set('module', params.module);
+  if (params.action) qs.set('action', params.action);
+  if (params.keyword) qs.set('keyword', params.keyword);
+  qs.set('page', String(params.page ?? 1));
+  qs.set('size', String(params.size ?? 20));
+  return request<PageResponse<AdminAuditLogItem>>(`/api/admin/audit-logs?${qs.toString()}`);
+}
+
+export function adminGetAuditStats() {
+  return request<AdminAuditStats>('/api/admin/audit-logs/stats');
 }

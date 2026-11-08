@@ -25,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class AdminUserService {
 
     private final UserMapper userMapper;
+    private final AdminAuditLogService auditLogService;
 
     /**
      * 分页列出用户。
@@ -89,6 +90,16 @@ public class AdminUserService {
         userMapper.updateById(user);
         log.info("管理员 {} 将用户 {} 状态改为 {}", currentAdminId, targetUserId, newStatus);
 
+        boolean isBan = "disabled".equals(newStatus);
+        auditLogService.record(
+                "USER",
+                isBan ? "USER_BAN" : "USER_UNBAN",
+                "USER",
+                targetUserId,
+                "用户 @" + user.getUsername() + " (" + user.getEmail() + ")",
+                isBan ? "封禁用户账号，禁止登录与互动" : "解除用户账号封禁，恢复正常权限"
+        );
+
         return UserConverter.toResponse(user);
     }
 
@@ -109,10 +120,21 @@ public class AdminUserService {
         if ("admin".equalsIgnoreCase(target.getRole())) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "\u4e0d\u80fd\u5220\u9664\u7ba1\u7406\u5458\u8d26\u53f7");
         }
+        String origUsername = target.getUsername();
+        String origEmail = target.getEmail();
         String suffix = "_del_" + System.currentTimeMillis();
         target.setStatus("deleted");
-        target.setUsername(target.getUsername() + suffix);
-        target.setEmail(target.getEmail() + suffix);
+        target.setUsername(origUsername + suffix);
+        target.setEmail(origEmail + suffix);
         userMapper.updateById(target);
+
+        auditLogService.record(
+                "USER",
+                "USER_DELETE",
+                "USER",
+                targetUserId,
+                "用户 @" + origUsername + " (" + origEmail + ")",
+                "软删除用户账号并标记隔离后缀"
+        );
     }
 }
