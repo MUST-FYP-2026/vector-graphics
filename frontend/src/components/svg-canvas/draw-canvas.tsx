@@ -1842,6 +1842,19 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
         if (!cur) return;
         const dx = cur.x - st.x;
         const dy = cur.y - st.y;
+        // 2026-11-08 修复：将世界坐标增量转为元素局部坐标增量，防止 transform 导致灵敏度异常
+        let localDx = dx;
+        let localDy = dy;
+        const _selEl = selectedElRef.current;
+        if (_selEl && _selEl.getAttribute('data-bezier') === '1') {
+          const ctm = _selEl.getCTM();
+          if (ctm) {
+            // 正确计算位移向量：只应用逆矩阵的线性变换（缩放/旋转），忽略平移(e, f)
+            const inv = ctm.inverse();
+            localDx = dx * inv.a + dy * inv.c;
+            localDy = dx * inv.b + dy * inv.d;
+          }
+        }
         if (longPressStartRef.current && longPressTimerRef.current !== null) {
           const st0 = longPressStartRef.current;
           const dist = Math.sqrt((e.clientX - st0.x) ** 2 + (e.clientY - st0.y) ** 2);
@@ -1871,8 +1884,8 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
             // 贝塞尔曲线：直接改 d 里坐标（不用 transform，保证 overlay 跟随）
             const ob = st._origB;
             const nb: BezierData = {
-              anchors: ob.anchors.map((a: any) => ({ x: a.x + dx, y: a.y + dy })),
-              controls: ob.controls.map((arr: any) => arr.map((c: any) => ({ x: c.x + dx, y: c.y + dy }))),
+              anchors: ob.anchors.map((a: any) => ({ x: a.x + localDx, y: a.y + localDy })),
+              controls: ob.controls.map((arr: any) => arr.map((c: any) => ({ x: c.x + localDx, y: c.y + localDy }))),
             };
             el.setAttribute('d', buildBezierD(nb));
           } else {
@@ -1890,16 +1903,16 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
           if (h.startsWith('anchor-')) {
             const idx = parseInt(h.slice(7), 10);
             if (b.anchors[idx]) {
-              b.anchors[idx].x += dx;
-              b.anchors[idx].y += dy;
+              b.anchors[idx].x += localDx;
+              b.anchors[idx].y += localDy;
             }
           } else if (h.startsWith('ctrl-')) {
             const parts = h.split('-');
             const segIdx = parseInt(parts[1], 10);
             const j = parseInt(parts[2], 10);
             if (b.controls[segIdx] && b.controls[segIdx][j]) {
-              b.controls[segIdx][j].x += dx;
-              b.controls[segIdx][j].y += dy;
+              b.controls[segIdx][j].x += localDx;
+              b.controls[segIdx][j].y += localDy;
             }
           }
           el.setAttribute('d', buildBezierD(b));
