@@ -524,26 +524,104 @@ export default function ImageUpscalePage() {
     e.stopPropagation();
     if (!token) { router.push('/login'); return; }
     if (!file) { setError('请先选择图片'); return; }
-    setLoading(true);
+
+    pendingResultRef.current = null;
     setError('');
+    await genProgress.start();
+
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    setLoading(true);
     try {
-      const res = await upscaleImage(file, mode);
+      // 生成唯一 taskId，用于 SSE 连接
+      const taskId = typeof crypto !== 'undefined' && crypto.randomUUID
+        ? crypto.randomUUID()
+        : Date.now().toString() + Math.random().toString(36).substring(2);
+
+      let sse: EventSource | null = null;
+
+      const res = await upscaleImage(file, mode, taskId, controller.signal);
+
       if (res.status === 'success' && res.originalUrl && res.resultUrl) {
-        try {
-          await Promise.all([
-            preloadImage(assetUrl(res.originalUrl)),
-            preloadImage(assetUrl(res.resultUrl)),
-          ]);
-        } catch (err) {
-          console.warn('图片预加载失败，继续显示', err);
-        }
+        // 同步模式兜底
+        await genProgress.complete();
         setResult(res);
+        setLoading(false);
+      } else if (res.status === 'processing' && res.conversionId) {
+        // 异步模式：启动 SSE
+        const sseUrl = `http://localhost:8080/api/sse/progress/${taskId}`;
+        sse = new EventSource(sseUrl);
+
+        sse.addEventListener('progress', async (e) => {
+          const data = JSON.parse(e.data);
+          if (data.percent) {
+            genProgress.setExternalProgress(data.percent);
+          }
+
+          if (data.percent === 100 || data.stage === 'done') {
+            if (sse) sse.close();
+            try {
+              // 拉取最终结果，复用转换记录的接口
+              const pollRes = await request<any>(`/api/conversions/${res.conversionId}`);
+              // pollRes 是 ConversionResponse，需要转成前端需要的格式
+              if (pollRes.status === 'success' && pollRes.resultUrl) {
+                const finalRes: UpscaleResponse = {
+                  ...res,
+                  status: 'success',
+                  resultUrl: pollRes.resultUrl,
+                  width: pollRes.width,
+                  height: pollRes.height,
+                  processTimeMs: pollRes.processTimeMs,
+                  fileSize: pollRes.fileSize,
+                };
+                await genProgress.complete();
+                setResult(finalRes);
+                setLoading(false);
+              } else if (pollRes.status === 'failed') {
+                setError(pollRes.errorMessage || '超分失败');
+                genProgress.close();
+                setLoading(false);
+              }
+            } catch (err) {
+              setError('拉取结果失败');
+              genProgress.close();
+              setLoading(false);
+            }
+          }
+        });
+
+        sse.addEventListener('error', (e: any) => {
+          console.error('SSE Error:', e);
+          if (e.data) {
+            try {
+              const errData = JSON.parse(e.data);
+              setError(errData.message || '超分失败');
+            } catch {
+              setError('超分失败');
+            }
+          } else {
+            setError('与服务器连接断开');
+          }
+          if (sse) sse.close();
+          genProgress.close();
+          setLoading(false);
+        });
+
       } else {
         setError(res.message || '超分失败');
+        genProgress.close();
+        setLoading(false);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : '超分失败');
-    } finally { setLoading(false); }
+      genProgress.close();
+      setLoading(false);
+      if (err instanceof Error && err.name === 'AbortError') {
+        // 用户主动取消
+      } else {
+        setError(err instanceof Error ? err.message : '超分失败');
+      }
+    }
   };
 
   const handleDownload = async (e: React.MouseEvent) => {
