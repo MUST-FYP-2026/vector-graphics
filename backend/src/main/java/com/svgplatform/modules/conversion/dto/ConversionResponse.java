@@ -21,4 +21,13 @@ public class ConversionResponse implements Serializable {
     private Long fileSize;
     private LocalDateTime createdAt;
     private LocalDateTime finishedAt;
+
+    // 补充给前端参数面板的统计字段
+    private Integer width;
+    private Integer height;
+    private Long fileSize;
+    private Long processTimeMs;
+    private Integer pathCount;
+    private Integer nodeCount;
+    private Integer colorCount;
 }

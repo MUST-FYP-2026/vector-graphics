@@ -2,16 +2,18 @@ import os
 import random
 from locust import HttpUser, task, between
 
-# 读取环境变量决定压测模式，默认混合模式
+# 支持通过环境变量切换模式：read(只读) / convert(算力) / mixed(混合)
 TEST_MODE = os.getenv("LOCUST_MODE", "mixed")
 
 class VGLoadTestUser(HttpUser):
     wait_time = between(1, 3)
 
     def on_start(self):
-        # 增加 1~3 秒的随机延迟，打散并发登录风暴
+        # 压测工程规范：打散登录请求，避免瞬间并发压垮鉴权
         import time
         time.sleep(random.uniform(1.0, 3.0))
+        
+        # 伪造 IP，绕过针对单 IP 的限流策略
         self.fake_ip = f"10.0.0.{random.randint(1, 254)}"
         self.headers = {"X-Forwarded-For": self.fake_ip, "X-Real-IP": self.fake_ip}
 
@@ -59,8 +61,5 @@ class VGLoadTestUser(HttpUser):
         elif TEST_MODE == "convert":
             self._do_convert()
         else:
-            # 混合模式：3读1写
-            if random.random() < 0.75:
-                self._do_read()
-            else:
-                self._do_convert()
+            if random.random() < 0.75: self._do_read()
+            else: self._do_convert()

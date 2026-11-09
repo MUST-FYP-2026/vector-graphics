@@ -154,6 +154,8 @@ function SvgEditorContent() {
   const [canRedoPath, setCanRedoPath] = useState(false);
   /** 强制重挂载 PathEditCanvas（用于"恢复原图"） */
   const [pathCanvasKey, setPathCanvasKey] = useState(0);
+  // 备份最初的 SVG 数据，用于恢复原图
+  const originalSvgRef = useRef<string>('');
   /** 是否显示"元素过多"提示卡片 */
   const [showElementWarning, setShowElementWarning] = useState(false);
   const toggleLayerHidden = (id: string) => {
@@ -182,6 +184,9 @@ function SvgEditorContent() {
 
   /** 恢复原图：清空所有编辑和隐藏状态 */
   const handleResetPathEdit = () => {
+    if (originalSvgRef.current) {
+      setSvgContent(originalSvgRef.current);
+    }
     setHiddenIds(new Set());
     setSelectedLayerId(null);
     setCanUndoPath(false);
@@ -286,6 +291,7 @@ function SvgEditorContent() {
 
   const resetEditState = (name: string, content: string) => {
     setSvgContent(content);
+    originalSvgRef.current = content;
     setBaseName(name);
     setCustomName(name);
     setTransform(INIT_TRANSFORM);
@@ -435,6 +441,9 @@ function SvgEditorContent() {
   };
 
   const handleReset = () => {
+    if (originalSvgRef.current) {
+      setSvgContent(originalSvgRef.current);
+    }
     setTransform(INIT_TRANSFORM);
     setAdjust(DEFAULT_ADJUST);
     setCrop(null);
@@ -743,7 +752,7 @@ function SvgEditorContent() {
               <EmptyState onFile={handleFile} onPickFromMine={handleOpenPicker} />
             )}
 
-            <div className="flex flex-col gap-4">
+            <div className="glass-card p-5 flex flex-col gap-5">
               {svgContent && (
                 <div className="glass-card p-1">
                   <div className="flex items-center gap-1">
@@ -755,7 +764,22 @@ function SvgEditorContent() {
                     ).map(({ k, label }) => (
                       <button
                         key={k}
-                        onClick={() => setMode(k)}
+                        onClick={() => {
+                          if (mode === 'transform' && k === 'path-edit') {
+                            // 从变换切到曲线：把变换结果“焊死”到 svgContent 里
+                            const appliedSvg = buildExportSvg();
+                            setSvgContent(appliedSvg);
+                            // 重置变换状态，防止重复叠加
+                            setTransform(INIT_TRANSFORM);
+                            setCrop(null);
+                            setAdjust(DEFAULT_ADJUST);
+                          } else if (mode === 'path-edit' && k === 'transform') {
+                            // 从曲线切到变换：把曲线编辑结果写回 svgContent
+                            const currentSvg = pathEditCanvasRef.current?.getCurrentSvg();
+                            if (currentSvg) setSvgContent(currentSvg);
+                          }
+                          setMode(k);
+                        }}
                         className={`flex-1 px-3 py-2 rounded-lg text-xs font-medium transition-colors ${
                           mode === k
                             ? 'bg-[#f9cf00]/15 text-[#f9cf00]'
@@ -879,7 +903,7 @@ function SvgEditorContent() {
                 </>
               ) : (
                 <>
-              <div className="glass-card p-4">
+              <div className="border-b border-white/10 pb-5">
                 <h3 className="text-sm font-medium text-white/70 mb-3">
                   文件
                 </h3>
@@ -892,10 +916,10 @@ function SvgEditorContent() {
                 />
               </div>
 
-              <div className="glass-card overflow-hidden">
+              <div className="border-b border-white/10 pb-5">
                 <button
                   onClick={() => setShowCompose((v) => !v)}
-                  className="w-full p-4 flex items-center justify-between hover:bg-white/5 transition-colors"
+                  className="w-full flex items-center justify-between hover:opacity-80 transition-opacity mb-3"
                 >
                   <h3 className="text-sm font-medium text-white/70 flex items-center gap-2">
                     <Move className="w-3.5 h-3.5" /> 构图调整
@@ -903,7 +927,7 @@ function SvgEditorContent() {
                   <ChevronDown className={`w-4 h-4 text-white/40 transition-transform ${showCompose ? 'rotate-180' : ''}`} />
                 </button>
                 {showCompose && (
-                  <div className="px-4 pb-4 space-y-4">
+                  <div className="space-y-4 pt-2">
                     {/* 旋转 */}
                     <div>
                       <p className="text-xs text-white/50 mb-2 flex items-center gap-1.5">
@@ -1032,7 +1056,7 @@ function SvgEditorContent() {
                 )}
               </div>
 
-              <div className="glass-card p-4">
+              <div className="border-b border-white/10 pb-5">
                 <h3 className="text-sm font-medium text-white/70 mb-3 flex items-center gap-2">
                   <Crop className="w-3.5 h-3.5" /> 裁剪
                 </h3>
@@ -1040,6 +1064,10 @@ function SvgEditorContent() {
                   <button
                     onClick={() => {
                       if (cropMode) {
+                        // 应用裁剪，写入 svgContent
+                        const appliedSvg = buildExportSvg();
+                        setSvgContent(appliedSvg);
+                        setTransform(INIT_TRANSFORM);
                         setCrop(null);
                         setCropMode(false);
                       } else {
@@ -1053,11 +1081,15 @@ function SvgEditorContent() {
                         : 'bg-white/5 border border-white/10 text-white/70 hover:bg-white/10'
                     }`}
                   >
-                    {cropMode ? '退出裁剪' : '进入裁剪'}
+                    {cropMode ? '应用并退出' : '进入裁剪'}
                   </button>
                   {crop && (
                     <button
                       onClick={() => {
+                        // 应用裁剪，写入 svgContent
+                        const appliedSvg = buildExportSvg();
+                        setSvgContent(appliedSvg);
+                        setTransform(INIT_TRANSFORM);
                         setCrop(null);
                         setCropMode(false);
                       }}
@@ -1074,10 +1106,10 @@ function SvgEditorContent() {
                 )}
               </div>
 
-              <div className="glass-card overflow-hidden">
+              <div className="border-b border-white/10 pb-5">
                 <button
                   onClick={() => setShowColor((v) => !v)}
-                  className="w-full p-4 flex items-center justify-between hover:bg-white/5 transition-colors"
+                  className="w-full flex items-center justify-between hover:opacity-80 transition-opacity mb-3"
                 >
                   <h3 className="text-sm font-medium text-white/70 flex items-center gap-2">
                     <Sliders className="w-3.5 h-3.5" /> 色彩调整
@@ -1097,7 +1129,7 @@ function SvgEditorContent() {
                   </div>
                 </button>
                 {showColor && (
-                  <div className="px-4 pb-4">
+                  <div className="pt-2">
                     <SliderRow
                       label="亮度"
                       value={adjust.brightness}
@@ -1172,7 +1204,7 @@ function SvgEditorContent() {
                 )}
               </div>
 
-              <div className="glass-card p-4">
+              <div>
                 <div className="flex gap-2 mb-3">
                   <button
                     onClick={undo}
@@ -1215,7 +1247,7 @@ function SvgEditorContent() {
 
               <div className="flex gap-2">
                 <button
-                  onClick={handleSave}
+                  onClick={mode === 'path-edit' ? handleSavePathEdit : handleSave}
                   disabled={saving || publishing}
                   className="btn-primary flex-1 py-3 flex items-center justify-center gap-2 text-xs"
                 >
