@@ -44,3 +44,13 @@ app:
     grace-period-hours: 24
     # trash 保留天数，超期真删
     trash-retention-days: 7
+
+# ==== Prometheus 监控配置 ====
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  metrics:
+    tags:
+      application: vector-graphics

@@ -155,6 +155,15 @@
             <artifactId>batik-codec</artifactId>
             <version>1.17</version>
         </dependency>
+            <!-- Prometheus 监控依赖 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-registry-prometheus</artifactId>
+        </dependency>
     </dependencies>
 
     <build>
