@@ -41,7 +41,7 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 // 基础白名单
                 .requestMatchers(
-                    "/api/health",
+                    "/api/health","/actuator/**",
                     "/api/auth/register",
                     "/api/auth/login",
                     "/v3/api-docs/**",

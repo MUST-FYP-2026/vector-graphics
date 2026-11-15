@@ -101,3 +101,5 @@ setup-*.js
 
 # 数据库备份
 backup-before-*.sql
+
+tests/loadtest/token.txt
