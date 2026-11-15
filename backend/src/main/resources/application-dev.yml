@@ -36,7 +36,7 @@ spring:
         acknowledge-mode: auto
         prefetch: 1
         concurrency: 1
-        max-concurrency: 2
+        max-concurrency: 1
         retry:
           enabled: true
           max-attempts: 3
