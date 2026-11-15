@@ -646,7 +646,7 @@ export const PathEditCanvas = forwardRef<PathEditCanvasHandle, Props>(
         }
 
         // 记录鼠标按下的原始 SVG 坐标
-        const svg = pathEl.ownerSVGElement;
+        const svg = (pathEl as SVGElement).ownerSVGElement;
         const pt = svg?.createSVGPoint();
         let mouseX = 0, mouseY = 0;
         if (pt && svg) {
@@ -682,7 +682,7 @@ export const PathEditCanvas = forwardRef<PathEditCanvasHandle, Props>(
         const drag = dragStateRef.current;
         if (!drag) return;
 
-        const svg = drag.pathEl.ownerSVGElement;
+        const svg = (drag.pathEl as SVGElement).ownerSVGElement;
         const pt = svg?.createSVGPoint();
         if (pt && svg) {
           pt.x = e.clientX;

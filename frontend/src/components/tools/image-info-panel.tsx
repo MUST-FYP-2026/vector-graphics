@@ -276,7 +276,7 @@ export function ImageInfoPanel({
   );
 }
 
-type StatsResult = import('@/types/api').ConvertResponse & {
+type StatsResult = Partial<import('@/types/api').ConvertResponse> & {
   fileSize?: number;
   processTimeMs?: number;
   pathCount?: number;
@@ -285,6 +285,7 @@ type StatsResult = import('@/types/api').ConvertResponse & {
   width?: number | null;
   height?: number | null;
   svgUrl?: string | null;
+  upscaledUrl?: string | null;
   originalUrl?: string | null;
 };
 

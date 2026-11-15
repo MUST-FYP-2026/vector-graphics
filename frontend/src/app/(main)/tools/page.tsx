@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { Header } from '@/components/layout/header';
-import { ImagePlus, FileImage, ArrowRight, Zap, LayoutTemplate } from 'lucide-react';
+import { ImagePlus, FileImage, ArrowRight, Zap, LayoutTemplate, Film } from 'lucide-react';
 
 export default function ToolsPage() {
   return (
@@ -23,8 +23,8 @@ export default function ToolsPage() {
             </p>
           </div>
 
-          {/* 三大核心工具卡片 */}
-          <div className="grid md:grid-cols-3 gap-8">
+          {/* 四大核心工具卡片 */}
+          <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
             {/* 图片转 SVG */}
             <Link
               href="/tools/image-to-svg"
@@ -91,6 +91,29 @@ export default function ToolsPage() {
               </ul>
               <div className="mt-auto inline-flex items-center gap-2 text-sm font-medium text-purple-400 group-hover:gap-3 transition-all">
                 开始使用 <ArrowRight className="w-4 h-4" />
+              </div>
+            </Link>
+
+            {/* SVG 动效工坊 */}
+            <Link
+              href="/tools/svg-animator"
+              className="group relative flex flex-col p-10 rounded-3xl backdrop-blur-2xl bg-white/[0.04] border border-white/10 hover:bg-white/[0.08] hover:border-emerald-400/40 transition-all duration-300 shadow-2xl overflow-hidden"
+            >
+              <div className="absolute top-0 right-0 w-48 h-48 bg-emerald-500/10 blur-[60px] rounded-full pointer-events-none group-hover:bg-emerald-500/20 transition-colors" />
+              <div className="w-16 h-16 rounded-2xl bg-emerald-500/15 flex items-center justify-center mb-8 border border-emerald-500/30 group-hover:scale-110 transition-transform duration-300">
+                <Film className="w-8 h-8 text-emerald-400" />
+              </div>
+              <h2 className="text-2xl font-bold text-white mb-3">SVG 动效工坊</h2>
+              <p className="text-sm text-white/70 leading-relaxed mb-8 flex-1">
+                为静态 SVG 图层赋予路径描边生长、呼吸脉冲、环绕旋转、轻盈悬浮与霓虹流光微动效，支持实时预览并导出内联动态 SVG 或高清视频。
+              </p>
+              <ul className="space-y-3 mb-8">
+                <li className="flex items-center gap-2 text-sm text-white/90"><Zap className="w-4 h-4 text-emerald-400" /> 8 种微动效预设 + 智能一键编排</li>
+                <li className="flex items-center gap-2 text-sm text-white/90"><Zap className="w-4 h-4 text-emerald-400" /> 独立图层时长、延迟与强度曲线控制</li>
+                <li className="flex items-center gap-2 text-sm text-white/90"><Zap className="w-4 h-4 text-emerald-400" /> 导出自包含动态 SVG 与 WebM 视频</li>
+              </ul>
+              <div className="mt-auto inline-flex items-center gap-2 text-sm font-medium text-emerald-400 group-hover:gap-3 transition-all">
+                开始创作 <ArrowRight className="w-4 h-4" />
               </div>
             </Link>
           </div>

@@ -128,19 +128,22 @@ function checkDir(p, label) {
 }
 
 function findJavaHome() {
-  if (process.env.JAVA_HOME && fs.existsSync(process.env.JAVA_HOME)) {
-    return process.env.JAVA_HOME;
-  }
   if (!isWindows) {
     const candidates = [
       '/Library/Java/JavaVirtualMachines/jdk-21.jdk/Contents/Home',
       '/Library/Java/JavaVirtualMachines/jdk-23.jdk/Contents/Home',
       '/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home',
-      '/opt/homebrew/opt/openjdk/libexec/openjdk.jdk/Contents/Home',
     ];
     for (const c of candidates) {
       if (fs.existsSync(c)) return c;
     }
+  }
+  if (process.env.JAVA_HOME && fs.existsSync(process.env.JAVA_HOME)) {
+    return process.env.JAVA_HOME;
+  }
+  if (!isWindows) {
+    const fallback = '/opt/homebrew/opt/openjdk/libexec/openjdk.jdk/Contents/Home';
+    if (fs.existsSync(fallback)) return fallback;
   }
   return undefined;
 }
@@ -325,7 +328,10 @@ async function main() {
     // 环境变量显式覆盖 RabbitMQ 配置（优先级 > yml）
     // 原因：macOS 下 localhost 可能解析到 IPv6 (::1)，连到错误的 broker
     extraEnv: {
-      ...(javaHome ? { JAVA_HOME: javaHome } : {}),
+      ...(javaHome ? {
+        JAVA_HOME: javaHome,
+        PATH: `${path.join(javaHome, 'bin')}${path.delimiter}${process.env.PATH || ''}`,
+      } : {}),
       SPRING_RABBITMQ_HOST: '127.0.0.1',
       SPRING_RABBITMQ_PORT: '5672',
       SPRING_RABBITMQ_USERNAME: 'vg',

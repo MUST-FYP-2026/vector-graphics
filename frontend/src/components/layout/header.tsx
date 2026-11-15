@@ -33,6 +33,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: '/tools/svg-editor', label: 'SVG 编辑' },
   { href: '/tools/svg-canvas', label: 'SVG 画板' },
   { href: '/tools/scene-composer', label: '场景合成' },
+  { href: '/tools/svg-animator', label: 'SVG 动效' },
   { href: '/community', label: '社区' },
   { href: '/my/files', label: '我的文件' },
 ];

@@ -1247,7 +1247,7 @@ function SvgEditorContent() {
 
               <div className="flex gap-2">
                 <button
-                  onClick={mode === 'path-edit' ? handleSavePathEdit : handleSave}
+                  onClick={handleSave}
                   disabled={saving || publishing}
                   className="btn-primary flex-1 py-3 flex items-center justify-center gap-2 text-xs"
                 >
