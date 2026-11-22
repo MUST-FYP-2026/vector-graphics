@@ -20,10 +20,21 @@ export type DrawTool =
   | 'polygon'
   | 'bezier'
   | 'shape'
-  | 'pencil';
+  | 'pencil'
+  | 'text';
+
+export type AlignType =
+  | 'left'
+  | 'center-h'
+  | 'right'
+  | 'top'
+  | 'center-v'
+  | 'bottom'
+  | 'dist-h'
+  | 'dist-v';
 
 export type NewShape = {
-  tag: 'circle' | 'ellipse' | 'rect' | 'line' | 'polygon' | 'path';
+  tag: 'circle' | 'ellipse' | 'rect' | 'line' | 'polygon' | 'path' | 'text';
   x: number;
   y: number;
   r?: number;
@@ -37,6 +48,7 @@ export type NewShape = {
   d?: string;
   sides?: number;
   shapeKey?: string;
+  text?: string;
 };
 
 type BPoint = { x: number; y: number };
@@ -130,13 +142,35 @@ export type DrawCanvasHandle = {
   setVisibleById: (id: number, visible: boolean) => void;
   /** 读取选中元素的样式 */
   getSelectedStyle: () => {
+    tag: string;
     fill: string;
     stroke: string;
     strokeWidth: number;
     fillOpacity: number;
     strokeOpacity: number;
     strokeDasharray: string;
+    text?: string;
+    fontSize?: number;
+    fontWeight?: string;
+    fontFamily?: string;
+    fontStyle?: string;
+    letterSpacing?: number;
+    stackIndex?: number;
+    stackTotal?: number;
   } | null;
+  /** 获取当前选中的图形数量 */
+  getSelectedCount: () => number;
+  /** 对齐或等距分布选中的图形 */
+  alignSelected: (type: AlignType) => void;
+  /** 修改选中文字元素的属性 */
+  setSelectedTextProps: (props: {
+    text?: string;
+    fontSize?: number;
+    fontWeight?: string;
+    fontFamily?: string;
+    fontStyle?: string;
+    letterSpacing?: number;
+  }) => void;
   /** 改填充色 */
   setSelectedFill: (color: string) => void;
   /** 改描边色 */
@@ -173,6 +207,10 @@ export type DrawCanvasHandle = {
   raiseSelected: () => void;
   /** 选中元素下移一层 */
   lowerSelected: () => void;
+  /** 选中元素置于顶层 */
+  bringToFront: () => void;
+  /** 选中元素置于底层 */
+  sendToBack: () => void;
 };
 
 interface Props {
@@ -256,10 +294,12 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
     const isDrawingRef = useRef(false);
     const pencilPointsRef = useRef<{ x: number; y: number }[]>([]);
     const selectedElRef = useRef<SVGGraphicsElement | null>(null);
+    /** 多选元素集合（Shift 点选或框选） */
+    const selectedElsRef = useRef<SVGGraphicsElement[]>([]);
     /** 剪贴板：选中元素的 outerHTML 快照 */
     const clipboardRef = useRef<string | null>(null);
     /** drawOverlay 的 ref，供 dblclick 等外部调用 */
-    const drawOverlayRef = useRef<((el: SVGGraphicsElement) => void) | null>(null);
+    const drawOverlayRef = useRef<((el: SVGGraphicsElement | null) => void) | null>(null);
 
     const toolRef = useRef<DrawTool>(tool);
     const shapeKeyRef = useRef(shapeKey);
@@ -269,8 +309,9 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
     // 2026-10-15 新增：切换到非 select 工具时，取消当前选中并移除 overlay
     useEffect(() => {
       if (tool === 'select') return;
-      if (!selectedElRef.current) return;
+      if (!selectedElRef.current && selectedElsRef.current.length === 0) return;
       selectedElRef.current = null;
+      selectedElsRef.current = [];
       const c0 = containerRef.current;
       const svgEl = c0 ? (c0.querySelector('svg') as SVGSVGElement | null) : null;
       if (svgEl) {
@@ -313,11 +354,86 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
           Array.from(child.children).forEach((el) => {
             result.push(el as SVGGraphicsElement);
           });
-        } else if (child.id !== PREVIEW_ID && child.id !== OVERLAY_ID) {
+        } else if (
+          child.id !== PREVIEW_ID &&
+          child.id !== OVERLAY_ID &&
+          child.id !== 'editor-canvas-bg' &&
+          child.id !== 'editor-grid-rect' &&
+          child.tagName.toLowerCase() !== 'defs'
+        ) {
           result.push(child as SVGGraphicsElement);
         }
       });
       return result;
+    };
+
+    /** 计算任意图形在 SVG 画布世界坐标系下的包围盒 */
+    const getElementWorldBox = (el: SVGGraphicsElement) => {
+      try {
+        const L = el.getBBox();
+        const tr = el.getAttribute('transform') || '';
+        const tM = tr.match(/translate\(\s*([\d.eE+-]+)[,\s]+([\d.eE+-]+)\s*\)/);
+        const sM = tr.match(/scale\(\s*([\d.eE+-]+)[,\s]+([\d.eE+-]+)\s*\)/);
+        const tx = tM ? parseFloat(tM[1]) : 0;
+        const ty = tM ? parseFloat(tM[2]) : 0;
+        const sx = sM ? parseFloat(sM[1]) : 1;
+        const sy = sM ? parseFloat(sM[2]) : 1;
+        const rawW = L.width * sx;
+        const rawH = L.height * sy;
+        const rawX = tx + L.x * sx;
+        const rawY = ty + L.y * sy;
+        return {
+          x: rawW < 0 ? rawX + rawW : rawX,
+          y: rawH < 0 ? rawY + rawH : rawY,
+          w: Math.abs(rawW),
+          h: Math.abs(rawH),
+        };
+      } catch {
+        return { x: 0, y: 0, w: 0, h: 0 };
+      }
+    };
+
+    /** 将任意图形沿世界坐标平移 (dx, dy) */
+    const offsetElementWorld = (el: SVGGraphicsElement, dx: number, dy: number) => {
+      if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) return;
+      const tag = el.tagName.toLowerCase();
+      if (el.getAttribute('data-bezier') === '1' && tag === 'path') {
+        const ob = parseBezier(el.getAttribute('d') || '');
+        if (ob) {
+          const nb: BezierData = {
+            anchors: ob.anchors.map((a) => ({ x: a.x + dx, y: a.y + dy })),
+            controls: ob.controls.map((arr) => arr.map((c) => ({ x: c.x + dx, y: c.y + dy }))),
+          };
+          el.setAttribute('d', buildBezierD(nb));
+          return;
+        }
+      }
+      const curTr = el.getAttribute('transform') || '';
+      const hasTransform = curTr.trim().length > 0;
+      if ((tag === 'circle' || tag === 'ellipse') && !hasTransform) {
+        el.setAttribute('cx', String(Math.round((parseFloat(el.getAttribute('cx') || '0') + dx) * 100) / 100));
+        el.setAttribute('cy', String(Math.round((parseFloat(el.getAttribute('cy') || '0') + dy) * 100) / 100));
+      } else if ((tag === 'rect' || tag === 'text') && !hasTransform) {
+        el.setAttribute('x', String(Math.round((parseFloat(el.getAttribute('x') || '0') + dx) * 100) / 100));
+        el.setAttribute('y', String(Math.round((parseFloat(el.getAttribute('y') || '0') + dy) * 100) / 100));
+      } else if (tag === 'line' && !hasTransform) {
+        el.setAttribute('x1', String(Math.round((parseFloat(el.getAttribute('x1') || '0') + dx) * 100) / 100));
+        el.setAttribute('y1', String(Math.round((parseFloat(el.getAttribute('y1') || '0') + dy) * 100) / 100));
+        el.setAttribute('x2', String(Math.round((parseFloat(el.getAttribute('x2') || '0') + dx) * 100) / 100));
+        el.setAttribute('y2', String(Math.round((parseFloat(el.getAttribute('y2') || '0') + dy) * 100) / 100));
+      } else {
+        const tMatch = curTr.match(/translate\(\s*([\d.eE+-]+)[,\s]+([\d.eE+-]+)\s*\)/);
+        const tx = Math.round(((tMatch ? parseFloat(tMatch[1]) : 0) + dx) * 100) / 100;
+        const ty = Math.round(((tMatch ? parseFloat(tMatch[2]) : 0) + dy) * 100) / 100;
+        if (tMatch) {
+          el.setAttribute(
+            'transform',
+            curTr.replace(/translate\(\s*[\d.eE+-]+[,\s]+[\d.eE+-]+\s*\)/, `translate(${tx} ${ty})`)
+          );
+        } else {
+          el.setAttribute('transform', (`translate(${tx} ${ty}) ` + curTr).trim());
+        }
+      }
     };
 
     const pushLayers = () => {
@@ -618,6 +734,8 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
         if (p) p.remove();
         const ov = clone.querySelector('#' + OVERLAY_ID);
         if (ov) ov.remove();
+        const mq = clone.querySelector('#draw-marquee-rect');
+        if (mq) mq.remove();
         // 把 width/height 从 100% 改为 viewBox 实际尺寸
         const vb = clone.getAttribute('viewBox');
         if (vb) {
@@ -655,6 +773,7 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
         svg.style.margin = '0';
         // 清空选中
         selectedElRef.current = null;
+        selectedElsRef.current = [];
         // 重建图层列表
         pushLayersRef.current();
         onSelectionChangeRef.current?.();
@@ -662,18 +781,33 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
       clear: () => {
         const c = containerRef.current;
         if (c) c.innerHTML = '';
+        selectedElRef.current = null;
+        selectedElsRef.current = [];
       },
       deleteSelected: () => {
-        const el = selectedElRef.current;
-        if (!el) return;
-        el.remove();
+        const targets =
+          selectedElsRef.current.length > 0
+            ? selectedElsRef.current.slice()
+            : selectedElRef.current
+              ? [selectedElRef.current]
+              : [];
+        if (targets.length === 0) return;
+        targets.forEach((el) => {
+          try {
+            el.remove();
+          } catch {
+            /* ignore */
+          }
+        });
         selectedElRef.current = null;
+        selectedElsRef.current = [];
         const svg = getSvg();
         if (svg) {
           const ov = svg.querySelector('#' + OVERLAY_ID);
           if (ov) ov.remove();
         }
         onShapeModifiedRef.current?.();
+        onSelectionChangeRef.current?.();
       },
       selectById: (id: number) => {
         const svg = getSvg();
@@ -682,52 +816,9 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
         const el = children[id] as SVGGraphicsElement | undefined;
         if (!el) return;
         selectedElRef.current = el;
-        // 触发 overlay 重绘：派发一次自定义事件给选择模式的 useEffect
-        // 简单做法：直接在当前 DOM 上画 overlay
-        const ns = 'http://www.w3.org/2000/svg';
-        const oldOv = svg.querySelector('#' + OVERLAY_ID);
-        if (oldOv) oldOv.remove();
-        try {
-          const b = el.getBBox();
-          if (b.width > 0 && b.height > 0) {
-            const ov = document.createElementNS(ns, 'g');
-            ov.setAttribute('id', OVERLAY_ID);
-            ov.setAttribute('pointer-events', 'none');
-            const elTransform1 = el.getAttribute('transform');
-            if (elTransform1) ov.setAttribute('transform', elTransform1);
-            const frame = document.createElementNS(ns, 'rect');
-            frame.setAttribute('x', String(b.x));
-            frame.setAttribute('y', String(b.y));
-            frame.setAttribute('width', String(b.width));
-            frame.setAttribute('height', String(b.height));
-            frame.setAttribute('fill', 'none');
-            frame.setAttribute('stroke', '#f9cf00');
-            frame.setAttribute('stroke-width', '1');
-            frame.setAttribute('stroke-dasharray', '4 3');
-            ov.appendChild(frame);
-            const hs = 8;
-            const handles: [string, number, number][] = [
-              ['nw', b.x, b.y],
-              ['ne', b.x + b.width, b.y],
-              ['se', b.x + b.width, b.y + b.height],
-              ['sw', b.x, b.y + b.height],
-            ];
-            for (const [name, hx, hy] of handles) {
-              const r = document.createElementNS(ns, 'rect');
-              r.setAttribute('x', String(hx - hs / 2));
-              r.setAttribute('y', String(hy - hs / 2));
-              r.setAttribute('width', String(hs));
-              r.setAttribute('height', String(hs));
-              r.setAttribute('fill', '#ffffff');
-              r.setAttribute('stroke', '#f9cf00');
-              r.setAttribute('stroke-width', '1.5');
-              r.setAttribute('data-handle', name);
-              r.setAttribute('pointer-events', 'auto');
-              ov.appendChild(r);
-            }
-            svg.appendChild(ov);
-          }
-        } catch { /* ignore */ }
+        selectedElsRef.current = [el];
+        drawOverlayRef.current?.(el);
+        onSelectionChangeRef.current?.();
       },
       deleteById: (id: number) => {
         const svg = getSvg();
@@ -736,10 +827,13 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
         const el = children[id];
         if (el) {
           el.remove();
+          selectedElsRef.current = selectedElsRef.current.filter((item) => item !== el);
           if (selectedElRef.current === el) {
-            selectedElRef.current = null;
+            selectedElRef.current = selectedElsRef.current[selectedElsRef.current.length - 1] || null;
           }
+          drawOverlayRef.current?.(selectedElRef.current);
           onShapeModifiedRef.current?.();
+          onSelectionChangeRef.current?.();
         }
       },
       setVisibleById: (id: number, visible: boolean) => {
@@ -752,56 +846,271 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
           onShapeModifiedRef.current?.();
         }
       },
+      getSelectedCount: () => {
+        const valid = selectedElsRef.current.filter((e) => e && e.isConnected);
+        if (valid.length > 0) return valid.length;
+        return selectedElRef.current && selectedElRef.current.isConnected ? 1 : 0;
+      },
+      alignSelected: (type: AlignType) => {
+        const svg = getSvg();
+        if (!svg) return;
+        let els = selectedElsRef.current.filter((e) => e && e.isConnected);
+        if (els.length === 0 && selectedElRef.current && selectedElRef.current.isConnected) {
+          els = [selectedElRef.current];
+        }
+        if (els.length === 0) return;
+
+        const items = els.map((el) => ({ el, box: getElementWorldBox(el) }));
+
+        // 若只选中 1 个元素，则相对于画布对齐
+        if (items.length === 1) {
+          const dw0 = parseFloat(svg.getAttribute('data-canvas-w') || '') || CANVAS_W;
+          const dh0 = parseFloat(svg.getAttribute('data-canvas-h') || '') || CANVAS_H;
+          const { el, box } = items[0];
+          if (type === 'left') offsetElementWorld(el, 0 - box.x, 0);
+          else if (type === 'center-h') offsetElementWorld(el, dw0 / 2 - (box.x + box.w / 2), 0);
+          else if (type === 'right') offsetElementWorld(el, dw0 - (box.x + box.w), 0);
+          else if (type === 'top') offsetElementWorld(el, 0, 0 - box.y);
+          else if (type === 'center-v') offsetElementWorld(el, 0, dh0 / 2 - (box.y + box.h / 2));
+          else if (type === 'bottom') offsetElementWorld(el, 0, dh0 - (box.y + box.h));
+          else return;
+          drawOverlayRef.current?.(selectedElRef.current);
+          onShapeModifiedRef.current?.();
+          onSelectionChangeRef.current?.();
+          return;
+        }
+
+        // 2 个及以上元素：相对于多选联合包围盒对齐或等距分布
+        const minX = Math.min(...items.map((i) => i.box.x));
+        const maxX = Math.max(...items.map((i) => i.box.x + i.box.w));
+        const minY = Math.min(...items.map((i) => i.box.y));
+        const maxY = Math.max(...items.map((i) => i.box.y + i.box.h));
+        const centerX = (minX + maxX) / 2;
+        const centerY = (minY + maxY) / 2;
+
+        if (type === 'left') {
+          items.forEach(({ el, box }) => offsetElementWorld(el, minX - box.x, 0));
+        } else if (type === 'center-h') {
+          items.forEach(({ el, box }) => offsetElementWorld(el, centerX - (box.x + box.w / 2), 0));
+        } else if (type === 'right') {
+          items.forEach(({ el, box }) => offsetElementWorld(el, maxX - (box.x + box.w), 0));
+        } else if (type === 'top') {
+          items.forEach(({ el, box }) => offsetElementWorld(el, 0, minY - box.y));
+        } else if (type === 'center-v') {
+          items.forEach(({ el, box }) => offsetElementWorld(el, 0, centerY - (box.y + box.h / 2)));
+        } else if (type === 'bottom') {
+          items.forEach(({ el, box }) => offsetElementWorld(el, 0, maxY - (box.y + box.h)));
+        } else if (type === 'dist-h') {
+          if (items.length < 3) return;
+          const sorted = items.slice().sort((a, b) => a.box.x + a.box.w / 2 - (b.box.x + b.box.w / 2));
+          const firstCx = sorted[0].box.x + sorted[0].box.w / 2;
+          const lastCx = sorted[sorted.length - 1].box.x + sorted[sorted.length - 1].box.w / 2;
+          const step = (lastCx - firstCx) / (sorted.length - 1);
+          for (let i = 1; i < sorted.length - 1; i++) {
+            const targetCx = firstCx + step * i;
+            const curCx = sorted[i].box.x + sorted[i].box.w / 2;
+            offsetElementWorld(sorted[i].el, targetCx - curCx, 0);
+          }
+        } else if (type === 'dist-v') {
+          if (items.length < 3) return;
+          const sorted = items.slice().sort((a, b) => a.box.y + a.box.h / 2 - (b.box.y + b.box.h / 2));
+          const firstCy = sorted[0].box.y + sorted[0].box.h / 2;
+          const lastCy = sorted[sorted.length - 1].box.y + sorted[sorted.length - 1].box.h / 2;
+          const step = (lastCy - firstCy) / (sorted.length - 1);
+          for (let i = 1; i < sorted.length - 1; i++) {
+            const targetCy = firstCy + step * i;
+            const curCy = sorted[i].box.y + sorted[i].box.h / 2;
+            offsetElementWorld(sorted[i].el, 0, targetCy - curCy);
+          }
+        }
+
+        drawOverlayRef.current?.(selectedElRef.current);
+        onShapeModifiedRef.current?.();
+        onSelectionChangeRef.current?.();
+      },
       getSelectedStyle: () => {
         const el = selectedElRef.current;
         if (!el) return null;
+        const tag = el.tagName.toLowerCase();
+        const isHelperNode = (n: Element) =>
+          n.id === PREVIEW_ID ||
+          n.id === OVERLAY_ID ||
+          n.id === 'draw-marquee-rect' ||
+          n.id === 'editor-canvas-bg' ||
+          n.id === 'editor-grid-rect' ||
+          n.tagName.toLowerCase() === 'defs';
+        const siblings = el.parentNode
+          ? Array.from(el.parentNode.children).filter((c) => !isHelperNode(c))
+          : [];
+        const idx = siblings.indexOf(el);
         return {
-          fill: el.getAttribute('fill') || 'none',
-          stroke: el.getAttribute('stroke') || '#333333',
-          strokeWidth: parseFloat(el.getAttribute('stroke-width') || '3'),
+          tag,
+          fill: el.getAttribute('fill') || (tag === 'text' ? '#333333' : 'none'),
+          stroke: el.getAttribute('stroke') || (tag === 'text' ? 'none' : '#333333'),
+          strokeWidth: parseFloat(el.getAttribute('stroke-width') || (tag === 'text' ? '0' : '3')),
           fillOpacity: parseFloat(el.getAttribute('fill-opacity') || '1'),
           strokeOpacity: parseFloat(el.getAttribute('stroke-opacity') || '1'),
           strokeDasharray: el.getAttribute('stroke-dasharray') || '',
+          text: tag === 'text' ? el.textContent || '' : undefined,
+          fontSize: tag === 'text' ? parseFloat(el.getAttribute('font-size') || '28') : undefined,
+          fontWeight:
+            tag === 'text'
+              ? el.getAttribute('data-weight-level') || el.getAttribute('font-weight') || 'normal'
+              : undefined,
+          fontFamily:
+            tag === 'text'
+              ? el.getAttribute('font-family') || "'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif"
+              : undefined,
+          fontStyle: tag === 'text' ? el.getAttribute('font-style') || 'normal' : undefined,
+          letterSpacing:
+            tag === 'text' ? parseFloat(el.getAttribute('letter-spacing') || '0') || 0 : undefined,
+          stackIndex: idx >= 0 ? idx + 1 : 1,
+          stackTotal: Math.max(1, siblings.length),
         };
       },
-      setSelectedFill: (color: string) => {
+      setSelectedTextProps: (props) => {
         const el = selectedElRef.current;
-        if (!el) return;
-        el.setAttribute('fill', color);
+        if (!el || el.tagName.toLowerCase() !== 'text') return;
+        if (props.text !== undefined) {
+          el.textContent = props.text;
+        }
+        if (props.fontSize !== undefined && !isNaN(props.fontSize)) {
+          el.setAttribute('font-size', String(Math.max(8, Math.min(240, props.fontSize))));
+        }
+        if (props.fontWeight !== undefined) {
+          const level = props.fontWeight;
+          el.setAttribute('data-weight-level', level);
+          const fillCol = el.getAttribute('fill') && el.getAttribute('fill') !== 'none'
+            ? el.getAttribute('fill')!
+            : '#333333';
+          if (level === 'light') {
+            el.setAttribute('font-weight', '200');
+            if (el.getAttribute('data-weight-stroke') === '1') {
+              el.setAttribute('stroke', 'none');
+              el.setAttribute('stroke-width', '0');
+              el.removeAttribute('data-weight-stroke');
+            }
+          } else if (level === 'normal') {
+            el.setAttribute('font-weight', '400');
+            if (el.getAttribute('data-weight-stroke') === '1') {
+              el.setAttribute('stroke', 'none');
+              el.setAttribute('stroke-width', '0');
+              el.removeAttribute('data-weight-stroke');
+            }
+          } else if (level === 'medium') {
+            el.setAttribute('font-weight', '600');
+            el.setAttribute('paint-order', 'stroke fill');
+            el.setAttribute('stroke', fillCol);
+            el.setAttribute('stroke-width', '0.9');
+            el.setAttribute('stroke-linejoin', 'round');
+            el.setAttribute('stroke-opacity', el.getAttribute('fill-opacity') || '1');
+            el.setAttribute('data-weight-stroke', '1');
+          } else if (level === 'bold') {
+            el.setAttribute('font-weight', '900');
+            el.setAttribute('paint-order', 'stroke fill');
+            el.setAttribute('stroke', fillCol);
+            el.setAttribute('stroke-width', '2.2');
+            el.setAttribute('stroke-linejoin', 'round');
+            el.setAttribute('stroke-opacity', el.getAttribute('fill-opacity') || '1');
+            el.setAttribute('data-weight-stroke', '1');
+          } else {
+            el.setAttribute('font-weight', level);
+          }
+        }
+        if (props.fontFamily !== undefined) {
+          el.setAttribute('font-family', props.fontFamily);
+          el.style.fontFamily = props.fontFamily;
+        }
+        if (props.fontStyle !== undefined) {
+          el.setAttribute('font-style', props.fontStyle);
+        }
+        if (props.letterSpacing !== undefined && !isNaN(props.letterSpacing)) {
+          el.setAttribute('letter-spacing', `${props.letterSpacing}px`);
+        }
+        drawOverlayRef.current?.(el);
+        pushLayersRef.current();
+        onShapeModifiedRef.current?.();
+      },
+      setSelectedFill: (color: string) => {
+        const targets =
+          selectedElsRef.current.length > 0
+            ? selectedElsRef.current
+            : selectedElRef.current
+              ? [selectedElRef.current]
+              : [];
+        if (targets.length === 0) return;
+        targets.forEach((el) => {
+          el.setAttribute('fill', color);
+          if (el.tagName.toLowerCase() === 'text' && el.getAttribute('data-weight-stroke') === '1' && color !== 'none') {
+            el.setAttribute('stroke', color);
+          }
+        });
         onShapeModifiedRef.current?.();
       },
       setSelectedStroke: (color: string) => {
-        const el = selectedElRef.current;
-        if (!el) return;
-        el.setAttribute('stroke', color);
+        const targets =
+          selectedElsRef.current.length > 0
+            ? selectedElsRef.current
+            : selectedElRef.current
+              ? [selectedElRef.current]
+              : [];
+        if (targets.length === 0) return;
+        targets.forEach((el) => el.setAttribute('stroke', color));
         onShapeModifiedRef.current?.();
       },
       setSelectedStrokeWidth: (w: number) => {
-        const el = selectedElRef.current;
-        if (!el) return;
-        el.setAttribute('stroke-width', String(w));
+        const targets =
+          selectedElsRef.current.length > 0
+            ? selectedElsRef.current
+            : selectedElRef.current
+              ? [selectedElRef.current]
+              : [];
+        if (targets.length === 0) return;
+        targets.forEach((el) => el.setAttribute('stroke-width', String(w)));
         onShapeModifiedRef.current?.();
       },
       setSelectedFillOpacity: (o: number) => {
-        const el = selectedElRef.current;
-        if (!el) return;
-        el.setAttribute('fill-opacity', String(o));
+        const targets =
+          selectedElsRef.current.length > 0
+            ? selectedElsRef.current
+            : selectedElRef.current
+              ? [selectedElRef.current]
+              : [];
+        if (targets.length === 0) return;
+        targets.forEach((el) => {
+          el.setAttribute('fill-opacity', String(o));
+          if (el.tagName.toLowerCase() === 'text' && el.getAttribute('data-weight-stroke') === '1') {
+            el.setAttribute('stroke-opacity', String(o));
+          }
+        });
         onShapeModifiedRef.current?.();
       },
       setSelectedStrokeOpacity: (o: number) => {
-        const el = selectedElRef.current;
-        if (!el) return;
-        el.setAttribute('stroke-opacity', String(o));
+        const targets =
+          selectedElsRef.current.length > 0
+            ? selectedElsRef.current
+            : selectedElRef.current
+              ? [selectedElRef.current]
+              : [];
+        if (targets.length === 0) return;
+        targets.forEach((el) => el.setAttribute('stroke-opacity', String(o)));
         onShapeModifiedRef.current?.();
       },
       setSelectedDash: (dashed: boolean) => {
-        const el = selectedElRef.current;
-        if (!el) return;
-        if (dashed) {
-          el.setAttribute('stroke-dasharray', '6 4');
-        } else {
-          el.removeAttribute('stroke-dasharray');
-        }
+        const targets =
+          selectedElsRef.current.length > 0
+            ? selectedElsRef.current
+            : selectedElRef.current
+              ? [selectedElRef.current]
+              : [];
+        if (targets.length === 0) return;
+        targets.forEach((el) => {
+          if (dashed) {
+            el.setAttribute('stroke-dasharray', '6 4');
+          } else {
+            el.removeAttribute('stroke-dasharray');
+          }
+        });
         onShapeModifiedRef.current?.();
       },
       copySelected: () => {
@@ -849,18 +1158,78 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
         if (!el) return;
         const parent = el.parentNode;
         if (!parent) return;
-        const next = el.nextElementSibling;
-        if (next) parent.insertBefore(next, el);
-        onShapeModifiedRef.current?.();
+        const isHelper = (n: Element) =>
+          n.id === PREVIEW_ID ||
+          n.id === OVERLAY_ID ||
+          n.id === 'draw-marquee-rect' ||
+          n.id === 'editor-canvas-bg' ||
+          n.id === 'editor-grid-rect' ||
+          n.tagName.toLowerCase() === 'defs';
+        let next = el.nextElementSibling;
+        while (next && isHelper(next)) {
+          next = next.nextElementSibling;
+        }
+        if (next) {
+          parent.insertBefore(next, el);
+          pushLayersRef.current();
+          onShapeModifiedRef.current?.();
+          onSelectionChangeRef.current?.();
+        }
       },
       lowerSelected: () => {
         const el = selectedElRef.current;
         if (!el) return;
         const parent = el.parentNode;
         if (!parent) return;
-        const prev = el.previousElementSibling;
-        if (prev) parent.insertBefore(el, prev);
+        const isHelper = (n: Element) =>
+          n.id === PREVIEW_ID ||
+          n.id === OVERLAY_ID ||
+          n.id === 'draw-marquee-rect' ||
+          n.id === 'editor-canvas-bg' ||
+          n.id === 'editor-grid-rect' ||
+          n.tagName.toLowerCase() === 'defs';
+        let prev = el.previousElementSibling;
+        while (prev && isHelper(prev)) {
+          prev = prev.previousElementSibling;
+        }
+        if (prev) {
+          parent.insertBefore(el, prev);
+          pushLayersRef.current();
+          onShapeModifiedRef.current?.();
+          onSelectionChangeRef.current?.();
+        }
+      },
+      bringToFront: () => {
+        const el = selectedElRef.current;
+        if (!el) return;
+        const parent = el.parentNode;
+        if (!parent) return;
+        const ov = parent.querySelector('#' + OVERLAY_ID);
+        if (ov && ov.parentNode === parent) {
+          parent.insertBefore(el, ov);
+        } else {
+          parent.appendChild(el);
+        }
+        pushLayersRef.current();
         onShapeModifiedRef.current?.();
+        onSelectionChangeRef.current?.();
+      },
+      sendToBack: () => {
+        const el = selectedElRef.current;
+        if (!el) return;
+        const parent = el.parentNode;
+        if (!parent) return;
+        const isHelper = (n: Element) =>
+          n.id === 'editor-canvas-bg' ||
+          n.id === 'editor-grid-rect' ||
+          n.tagName.toLowerCase() === 'defs';
+        const firstReal = Array.from(parent.children).find((c) => !isHelper(c));
+        if (firstReal && firstReal !== el) {
+          parent.insertBefore(el, firstReal);
+          pushLayersRef.current();
+          onShapeModifiedRef.current?.();
+          onSelectionChangeRef.current?.();
+        }
       },
     }), []);
 
@@ -1049,6 +1418,41 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
         if (!start) return;
         e.preventDefault();
         e.stopPropagation();
+
+        if (t === 'text') {
+          const svg = getSvg();
+          if (!svg) return;
+          isDrawingRef.current = false;
+          dragStartRef.current = null;
+          const el = document.createElementNS(ns, 'text');
+          el.setAttribute('x', String(Math.round(start.x)));
+          el.setAttribute('y', String(Math.round(start.y)));
+          el.setAttribute('fill', DEFAULT_STYLE.textFill);
+          el.setAttribute('stroke', 'none');
+          el.setAttribute('stroke-width', '0');
+          el.setAttribute('font-size', '28');
+          el.setAttribute('font-weight', '400');
+          el.setAttribute('data-weight-level', 'normal');
+          el.setAttribute('font-family', "'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif");
+          el.style.fontFamily = "'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif";
+          el.setAttribute('pointer-events', 'all');
+          el.style.userSelect = 'none';
+          el.textContent = '双击或右侧编辑文字';
+          const layer = getCurrentLayerG();
+          (layer || svg).appendChild(el);
+          selectedElRef.current = el as unknown as SVGGraphicsElement;
+          selectedElsRef.current = [el as unknown as SVGGraphicsElement];
+          drawOverlayRef.current?.(el as unknown as SVGGraphicsElement);
+          onShapeAddedRef.current({
+            tag: 'text',
+            x: start.x,
+            y: start.y,
+            text: '双击或右侧编辑文字',
+          });
+          onSelectionChangeRef.current?.();
+          return;
+        }
+
         isDrawingRef.current = true;
         dragStartRef.current = start;
 
@@ -1309,7 +1713,11 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
       const getBBox = (el: SVGGraphicsElement) => {
         try {
           const b = el.getBBox();
-          return { x: b.x, y: b.y, w: b.width, h: b.height };
+          const res: any = { x: b.x, y: b.y, w: b.width, h: b.height };
+          res.__origAttrX = parseFloat(el.getAttribute('x') || '0');
+          res.__origAttrY = parseFloat(el.getAttribute('y') || '0');
+          res.__origFontSize = parseFloat(el.getAttribute('font-size') || '28') || 28;
+          return res as { x: number; y: number; w: number; h: number };
         } catch {
           return { x: 0, y: 0, w: 0, h: 0 };
         }
@@ -1344,10 +1752,57 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
         if (ov) ov.remove();
       };
 
-      const drawOverlay = (el: SVGGraphicsElement) => {
+      const drawOverlay = (el: SVGGraphicsElement | null) => {
         const svg = getSvg();
         if (!svg) return;
         removeOverlay();
+        const multiEls = selectedElsRef.current.filter((item) => item && item.isConnected);
+        if (!el && multiEls.length === 0) return;
+
+        // 当选中 2 个及以上图形时，绘制多选联合框和各图形高亮虚线框
+        if (multiEls.length > 1) {
+          const ov = document.createElementNS(ns, 'g');
+          ov.setAttribute('id', OVERLAY_ID);
+          ov.setAttribute('pointer-events', 'none');
+          let minX = Infinity,
+            minY = Infinity,
+            maxX = -Infinity,
+            maxY = -Infinity;
+          multiEls.forEach((item) => {
+            const wb = getElementWorldBox(item);
+            if (wb.w <= 0 && wb.h <= 0) return;
+            minX = Math.min(minX, wb.x);
+            minY = Math.min(minY, wb.y);
+            maxX = Math.max(maxX, wb.x + wb.w);
+            maxY = Math.max(maxY, wb.y + wb.h);
+            const itemRect = document.createElementNS(ns, 'rect');
+            itemRect.setAttribute('x', String(wb.x));
+            itemRect.setAttribute('y', String(wb.y));
+            itemRect.setAttribute('width', String(Math.max(1, wb.w)));
+            itemRect.setAttribute('height', String(Math.max(1, wb.h)));
+            itemRect.setAttribute('fill', 'none');
+            itemRect.setAttribute('stroke', item === el ? '#f9cf00' : '#38bdf8');
+            itemRect.setAttribute('stroke-width', '1.5');
+            itemRect.setAttribute('stroke-dasharray', '4 3');
+            ov.appendChild(itemRect);
+          });
+          if (isFinite(minX) && isFinite(minY)) {
+            const unionRect = document.createElementNS(ns, 'rect');
+            unionRect.setAttribute('x', String(minX - 4));
+            unionRect.setAttribute('y', String(minY - 4));
+            unionRect.setAttribute('width', String(Math.max(2, maxX - minX + 8)));
+            unionRect.setAttribute('height', String(Math.max(2, maxY - minY + 8)));
+            unionRect.setAttribute('fill', 'rgba(56, 189, 248, 0.04)');
+            unionRect.setAttribute('stroke', '#f9cf00');
+            unionRect.setAttribute('stroke-width', '1');
+            unionRect.setAttribute('stroke-dasharray', '6 4');
+            ov.appendChild(unionRect);
+          }
+          svg.appendChild(ov);
+          return;
+        }
+
+        if (!el) return;
         const tag = el.tagName.toLowerCase();
         // 用元素局部坐标系的 bbox；overlay 会应用元素自己的 transform，
         // 因此 overlay 内的坐标与元素局部坐标一致，视觉上自然对齐。
@@ -1559,6 +2014,11 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
         } else if (tag === 'rect') {
           el.setAttribute('x', String(L.x + dx));
           el.setAttribute('y', String(L.y + dy));
+        } else if (tag === 'text') {
+          const ox = typeof (b as any).__origAttrX === 'number' ? (b as any).__origAttrX : parseFloat(el.getAttribute('x') || '0');
+          const oy = typeof (b as any).__origAttrY === 'number' ? (b as any).__origAttrY : parseFloat(el.getAttribute('y') || '0');
+          el.setAttribute('x', String(Math.round((ox + dx) * 10) / 10));
+          el.setAttribute('y', String(Math.round((oy + dy) * 10) / 10));
         } else if (tag === 'line') {
           const x1 = parseFloat(el.getAttribute('x1') || '0') + dx;
           const y1 = parseFloat(el.getAttribute('y1') || '0') + dy;
@@ -1659,6 +2119,11 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
             el.setAttribute('x2', String(x2 + dx));
             el.setAttribute('y2', String(y2 + dy));
           }
+        } else if (tag === 'text') {
+          const origFs = (b as any).__origFontSize || parseFloat(el.getAttribute('font-size') || '28') || 28;
+          const scaleFactor = b.h > 0 ? Math.max(0.25, Math.abs(nh) / b.h) : 1;
+          const newFs = Math.max(8, Math.min(240, Math.round(origFs * scaleFactor)));
+          el.setAttribute('font-size', String(newFs));
         } else if (tag === 'polygon' || tag === 'path') {
           // 用局部 bbox 反推 transform：新 scale = 世界目标宽 / 局部宽（允许负值 → 翻转）
           const L = (b as any).__localBBox as { x: number; y: number; width: number; height: number } | undefined;
@@ -1714,6 +2179,7 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
           } else {
             const origBB = getWorldBBox(selEl);
             (origBB as any).__localBBox = selEl.getBBox();
+            (origBB as any).__origFontSize = parseFloat(selEl.getAttribute('font-size') || '28') || 28;
             (dragStartRef as any).current = {
               x: start.x, y: start.y,
               _mode: handleAttr === 'rotate' ? 'rotate' : 'resize',
@@ -1770,14 +2236,37 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
             }
           }
         }
-        const finalEl = el || lineHit;
+        const finalEl = (el && el.id !== 'editor-canvas-bg' && el.id !== 'editor-grid-rect' ? el : null) || lineHit;
         if (finalEl && finalEl.tagName.toLowerCase() !== 'svg') {
+          if (e.shiftKey) {
+            e.preventDefault();
+            e.stopPropagation();
+            const curList = selectedElsRef.current.filter((item) => item && item.isConnected);
+            if (curList.includes(finalEl)) {
+              const nextList = curList.filter((item) => item !== finalEl);
+              selectedElsRef.current = nextList;
+              selectedElRef.current = nextList[nextList.length - 1] || null;
+            } else {
+              const nextList = [...curList, finalEl];
+              selectedElsRef.current = nextList;
+              selectedElRef.current = finalEl;
+            }
+            drawOverlay(selectedElRef.current);
+            onSelectionChangeRef.current?.();
+            return;
+          }
+
+          const curList = selectedElsRef.current.filter((item) => item && item.isConnected);
+          const isMultiGroupMove = curList.length > 1 && curList.includes(finalEl);
+          if (!isMultiGroupMove) {
+            selectedElsRef.current = [finalEl];
+          }
           selectedElRef.current = finalEl;
           drawOverlay(finalEl);
           onSelectionChangeRef.current?.();
 
-          // line 只能通过手柄操作，不能拖本体
-          if (finalEl.tagName.toLowerCase() === 'line') {
+          // 单选 line 时只能通过端点手柄操作，多选包含 line 时可整体移动
+          if (!isMultiGroupMove && finalEl.tagName.toLowerCase() === 'line') {
             e.stopPropagation();
             return;
           }
@@ -1789,6 +2278,9 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
           (dragStartRef as any).current = {
             x: start.x, y: start.y,
             _mode: 'move',
+            _multiMove: isMultiGroupMove,
+            _lastDx: 0,
+            _lastDy: 0,
             _orig: getBBox(finalEl),
             _origB: bez,
           };
@@ -1797,7 +2289,7 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
           return;
         }
 
-        // 点空白：启动 pan（按住拖动滚动容器）
+        // 点空白：若短时间立即拖拽则进入框选 (marquee)；若按住停顿 180ms 再拖动则进入平移画布 (pan)
         longPressStartRef.current = { x: e.clientX, y: e.clientY, moved: false };
         const _c0 = containerRef.current;
         if (_c0) {
@@ -1823,7 +2315,7 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
       };
       const handleMove = (e: PointerEvent) => {
         if (toolRef.current !== 'select') return;
-        // 未进入拖拽态：若移动 > 5px 则取消长按
+        // 未进入拖拽态：若空白区按下后立即移动 > 5px（未满 180ms 长按），则取消 pan 定时器并进入框选模式 (marquee)
         if (!isDrawingRef.current) {
           if (longPressStartRef.current && longPressTimerRef.current !== null) {
             const st0 = longPressStartRef.current;
@@ -1832,9 +2324,18 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
               st0.moved = true;
               clearTimeout(longPressTimerRef.current);
               longPressTimerRef.current = null;
+              const startSvg = screenToSvg(st0.x, st0.y);
+              if (startSvg) {
+                (dragStartRef as any).current = {
+                  x: startSvg.x,
+                  y: startSvg.y,
+                  _mode: 'marquee',
+                };
+                isDrawingRef.current = true;
+              }
             }
           }
-          return;
+          if (!isDrawingRef.current) return;
         }
         const st = (dragStartRef as any).current;
         if (!st) return;
@@ -1842,6 +2343,19 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
         if (!cur) return;
         const dx = cur.x - st.x;
         const dy = cur.y - st.y;
+        // 2026-11-08 修复：将世界坐标增量转为元素局部坐标增量，防止 transform 导致灵敏度异常
+        let localDx = dx;
+        let localDy = dy;
+        const _selEl = selectedElRef.current;
+        if (_selEl && _selEl.getAttribute('data-bezier') === '1') {
+          const ctm = _selEl.getCTM();
+          if (ctm) {
+            // 正确计算位移向量：只应用逆矩阵的线性变换（缩放/旋转），忽略平移(e, f)
+            const inv = ctm.inverse();
+            localDx = dx * inv.a + dy * inv.c;
+            localDy = dx * inv.b + dy * inv.d;
+          }
+        }
         if (longPressStartRef.current && longPressTimerRef.current !== null) {
           const st0 = longPressStartRef.current;
           const dist = Math.sqrt((e.clientX - st0.x) ** 2 + (e.clientY - st0.y) ** 2);
@@ -1864,15 +2378,54 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
           c0.scrollTop = (st as any)._startScrollTop - dyScreen;
           return;
         }
+        if (st._mode === 'marquee') {
+          const svg = getSvg();
+          if (!svg) return;
+          let mq = svg.querySelector('#draw-marquee-rect') as SVGRectElement | null;
+          if (!mq) {
+            mq = document.createElementNS(ns, 'rect');
+            mq.setAttribute('id', 'draw-marquee-rect');
+            mq.setAttribute('fill', 'rgba(56, 189, 248, 0.12)');
+            mq.setAttribute('stroke', '#38bdf8');
+            mq.setAttribute('stroke-width', '1.5');
+            mq.setAttribute('stroke-dasharray', '5 3');
+            mq.setAttribute('pointer-events', 'none');
+            svg.appendChild(mq);
+          }
+          const rx = Math.min(st.x, cur.x);
+          const ry = Math.min(st.y, cur.y);
+          const rw = Math.abs(cur.x - st.x);
+          const rh = Math.abs(cur.y - st.y);
+          mq.setAttribute('x', String(rx));
+          mq.setAttribute('y', String(ry));
+          mq.setAttribute('width', String(rw));
+          mq.setAttribute('height', String(rh));
+          st._curX = cur.x;
+          st._curY = cur.y;
+          return;
+        }
         if (!selectedElRef.current) return;
         if (st._mode === 'move') {
+          if (st._multiMove && selectedElsRef.current.length > 1) {
+            const stepDx = dx - (st._lastDx || 0);
+            const stepDy = dy - (st._lastDy || 0);
+            st._lastDx = dx;
+            st._lastDy = dy;
+            selectedElsRef.current.forEach((item) => {
+              if (item && item.isConnected) {
+                offsetElementWorld(item, stepDx, stepDy);
+              }
+            });
+            drawOverlay(selectedElRef.current);
+            return;
+          }
           const el = selectedElRef.current;
           if (st._origB && el.getAttribute('data-bezier') === '1') {
             // 贝塞尔曲线：直接改 d 里坐标（不用 transform，保证 overlay 跟随）
             const ob = st._origB;
             const nb: BezierData = {
-              anchors: ob.anchors.map((a: any) => ({ x: a.x + dx, y: a.y + dy })),
-              controls: ob.controls.map((arr: any) => arr.map((c: any) => ({ x: c.x + dx, y: c.y + dy }))),
+              anchors: ob.anchors.map((a: any) => ({ x: a.x + localDx, y: a.y + localDy })),
+              controls: ob.controls.map((arr: any) => arr.map((c: any) => ({ x: c.x + localDx, y: c.y + localDy }))),
             };
             el.setAttribute('d', buildBezierD(nb));
           } else {
@@ -1890,16 +2443,16 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
           if (h.startsWith('anchor-')) {
             const idx = parseInt(h.slice(7), 10);
             if (b.anchors[idx]) {
-              b.anchors[idx].x += dx;
-              b.anchors[idx].y += dy;
+              b.anchors[idx].x += localDx;
+              b.anchors[idx].y += localDy;
             }
           } else if (h.startsWith('ctrl-')) {
             const parts = h.split('-');
             const segIdx = parseInt(parts[1], 10);
             const j = parseInt(parts[2], 10);
             if (b.controls[segIdx] && b.controls[segIdx][j]) {
-              b.controls[segIdx][j].x += dx;
-              b.controls[segIdx][j].y += dy;
+              b.controls[segIdx][j].x += localDx;
+              b.controls[segIdx][j].y += localDy;
             }
           }
           el.setAttribute('d', buildBezierD(b));
@@ -1934,7 +2487,6 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
         const wasEmptyPress = longPressStartRef.current !== null;
         const wasDragged = !!(longPressStartRef.current && longPressStartRef.current.moved);
         const wasPanning = wasEmptyPress && wasDragged;
-        const stAtUp = (dragStartRef as any).current;
         if (longPressTimerRef.current !== null) {
           clearTimeout(longPressTimerRef.current);
           longPressTimerRef.current = null;
@@ -1943,9 +2495,44 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
         const c0 = containerRef.current;
         if (c0) c0.style.cursor = toolRef.current === 'select' ? 'grab' : 'crosshair';
 
+        const st = (dragStartRef as any).current;
+        if (st && st._mode === 'marquee') {
+          isDrawingRef.current = false;
+          (dragStartRef as any).current = null;
+          const svg = getSvg();
+          if (svg) {
+            const mq = svg.querySelector('#draw-marquee-rect');
+            if (mq) mq.remove();
+          }
+          if (typeof st._curX === 'number' && typeof st._curY === 'number') {
+            const rx1 = Math.min(st.x, st._curX);
+            const ry1 = Math.min(st.y, st._curY);
+            const rx2 = Math.max(st.x, st._curX);
+            const ry2 = Math.max(st.y, st._curY);
+            if (rx2 - rx1 > 3 || ry2 - ry1 > 3) {
+              const all = getAllShapes().filter((s) => s.style.display !== 'none');
+              const matched = all.filter((s) => {
+                const wb = getElementWorldBox(s);
+                return wb.x + wb.w >= rx1 && wb.x <= rx2 && wb.y + wb.h >= ry1 && wb.y <= ry2;
+              });
+              selectedElsRef.current = matched;
+              selectedElRef.current = matched[matched.length - 1] || null;
+              drawOverlay(selectedElRef.current);
+              onSelectionChangeRef.current?.();
+              return;
+            }
+          }
+        }
+
         // 空白区短按（未拖动）→ 取消选中
-        if (wasEmptyPress && !wasPanning && toolRef.current === 'select' && selectedElRef.current) {
+        if (
+          wasEmptyPress &&
+          !wasPanning &&
+          toolRef.current === 'select' &&
+          (selectedElRef.current || selectedElsRef.current.length > 0)
+        ) {
           selectedElRef.current = null;
+          selectedElsRef.current = [];
           const svg = getSvg();
           if (svg) {
             const ov = svg.querySelector('#' + OVERLAY_ID);
@@ -1956,7 +2543,6 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
         }
 
         if (!isDrawingRef.current || toolRef.current !== 'select') return;
-        const st = (dragStartRef as any).current;
         isDrawingRef.current = false;
         (dragStartRef as any).current = null;
         if (st && st._mode === 'pan') {
@@ -1977,7 +2563,7 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
       };
     }, []);
 
-    // ============ 双击曲线插入锚点（手动检测，绕过浏览器 dblclick 被 preventDefault 拦截） ============
+    // ============ 双击文字编辑 / 双击曲线插入锚点（手动检测，绕过浏览器 dblclick 被 preventDefault 拦截） ============
     useEffect(() => {
       const c = containerRef.current;
       if (!c) return;
@@ -1992,6 +2578,27 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
         const isDouble = (dt < 500) && dx < 20 && dy < 20;
         lastTime = now; lastX = e.clientX; lastY = e.clientY;
         if (!isDouble) return;
+
+        // 双击 <text> 元素：快速弹窗修改文字内容
+        const target = e.target as Element | null;
+        const textEl = target?.closest('text') as SVGTextElement | null;
+        if (textEl) {
+          e.preventDefault();
+          e.stopPropagation();
+          const curVal = textEl.textContent || '';
+          const nextVal = window.prompt('编辑画布文字内容：', curVal);
+          if (nextVal !== null && nextVal.trim() !== '') {
+            textEl.textContent = nextVal;
+            selectedElRef.current = textEl as unknown as SVGGraphicsElement;
+            selectedElsRef.current = [textEl as unknown as SVGGraphicsElement];
+            drawOverlayRef.current?.(textEl as unknown as SVGGraphicsElement);
+            pushLayersRef.current();
+            onSelectionChangeRef.current?.();
+            onShapeModifiedRef.current?.();
+          }
+          return;
+        }
+
         const pt = screenToSvg(e.clientX, e.clientY);
         if (!pt) return;
         const svg = getSvg();
@@ -2030,6 +2637,7 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
         const nb = splitBezierAt(parseBezier(_bestEl.getAttribute('d') || '')!, bestSeg, bestT);
         _bestEl.setAttribute('d', buildBezierD(nb));
         selectedElRef.current = _bestEl;
+        selectedElsRef.current = [_bestEl];
         drawOverlayRef.current?.(bestEl);
         onSelectionChangeRef.current?.();
         onShapeModifiedRef.current?.();
@@ -2047,10 +2655,10 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
         if (toolRef.current !== 'select') return;
 
         if (e.key === 'Escape') {
-          const el = selectedElRef.current;
-          if (!el) return;
+          if (!selectedElRef.current && selectedElsRef.current.length === 0) return;
           e.preventDefault();
           selectedElRef.current = null;
+          selectedElsRef.current = [];
           const svg = getSvg();
           if (svg) {
             const ov = svg.querySelector('#' + OVERLAY_ID);
@@ -2061,11 +2669,23 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
         }
 
         if (e.key === 'Delete' || e.key === 'Backspace') {
-          const el = selectedElRef.current;
-          if (!el) return;
+          const targets =
+            selectedElsRef.current.length > 0
+              ? selectedElsRef.current.slice()
+              : selectedElRef.current
+                ? [selectedElRef.current]
+                : [];
+          if (targets.length === 0) return;
           e.preventDefault();
-          el.remove();
+          targets.forEach((el) => {
+            try {
+              el.remove();
+            } catch {
+              /* ignore */
+            }
+          });
           selectedElRef.current = null;
+          selectedElsRef.current = [];
           const svg = getSvg();
           if (svg) {
             const ov = svg.querySelector('#' + OVERLAY_ID);
@@ -2107,12 +2727,13 @@ export const DrawCanvas = forwardRef<DrawCanvasHandle, Props>(
 
     const toolLabel = (): string => {
       switch (tool) {
-        case 'select': return '选择模式 · 点元素后拖动本体移动，拖 8 个手柄改尺寸';
+        case 'select': return '选择模式 · 点选/框选/Shift多选，拖动移动，支持顶部对齐与分布';
         case 'circle': return '拖动鼠标画圆';
         case 'rect': return '拖动鼠标画矩形';
         case 'line': return '拖动鼠标画线';
         case 'polygon': return '拖动鼠标画六边形';
         case 'pencil': return '按住鼠标自由绘制';
+        case 'text': return '文字工具 · 在画布任意位置点击添加文字，右侧面板或双击修改内容与字号';
         // 【修复 2026-10-12 根因】之前没有 'shape' case → 返回 '' 空字符串
         // → 顶部提示行高度变化 → 画布整体上移 → 坐标偏移
         case 'shape': return '拖动鼠标绘制形状';

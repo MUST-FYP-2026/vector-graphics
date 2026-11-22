@@ -8,6 +8,7 @@ import com.svgplatform.modules.community.entity.PostFile;
 import com.svgplatform.modules.community.entity.Tag;
 import com.svgplatform.modules.user.entity.User;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -36,6 +37,7 @@ public final class PostConverter {
         resp.setDescription(post.getDescription());
         resp.setCoverUrl(post.getCoverUrl());
         resp.setUserId(post.getUserId());
+        resp.setForkFromPostId(post.getForkFromPostId());
         if (author != null) {
             resp.setUsername(author.getUsername());
             resp.setUserAvatar(author.getAvatarUrl());
@@ -46,7 +48,7 @@ public final class PostConverter {
         resp.setViewCount(post.getViewCount());
         resp.setDownloadCount(post.getDownloadCount());
         resp.setCreatedAt(post.getCreatedAt());
-        resp.setTags(tags == null ? List.of() : tags.stream().map(PostConverter::toTagResponse).toList());
+        resp.setTags(tags == null ? new ArrayList<>() : new ArrayList<>(tags.stream().map(PostConverter::toTagResponse).toList()));
         return resp;
     }
 

@@ -170,9 +170,10 @@ public class StorageCleanupService {
         for (Post p : postMapper.selectList(null)) {
             addIfNotBlank(refs, p.getCoverUrl());
         }
-        // post_files.url（快照字段）
+        // post_files.url & thumbnail_url（快照字段）
         for (PostFile pf : postFileMapper.selectList(null)) {
             addIfNotBlank(refs, pf.getUrl());
+            addIfNotBlank(refs, pf.getThumbnailUrl());
         }
         // users.avatar_url
         for (User u : userMapper.selectList(null)) {

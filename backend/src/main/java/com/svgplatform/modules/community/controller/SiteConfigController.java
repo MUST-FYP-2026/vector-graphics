@@ -4,6 +4,8 @@ import com.svgplatform.common.response.ApiResponse;
 import com.svgplatform.modules.community.dto.AnnouncementResponse;
 import com.svgplatform.modules.community.service.SiteConfigService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.web.bind.annotation.*;
 
 /**
@@ -19,6 +21,7 @@ public class SiteConfigController {
     private final SiteConfigService siteConfigService;
 
     /** 读公告（公开） */
+    @Cacheable(value = "site_config")
     @GetMapping("/announcement")
     public ApiResponse<AnnouncementResponse> getAnnouncement() {
         return ApiResponse.success(siteConfigService.getAnnouncement());

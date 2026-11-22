@@ -35,7 +35,8 @@ class Settings(BaseSettings):
     refine_batch_size: int = 64
     ckpt_dir: str = "weights"
     hf_repo_id: str = "JTUplayer/SuperSVG"
-    # 单张图推理超时上限（秒）。高精细档（path_num=5000 + optimize_iter=100）耗时可达 30 分钟以上
+    # 单张图推理超时上限（秒）。高精细档（path_num=5000 + optimize_iter=100）耗时可达 30 分钟以上；
+    # 实际子进程会按参数动态估算超时（见 _estimate_timeout），此处仅为安全上限
     infer_timeout_s: int = 3600
 
     # ---- 速度 / 质量限制项 ----

@@ -31,6 +31,7 @@ public class AdminCommentService {
     private final CommentMapper commentMapper;
     private final PostMapper postMapper;
     private final UserMapper userMapper;
+    private final AdminAuditLogService auditLogService;
 
     public PageResponse<AdminCommentResponse> list(String keyword, String status, int page, int size) {
         int p = Math.max(1, page);
@@ -89,7 +90,7 @@ public class AdminCommentService {
     }
 
     @Transactional
-    @CacheEvict(value = CacheNames.STATS_OVERVIEW, allEntries = true)
+    @CacheEvict(value = { CacheNames.POST_LIST, CacheNames.POST_DETAIL, CacheNames.STATS_OVERVIEW }, allEntries = true)
     public void updateStatus(Long commentId, String newStatus) {
         if (!Arrays.asList("normal", "hidden").contains(newStatus)) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "状态只能是 normal / hidden");
@@ -98,22 +99,49 @@ public class AdminCommentService {
         if (comment == null) throw new BusinessException(ErrorCode.NOT_FOUND, "评论不存在");
         comment.setStatus(newStatus);
         commentMapper.updateById(comment);
+
+        String snippet = comment.getContent() != null && comment.getContent().length() > 36
+                ? comment.getContent().substring(0, 36) + "..."
+                : comment.getContent();
+        boolean isHide = "hidden".equals(newStatus);
+        auditLogService.record(
+                "COMMENT",
+                isHide ? "COMMENT_HIDE" : "COMMENT_RESTORE",
+                "COMMENT",
+                commentId,
+                "评论 #" + commentId + "「" + snippet + "」",
+                (isHide ? "隐藏违规评论" : "恢复显示评论") + "（所属作品 #" + comment.getPostId() + "）"
+        );
     }
 
     /** 真删除 */
     @Transactional
-    @CacheEvict(value = CacheNames.STATS_OVERVIEW, allEntries = true)
+    @CacheEvict(value = { CacheNames.POST_LIST, CacheNames.POST_DETAIL, CacheNames.STATS_OVERVIEW }, allEntries = true)
     public void delete(Long commentId) {
         Comment comment = commentMapper.selectById(commentId);
         if (comment == null) throw new BusinessException(ErrorCode.NOT_FOUND, "评论不存在");
 
+        Long postId = comment.getPostId();
+        String snippet = comment.getContent() != null && comment.getContent().length() > 36
+                ? comment.getContent().substring(0, 36) + "..."
+                : comment.getContent();
+
         // 帖子评论数 -1
         postMapper.update(null,
                 new LambdaUpdateWrapper<Post>()
-                        .eq(Post::getId, comment.getPostId())
+                        .eq(Post::getId, postId)
                         .setSql("comment_count = GREATEST(comment_count - 1, 0)"));
 
         commentMapper.deleteById(commentId);
         log.info("管理员真删除评论 {}", commentId);
+
+        auditLogService.record(
+                "COMMENT",
+                "COMMENT_DELETE",
+                "COMMENT",
+                commentId,
+                "评论 #" + commentId + "「" + snippet + "」",
+                "永久删除评论并扣减作品 #" + postId + " 评论计数"
+        );
     }
 }

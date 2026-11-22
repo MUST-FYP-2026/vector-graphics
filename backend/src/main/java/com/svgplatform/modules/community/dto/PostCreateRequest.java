@@ -31,4 +31,7 @@ public class PostCreateRequest implements Serializable {
     /** 标签名列表，选填，最多 5 个 */
     @Size(max = 5, message = "最多 5 个标签")
     private List<String> tags;
+
+    /** 二次创作来源作品 ID，选填 */
+    private Long forkFromPostId;
 }

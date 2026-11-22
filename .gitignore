@@ -97,6 +97,8 @@ setup-*.js
 *.bak4
 *.bak5
 *.broken
+# 本地大字体缓存
+frontend/public/fonts/
 /package-lock.json
 
 # 数据库备份

@@ -44,4 +44,10 @@ public class PostDetailResponse implements Serializable {
 
     /** 当前登录用户是否是作者 */
     private Boolean mine;
+
+    /** 二次创作来源作品 ID（若有） */
+    private Long forkFromPostId;
+
+    /** 二次创作来源作品信息（若有） */
+    private ForkPostInfo forkFromPost;
 }

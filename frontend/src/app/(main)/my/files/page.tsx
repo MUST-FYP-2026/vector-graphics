@@ -80,7 +80,7 @@ export default function MyFilesPage() {
   const [files, setFiles] = useState<FileItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [cardWidth, setCardWidth] = useState(260);
+  const [cardWidth, setCardWidth] = useState(240);
   const [viewerSrc, setViewerSrc] = useState<string | null>(null);
   const [viewerDownload, setViewerDownload] = useState<string | undefined>();
   const [selectMode, setSelectMode] = useState(false);
@@ -394,8 +394,7 @@ export default function MyFilesPage() {
             <div className="flex items-center gap-3 flex-wrap">
               <div className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/5 border border-white/10">
                 <ZoomOut className="w-4 h-4 text-[#f2f2f2]/40" />
-                <input
-                  type="range"
+                <input type="range"
                   min={180}
                   max={420}
                   step={20}
@@ -821,7 +820,7 @@ function NewConvFilePicker({
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
+            <div className="grid gap-3 grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
               {files.map((f) => {
                 const src = f.thumbnailUrl || f.originalUrl;
                 return (
@@ -836,7 +835,7 @@ function NewConvFilePicker({
                           src={assetUrl(src)}
                           alt={f.name}
                           loading="lazy"
-                          className="w-full h-full object-contain p-2"
+                          className="w-full h-full object-contain p-4"
                         />
                       ) : (
                         <FileImage className="w-8 h-8 text-white/20" />
@@ -907,7 +906,7 @@ const FileCard = memo(function FileCard({
 
   return (
     <div className={`glass-card transition-all ${isSelected ? 'ring-2 ring-[#f9cf00]' : ''}`}>
-      <div className="relative aspect-square bg-white/5 border-b border-white/5 overflow-hidden group rounded-t-2xl">
+      <div className="relative aspect-square bg-black/20 border-b border-white/5 overflow-hidden group rounded-t-2xl p-4">
         <ThumbnailImage
           src={imgSrc}
           alt={file.name}

@@ -37,6 +37,8 @@ public class CommentService {
     private final CommentMapper commentMapper;
     private final PostMapper postMapper;
     private final UserMapper userMapper;
+    private final com.svgplatform.modules.notification.service.NotificationService notificationService;
+    private final com.svgplatform.common.service.SensitiveWordService sensitiveWordService;
 
     /**
      * 发表评论。
@@ -47,7 +49,7 @@ public class CommentService {
      * @return 新建的评论（含作者信息）
      */
     @Transactional
-    @CacheEvict(value = { CacheNames.POST_LIST, CacheNames.POST_DETAIL, "ranking" }, allEntries = true)
+    @CacheEvict(value = { "posts", CacheNames.POST_LIST, CacheNames.POST_DETAIL, "ranking" }, allEntries = true)
     public CommentResponse create(Long currentUserId, Long postId, CommentCreateRequest req) {
         Post post = postMapper.selectById(postId);
         if (post == null || !"normal".equals(post.getStatus())) {
@@ -55,8 +57,9 @@ public class CommentService {
         }
 
         // 回复场景：校验父评论是否存在且属于同一作品
+        Comment parent = null;
         if (req.getParentId() != null) {
-            Comment parent = commentMapper.selectById(req.getParentId());
+            parent = commentMapper.selectById(req.getParentId());
             if (parent == null || !"normal".equals(parent.getStatus())
                     || !parent.getPostId().equals(postId)) {
                 throw new BusinessException(ErrorCode.BAD_REQUEST, "父评论不存在");
@@ -67,11 +70,13 @@ public class CommentService {
             }
         }
 
+        String cleanContent = sensitiveWordService.validateAndClean(req.getContent().trim(), "评论内容");
+
         Comment c = new Comment();
         c.setPostId(postId);
         c.setUserId(currentUserId);
         c.setParentId(req.getParentId());
-        c.setContent(req.getContent().trim());
+        c.setContent(cleanContent);
         c.setStatus("normal");
         commentMapper.insert(c);
 
@@ -81,6 +86,27 @@ public class CommentService {
                         .eq(Post::getId, postId)
                         .setSql("comment_count = comment_count + 1"));
 
+        // 发送通知
+        if (parent != null) {
+            notificationService.sendNotification(
+                    parent.getUserId(),
+                    currentUserId,
+                    "COMMENT",
+                    "收到了新的回复",
+                    "回复了你：" + c.getContent(),
+                    "POST",
+                    postId);
+        } else {
+            notificationService.sendNotification(
+                    post.getUserId(),
+                    currentUserId,
+                    "COMMENT",
+                    "作品收到了新评论",
+                    "评论了你的作品《" + post.getTitle() + "》：" + c.getContent(),
+                    "POST",
+                    postId);
+        }
+
         return toResponse(c, userMapper.selectById(currentUserId), currentUserId, List.of());
     }
 
@@ -88,7 +114,7 @@ public class CommentService {
      * 删除评论。仅作者本人可删。
      */
     @Transactional
-    @CacheEvict(value = { CacheNames.POST_LIST, CacheNames.POST_DETAIL, "ranking" }, allEntries = true)
+    @CacheEvict(value = { "posts", CacheNames.POST_LIST, CacheNames.POST_DETAIL, "ranking" }, allEntries = true)
     public void delete(Long currentUserId, Long commentId) {
         Comment c = commentMapper.selectById(commentId);
         if (c == null || !"normal".equals(c.getStatus())) {

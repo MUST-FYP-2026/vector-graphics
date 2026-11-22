@@ -28,7 +28,6 @@ interface Ripple {
   x: number;
   y: number;
   startTime: number;
-  /** 强度倍率（多层波纹递减） */
   strength: number;
 }
 
@@ -38,18 +37,19 @@ const APPEAR_DURATION = 800;
 const SCATTER_DURATION = 1800;
 const REGATHER_DURATION = 3200;
 
-// 鼠标排斥（加强）
+// 安全边距（防止粒子在边缘重叠成雪花）
+const EDGE_PADDING = 30; 
+
+// 鼠标排斥
 const MOUSE_RADIUS = 150;
 const MOUSE_FORCE = 7.0;
 
-// 涟漪（加强，无光圈）
+// 涟漪
 const RIPPLE_DURATION = 1400;
 const RIPPLE_MAX_RADIUS = 650;
 const RIPPLE_BAND = 45;
 const RIPPLE_FORCE = 15;
-/** 一次点击产生的涟漪层数 */
 const RIPPLE_LAYERS = 4;
-/** 每层之间的延迟（毫秒） */
 const RIPPLE_LAYER_DELAY = 180;
 
 // 粒子互相排斥
@@ -59,10 +59,15 @@ const PARTICLE_INTERACT_FORCE = 0.9;
 // 空间网格
 const CELL_SIZE = 20;
 
+// 最大粒子数（防止某些复杂图片生成上万个点导致卡顿）
+const MAX_PARTICLES = 2500;
+
 export function ParticleProgress({ imageUrl, progress, onRegatherComplete }: ParticleProgressProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const progressRef = useRef(progress);
   progressRef.current = progress;
+  const onRegatherCompleteRef = useRef(onRegatherComplete);
+  onRegatherCompleteRef.current = onRegatherComplete;
 
   useEffect(() => {
     if (!imageUrl || !canvasRef.current) return;
@@ -82,10 +87,12 @@ export function ParticleProgress({ imageUrl, progress, onRegatherComplete }: Par
     let stageStart = performance.now();
     let rafId = 0;
     let cancelled = false;
+    let isRegatherComplete = false;
     let mouseX = -9999;
     let mouseY = -9999;
 
     const ctx = canvas.getContext('2d')!;
+    ctx.imageSmoothingEnabled = false; // 渲染更锐利，减少性能消耗
 
     const img = new Image();
     img.crossOrigin = 'anonymous';
@@ -94,6 +101,8 @@ export function ParticleProgress({ imageUrl, progress, onRegatherComplete }: Par
       const ratio = Math.min(MAX / img.width, MAX / img.height, 1);
       const imgW = Math.floor(img.width * ratio);
       const imgH = Math.floor(img.height * ratio);
+      
+      // 居中偏移
       const offsetX = Math.floor((W - imgW) / 2);
       const offsetY = Math.floor((H - imgH) / 2);
 
@@ -104,18 +113,23 @@ export function ParticleProgress({ imageUrl, progress, onRegatherComplete }: Par
       tmpCtx.drawImage(img, 0, 0, imgW, imgH);
       const data = tmpCtx.getImageData(0, 0, imgW, imgH).data;
 
-      const step = 4;
+      // 动态计算 step，确保总数不超过 MAX_PARTICLES
+      let step = 4;
+      while ((imgW / step) * (imgH / step) > MAX_PARTICLES) {
+        step++;
+      }
+
       const list: Particle[] = [];
       for (let y = 0; y < imgH; y += step) {
         for (let x = 0; x < imgW; x += step) {
           const i = (y * imgW + x) * 4;
           if (data[i + 3] > 128) {
-            // 目标位置（回归点）
             const tx = offsetX + x;
             const ty = offsetY + y;
-            // 初始位置加随机扰动，让粒子散布更开
-            const jx = tx + (Math.random() - 0.5) * 6;
-            const jy = ty + (Math.random() - 0.5) * 6;
+            // 初始位置加微扰
+            const jx = tx + (Math.random() - 0.5) * 4;
+            const jy = ty + (Math.random() - 0.5) * 4;
+            
             list.push({
               tx, ty, rx: tx, ry: ty, ox: tx, oy: ty,
               x: jx, y: jy, vx: 0, vy: 0, pushX: 0, pushY: 0,
@@ -150,13 +164,11 @@ export function ParticleProgress({ imageUrl, progress, onRegatherComplete }: Par
       const r = canvas.getBoundingClientRect();
       const cx = e.clientX - r.left;
       const cy = e.clientY - r.top;
-      // 一次点击推入多层波纹，时间错开，形成水波叠加
       for (let i = 0; i < RIPPLE_LAYERS; i++) {
         ripples.push({
           x: cx,
           y: cy,
           startTime: performance.now() + i * RIPPLE_LAYER_DELAY,
-          // 逐层递减：第 1 层 1.0，第 2 层 0.7，第 3 层 0.5，第 4 层 0.35
           strength: Math.pow(0.7, i),
         });
       }
@@ -166,7 +178,7 @@ export function ParticleProgress({ imageUrl, progress, onRegatherComplete }: Par
     canvas.addEventListener('mouseleave', handleMouseLeave);
     canvas.addEventListener('click', handleClick);
 
-    // 空间哈希网格（复用 Map，避免每帧创建）
+    // 空间哈希网格
     const grid: Map<number, number[]> = new Map();
     const cellKey = (cx: number, cy: number) => cy * 100000 + cx;
 
@@ -186,7 +198,6 @@ export function ParticleProgress({ imageUrl, progress, onRegatherComplete }: Par
       }
     };
 
-    // 粒子互相排斥
     const applyParticleInteractions = () => {
       const R = PARTICLE_INTERACT_RADIUS;
       const R2 = R * R;
@@ -261,13 +272,19 @@ export function ParticleProgress({ imageUrl, progress, onRegatherComplete }: Par
           for (const p of particles) {
             p.ox += p.vx * 0.4;
             p.oy += p.vy * 0.4;
-            if (p.ox < 2) { p.ox = 2; p.vx = Math.abs(p.vx); }
-            if (p.ox > W - 2) { p.ox = W - 2; p.vx = -Math.abs(p.vx); }
-            if (p.oy < 2) { p.oy = 2; p.vy = Math.abs(p.vy); }
-            if (p.oy > H - 2) { p.oy = H - 2; p.vy = -Math.abs(p.vy); }
+            
+            // 边界反弹（使用安全边距，防止边缘重叠）
+            const minX = EDGE_PADDING;
+            const maxX = W - EDGE_PADDING;
+            const minY = EDGE_PADDING;
+            const maxY = H - EDGE_PADDING;
+
+            if (p.ox < minX) { p.ox = minX; p.vx = Math.abs(p.vx); }
+            if (p.ox > maxX) { p.ox = maxX; p.vx = -Math.abs(p.vx); }
+            if (p.oy < minY) { p.oy = minY; p.vy = Math.abs(p.vy); }
+            if (p.oy > maxY) { p.oy = maxY; p.vy = -Math.abs(p.vy); }
           }
 
-          // 鼠标排斥（平方衰减，更有冲击感）
           if (mouseX > 0 && mouseY > 0) {
             for (const p of particles) {
               const dx = p.ox + p.pushX - mouseX;
@@ -282,11 +299,8 @@ export function ParticleProgress({ imageUrl, progress, onRegatherComplete }: Par
             }
           }
 
-          // 涟漪
-          // 保留：还没开始（未来）或还没结束的
           ripples = ripples.filter((r) => now < r.startTime || (now - r.startTime) / RIPPLE_DURATION < 1);
           for (const r of ripples) {
-            // 跳过还没到时间的波纹（多层延迟）
             if (now < r.startTime) continue;
             const t = (now - r.startTime) / RIPPLE_DURATION;
             const waveRadius = t * RIPPLE_MAX_RADIUS;
@@ -307,17 +321,22 @@ export function ParticleProgress({ imageUrl, progress, onRegatherComplete }: Par
             }
           }
 
-          // 应用阻尼
+          // 阻尼：如果已经很小了，直接清零，减少互斥计算的负担
+          let hasMotion = false;
           for (const p of particles) {
             p.pushX *= 0.9;
             p.pushY *= 0.9;
+            if (Math.abs(p.pushX) > 0.05 || Math.abs(p.pushY) > 0.05) {
+              hasMotion = true;
+            }
           }
 
-          // 构建网格 + 粒子互斥
-          buildGrid();
-          applyParticleInteractions();
+          // 当粒子处于剧烈运动时才计算空间网格和互斥
+          if (hasMotion || mouseX > 0) {
+            buildGrid();
+            applyParticleInteractions();
+          }
 
-          // 位置更新
           for (const p of particles) {
             p.x = p.ox + p.pushX;
             p.y = p.oy + p.pushY;
@@ -342,15 +361,32 @@ export function ParticleProgress({ imageUrl, progress, onRegatherComplete }: Par
             p.x = p.rx + (p.tx - p.rx) * ease;
             p.y = p.ry + (p.ty - p.ry) * ease;
           }
+          
+          if (t >= 1) {
+            isRegatherComplete = true; // 不要直接 return，标记为已完成
+          }
           break;
         }
       }
 
-      // 绘制粒子
+      // 优化渲染：批量绘制相同颜色的粒子
+      let currentColor = '';
+      ctx.beginPath();
       for (const p of particles) {
-        ctx.fillStyle = p.color;
-        ctx.fillRect(p.x | 0, p.y | 0, 2, 2);
+        if (p.color !== currentColor) {
+          if (currentColor !== '') ctx.fill();
+          ctx.fillStyle = p.color;
+          currentColor = p.color;
+          ctx.beginPath();
+        }
+        ctx.rect(p.x | 0, p.y | 0, 1.5, 1.5); // 从 2x2 降到 1.5x1.5，减少边缘发光
       }
+      ctx.fill(); // 绘制最后一批
+
+      if (stage === 'regather' && isRegatherComplete) {
+              if (onRegatherCompleteRef.current) onRegatherCompleteRef.current();
+              return; // 停止 requestAnimationFrame
+            }
 
       rafId = requestAnimationFrame(render);
     };
@@ -381,9 +417,11 @@ export function ParticleProgress({ imageUrl, progress, onRegatherComplete }: Par
   );
 }
 
+// 边界限制：增加 safety padding
 function clampToCanvas(p: Particle, W: number, H: number) {
-  if (p.x < 2) p.x = 2;
-  if (p.x > W - 2) p.x = W - 2;
-  if (p.y < 2) p.y = 2;
-  if (p.y > H - 2) p.y = H - 2;
+  const PADDING = EDGE_PADDING;
+  if (p.x < PADDING) p.x = PADDING;
+  if (p.x > W - PADDING) p.x = W - PADDING;
+  if (p.y < PADDING) p.y = PADDING;
+  if (p.y > H - PADDING) p.y = H - PADDING;
 }

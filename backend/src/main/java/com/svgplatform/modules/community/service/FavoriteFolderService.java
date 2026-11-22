@@ -19,6 +19,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -41,7 +42,7 @@ public class FavoriteFolderService {
                 new LambdaQueryWrapper<FavoriteFolder>()
                         .eq(FavoriteFolder::getUserId, userId)
                         .orderByDesc(FavoriteFolder::getCreatedAt));
-        return folders.stream().map(this::toResponse).toList();
+        return new ArrayList<>(folders.stream().map(this::toResponse).toList());
     }
 
     /**

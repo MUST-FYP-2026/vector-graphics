@@ -25,6 +25,9 @@ public class Post implements Serializable {
     /** 发布者用户 ID */
     private Long userId;
 
+    /** 来源作品 ID（二次创作/Fork），可选 */
+    private Long forkFromPostId;
+
     /** 标题 */
     private String title;
 

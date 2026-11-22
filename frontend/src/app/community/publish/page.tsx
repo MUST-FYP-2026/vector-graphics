@@ -1,17 +1,18 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useEffect, useState, Suspense } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { Header } from '@/components/layout/header';
 import { useAuthStore } from '@/stores/auth-store';
+import { useCommunityRefresh } from '@/stores/community-refresh-store';
 import { getMyFiles } from '@/lib/api/files';
 import { createPost } from '@/lib/api/community';
 import { assetUrl } from '@/lib/api/client';
 import type { FileItem } from '@/types/api';
 import {
   Loader2, Check, X, ImageOff, ArrowLeft, Plus,
-  Hash, AlertCircle,
+  Hash, AlertCircle, GitFork,
 } from 'lucide-react';
 
 /** 预设标签 —— 用户也可以输入自定义 */
@@ -27,11 +28,34 @@ const MAX_TITLE = 100;
 const MAX_DESC = 2000;
 
 export default function PublishPage() {
+  return (
+    <Suspense
+      fallback={
+        <>
+          <Header />
+          <main className="min-h-screen flex items-center justify-center text-[#f2f2f2]/50">
+            <Loader2 className="w-5 h-5 animate-spin" />
+          </main>
+        </>
+      }
+    >
+      <PublishContent />
+    </Suspense>
+  );
+}
+
+function PublishContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const urlFileId = searchParams.get('fileId');
+  const urlTitle = searchParams.get('title');
+  const urlForkPostId = searchParams.get('forkPostId');
+  const urlForkTitle = searchParams.get('forkTitle');
+
   const token = useAuthStore((s) => s.token);
   const hydrated = useAuthStore((s) => s.hydrated);
 
-  const [title, setTitle] = useState('');
+  const [title, setTitle] = useState(urlTitle || '');
   const [description, setDescription] = useState('');
   const [selectedFileIds, setSelectedFileIds] = useState<number[]>([]);
   const [tags, setTags] = useState<string[]>([]);
@@ -46,19 +70,30 @@ export default function PublishPage() {
   useEffect(() => {
     if (!hydrated) return;
     if (!token) {
-      router.replace('/login?redirect=/community/publish');
+      const redirectUrl = urlFileId
+        ? `/community/publish?fileId=${urlFileId}${urlTitle ? `&title=${encodeURIComponent(urlTitle)}` : ''}`
+        : '/community/publish';
+      router.replace(`/login?redirect=${encodeURIComponent(redirectUrl)}`);
     }
-  }, [hydrated, token, router]);
+  }, [hydrated, token, router, urlFileId, urlTitle]);
 
   // 加载我的文件
   useEffect(() => {
     if (!token) return;
     setLoadingFiles(true);
     getMyFiles()
-      .then(setFiles)
+      .then((data) => {
+        setFiles(data);
+        if (urlFileId) {
+          const parsedId = Number(urlFileId);
+          if (!isNaN(parsedId) && data.some((f) => f.id === parsedId)) {
+            setSelectedFileIds((prev) => (prev.includes(parsedId) ? prev : [...prev, parsedId]));
+          }
+        }
+      })
       .catch((err) => setError(err instanceof Error ? err.message : '加载文件失败'))
       .finally(() => setLoadingFiles(false));
-  }, [token]);
+  }, [token, urlFileId]);
 
   // 切换文件选中
   const toggleFile = (id: number) => {
@@ -107,8 +142,12 @@ export default function PublishPage() {
         description: description.trim() || undefined,
         fileIds: selectedFileIds,
         tags: tags.length > 0 ? tags : undefined,
+        forkFromPostId: urlForkPostId ? Number(urlForkPostId) : undefined,
       });
-      router.push('/community?toast=' + encodeURIComponent('发布成功') + '&refresh=1');
+      // 触发全局刷新信号
+      useCommunityRefresh.getState().bump();
+      // 跳转到公开作品页
+      router.push('/community');
     } catch (err) {
       setError(err instanceof Error ? err.message : '发布失败');
       setSubmitting(false);
@@ -153,6 +192,16 @@ export default function PublishPage() {
             <div className="flex items-start gap-2 px-4 py-3 rounded-lg bg-red-500/10 border border-red-500/20 text-sm text-red-400 mb-6">
               <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
               <span>{error}</span>
+            </div>
+          )}
+
+          {/* 二次创作关联横幅 */}
+          {urlForkPostId && (
+            <div className="flex items-center gap-2.5 px-4 py-3 mb-6 rounded-2xl bg-purple-500/10 border border-purple-500/30 text-xs text-purple-200">
+              <GitFork className="w-4 h-4 text-purple-400 shrink-0" />
+              <span>
+                本次发布已关联<strong>二次创作</strong>（原作品 ID: #{urlForkPostId}{urlForkTitle ? `《${urlForkTitle}》` : ''}）。发布后作品详情页将自动标注原作者出处并向其发送二次创作站内通知。
+              </span>
             </div>
           )}
 
@@ -222,7 +271,7 @@ export default function PublishPage() {
                 </Link>
               </div>
             ) : (
-              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-3">
+              <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-5 lg:grid-cols-6 gap-3">
                 {files.map((f) => {
                   const selected = selectedFileIds.includes(f.id);
                   const thumb = f.thumbnailUrl ? assetUrl(f.thumbnailUrl) : (f.svgUrl ? assetUrl(f.svgUrl) : assetUrl(f.originalUrl));
@@ -232,7 +281,7 @@ export default function PublishPage() {
                       key={f.id}
                       type="button"
                       onClick={() => toggleFile(f.id)}
-                      className={`relative aspect-square rounded-lg overflow-hidden border-2 transition-all ${
+                      className={`relative aspect-square rounded-lg overflow-hidden border-2 transition-all active:scale-95 ${
                         selected
                           ? 'border-[#f9cf00] ring-2 ring-[#f9cf00]/30'
                           : 'border-white/10 hover:border-white/30'

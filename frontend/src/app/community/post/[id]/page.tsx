@@ -11,12 +11,15 @@ import { SaveNameDialog } from '@/components/save-name-dialog';
 import { RatingModal } from '@/components/community/rating-modal';
 import { RatingDistributionModal } from '@/components/community/rating-distribution-modal';
 import { TagEditorModal } from '@/components/community/tag-editor-modal';
+import { ReportModal } from '@/components/community/report-modal';
+import { SharePostModal } from '@/components/community/share-modal';
 import {
   getPostDetail, deletePost, viewPost,
   likePost, unlikePost, favoritePost, unfavoritePost,
   listComments, createComment, deleteComment,
   listFavoriteFolders, createFavoriteFolder,
   listRatings, getRatingStats, submitRating, deleteMyRating, downloadPost,
+  followUser, unfollowUser, getFollowStatus,
 } from '@/lib/api/community';
 import { assetUrl } from '@/lib/api/client';
 import { adminUpdateCommentStatus, adminDeleteComment, adminUpdateUserStatus, adminAddPostTag, adminRemovePostTag } from '@/lib/api/admin';
@@ -25,13 +28,14 @@ import { toast } from '@/lib/toast-store';
 import { confirm } from '@/lib/confirm-store';
 import type {
   PostDetail, CommentItem, FavoriteFolder,
-  Rating, RatingStats,
+  Rating, RatingStats, FollowStatusResponse,
 } from '@/types/api';
 import {
   Loader2, ArrowLeft, Eye, Heart, Star, MessageCircle,
   Trash2, ImageOff, AlertCircle, ChevronLeft, ChevronRight,
   Send, CornerDownRight, X, FolderPlus, Download, Share2,
   ThumbsUp, CheckCircle2, XCircle, MinusCircle, Info, Images, Plus,
+  GitFork, Palette, Edit3, Sparkles, Flag, UserPlus, UserCheck,
 } from 'lucide-react';
 import { getStatsOverview } from '@/lib/api/stats';
 import type { StatsOverview } from '@/types/api';
@@ -69,6 +73,30 @@ export default function PostDetailPage() {
   const [showNameDialog, setShowNameDialog] = useState(false);
   /** 待下载的资源（弹窗确认后再真正下载） */
   const [pendingDownload, setPendingDownload] = useState<{ url: string; name: string } | null>(null);
+
+  // ==================== 二次创作 Fork ====================
+  const [showForkModal, setShowForkModal] = useState(false);
+  const [forkTargetUrl, setForkTargetUrl] = useState('');
+  const [showShareModal, setShowShareModal] = useState(false);
+
+  // ==================== 创作者关注状态 ====================
+  const [followStatus, setFollowStatus] = useState<FollowStatusResponse | null>(null);
+  const [followLoading, setFollowLoading] = useState(false);
+
+  // ==================== 举报状态 ====================
+  const [reportTarget, setReportTarget] = useState<{
+    targetType: 'POST' | 'COMMENT';
+    targetId: number;
+    targetTitle?: string;
+  } | null>(null);
+
+  const handleOpenReport = (targetType: 'POST' | 'COMMENT', targetId: number, targetTitle?: string) => {
+    if (!token) {
+      router.push(`/login?redirect=/community/post/${postId}`);
+      return;
+    }
+    setReportTarget({ targetType, targetId, targetTitle });
+  };
 
   // Tab 状态
   const [tab, setTab] = useState<'info' | 'images' | 'comments' | 'ratings'>('info');
@@ -137,6 +165,9 @@ export default function PostDetailPage() {
       setFavoriteCount(res.favoriteCount);
       setCommentCount(res.commentCount);
       setImageIndex(0);
+      if (res.userId) {
+        getFollowStatus(res.userId).then(setFollowStatus).catch(() => {});
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : '加载失败');
     } finally {
@@ -271,23 +302,29 @@ export default function PostDetailPage() {
     }
   };
 
-  // ==================== 分享 ====================
-  const handleShare = async () => {
-    const url = window.location.href;
+  // ==================== 分享与关注 ====================
+  const handleShare = () => {
+    setShowShareModal(true);
+  };
+
+  const handleToggleFollow = async () => {
+    if (!post?.userId) return;
+    if (!token) {
+      router.push(`/login?redirect=/community/post/${postId}`);
+      return;
+    }
+    if (followLoading) return;
+    setFollowLoading(true);
     try {
-      if (navigator.clipboard && window.isSecureContext) {
-        await navigator.clipboard.writeText(url);
-      } else {
-        const ta = document.createElement('textarea');
-        ta.value = url;
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand('copy');
-        document.body.removeChild(ta);
-      }
-      toast.success('链接已复制到剪贴板');
-    } catch {
-      toast.error('复制失败，请手动复制：' + url);
+      const next = followStatus?.following
+        ? await unfollowUser(post.userId)
+        : await followUser(post.userId);
+      setFollowStatus(next);
+      toast.success(next.following ? `已关注 @${post.username || '创作者'}` : '已取消关注');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '操作失败');
+    } finally {
+      setFollowLoading(false);
     }
   };
 
@@ -336,6 +373,16 @@ export default function PostDetailPage() {
       setDownloadState('error');
       setTimeout(() => setDownloadState('idle'), 2000);
     }
+  };
+
+  // ==================== 二次创作 ====================
+  const handleForkClick = (url: string) => {
+    if (!token) {
+      router.push(`/login?redirect=/community/post/${postId}`);
+      return;
+    }
+    setForkTargetUrl(url);
+    setShowForkModal(true);
   };
 
   // ==================== 提交评分 ====================
@@ -563,6 +610,20 @@ export default function PostDetailPage() {
 
               {/* 右：信息区（用 flex 撑满高度，底部对齐） */}
               <div className="flex flex-col min-w-0">
+                {/* 来源：若为二次创作作品，展示原作者出处来源 */}
+                {post.forkFromPost && (
+                  <Link
+                    href={`/community/post/${post.forkFromPost.id}`}
+                    className="inline-flex items-center gap-2 px-3 py-1.5 mb-3 rounded-xl bg-purple-500/10 border border-purple-500/30 text-purple-300 text-xs hover:bg-purple-500/20 transition-colors w-fit group"
+                  >
+                    <GitFork className="w-3.5 h-3.5 text-purple-400 shrink-0" />
+                    <span>
+                      二次创作自 <strong className="text-white group-hover:underline">@{post.forkFromPost.authorName || '原作者'}</strong> 的作品《{post.forkFromPost.title}》
+                    </span>
+                    <span className="text-[10px] text-purple-400/80 group-hover:text-purple-200">查看原作品 →</span>
+                  </Link>
+                )}
+
                 {/* 标题 + 标签 */}
                 <h1 className="text-2xl md:text-3xl font-bold mb-3">{post.title}</h1>
 
@@ -632,6 +693,22 @@ export default function PostDetailPage() {
                     <Download className="w-4 h-4" /> 下载
                   </button>
 
+                  {/* 二次创作按钮：若作品中有矢量 SVG 资源则展示 */}
+                  {(() => {
+                    const svgFile = post.files?.find((f) => f.format?.toLowerCase() === 'svg' || f.url?.toLowerCase().endsWith('.svg')) ||
+                      (currentImg?.url?.toLowerCase().endsWith('.svg') ? currentImg : null);
+                    if (!svgFile) return null;
+                    return (
+                      <button
+                        onClick={() => handleForkClick(svgFile.url)}
+                        className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-purple-500/15 border border-purple-500/40 text-purple-300 font-medium text-sm hover:bg-purple-500/25 transition-colors shadow-sm"
+                        title="基于此矢量作品在画板或编辑器中进行二次创作"
+                      >
+                        <GitFork className="w-4 h-4" /> 二次创作
+                      </button>
+                    );
+                  })()}
+
                   <button
                     onClick={() => {
                       if (!token) {
@@ -665,10 +742,22 @@ export default function PostDetailPage() {
                   <button
                     onClick={handleShare}
                     className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-white/5 border border-white/10 hover:bg-white/10 text-sm transition-colors"
-                    title="复制链接"
+                    title="生成分享海报 / 嵌入代码"
                   >
                     <Share2 className="w-4 h-4" />
+                    <span className="text-xs">分享</span>
                   </button>
+
+                  {!isMine && (
+                    <button
+                      onClick={() => handleOpenReport('POST', post.id, post.title)}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/5 border border-white/10 hover:border-rose-500/40 hover:bg-rose-500/10 text-white/60 hover:text-rose-400 text-sm transition-colors"
+                      title="举报该作品"
+                    >
+                      <Flag className="w-4 h-4" />
+                      <span className="text-xs">举报</span>
+                    </button>
+                  )}
                 </div>
 
                 {/* 作者信息 + 统计（底部对齐） */}
@@ -682,14 +771,44 @@ export default function PostDetailPage() {
                       )}
                     </div>
                     <div>
-                      <Link
-                        href={`/profile/${post.username}`}
-                        className="text-sm font-medium text-white/90 hover:text-[#f9cf00] transition-colors"
-                      >
-                        {post.username || '匿名'}
-                      </Link>
+                      <div className="flex items-center gap-2">
+                        <Link
+                          href={`/profile/${post.username}`}
+                          className="text-sm font-medium text-white/90 hover:text-[#f9cf00] transition-colors"
+                        >
+                          {post.username || '匿名'}
+                        </Link>
+                        {followStatus && (
+                          <span className="text-[11px] text-white/40">
+                            {followStatus.followerCount} 粉丝
+                          </span>
+                        )}
+                      </div>
                       <p className="text-xs text-white/40">{formatDate(post.createdAt)}</p>
                     </div>
+                    {!isMine && (
+                      <button
+                        onClick={handleToggleFollow}
+                        disabled={followLoading}
+                        className={`ml-2 inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium transition-all ${
+                          followStatus?.following
+                            ? 'bg-white/10 border border-white/15 text-white/80 hover:border-rose-500/40 hover:text-rose-300'
+                            : 'bg-[#f9cf00] text-black hover:bg-[#ffe033]'
+                        }`}
+                      >
+                        {followStatus?.following ? (
+                          <>
+                            <UserCheck className="w-3.5 h-3.5" />
+                            {followStatus.followedBy ? '互相关注' : '已关注'}
+                          </>
+                        ) : (
+                          <>
+                            <UserPlus className="w-3.5 h-3.5" />
+                            关注
+                          </>
+                        )}
+                      </button>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-4 text-sm text-white/60">
@@ -1005,6 +1124,7 @@ export default function PostDetailPage() {
                       document.querySelector('textarea')?.focus();
                     }}
                     onDelete={handleDeleteComment}
+                    onReport={(target) => handleOpenReport('COMMENT', target.id, target.content)}
                     isAdmin={isAdmin}
                     onAdminHide={handleAdminHideComment}
                     onAdminDelete={handleAdminDeleteComment}
@@ -1352,6 +1472,125 @@ export default function PostDetailPage() {
         onCancel={() => { setShowNameDialog(false); setPendingDownload(null); }}
       />
 
+      {/* ==================== 举报弹窗 ==================== */}
+      {reportTarget && (
+        <ReportModal
+          targetType={reportTarget.targetType}
+          targetId={reportTarget.targetId}
+          targetTitle={reportTarget.targetTitle}
+          onClose={() => setReportTarget(null)}
+        />
+      )}
+
+      {/* ==================== 作品分享海报与嵌入弹窗 ==================== */}
+      {post && (
+        <SharePostModal
+          open={showShareModal}
+          onClose={() => setShowShareModal(false)}
+          post={post}
+          coverUrl={coverUrl || ''}
+        />
+      )}
+
+      {/* ==================== 二次创作选择弹窗 ==================== */}
+      {showForkModal && (
+        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 animate-fadeIn">
+          <div className="w-full max-w-md rounded-2xl bg-[#15161a] border border-white/10 p-6 shadow-2xl relative">
+            <button
+              onClick={() => setShowForkModal(false)}
+              className="absolute top-4 right-4 p-1.5 rounded-lg text-white/50 hover:text-white hover:bg-white/5 transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            <div className="flex items-center gap-3 mb-3">
+              <div className="w-10 h-10 rounded-xl bg-purple-500/15 border border-purple-500/30 flex items-center justify-center text-purple-400">
+                <GitFork className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-white">二次创作</h3>
+                <p className="text-xs text-white/50">基于《{post.title}》选择要导入的创作工具</p>
+              </div>
+            </div>
+
+            <p className="text-xs text-white/60 mb-5 leading-relaxed">
+              选择工具后将自动载入该作品的 SVG 矢量源文件。完成编辑并发布时，系统将自动注明原作者出处并向其发送二次创作通知。
+            </p>
+
+            <div className="space-y-3">
+              <button
+                onClick={() => {
+                  setShowForkModal(false);
+                  router.push(
+                    `/tools/svg-canvas?forkPostId=${post.id}&fileUrl=${encodeURIComponent(forkTargetUrl)}&postTitle=${encodeURIComponent(post.title)}`
+                  );
+                }}
+                className="w-full p-4 rounded-xl bg-white/5 border border-white/10 hover:border-[#f9cf00]/50 hover:bg-[#f9cf00]/5 transition-all text-left flex items-start gap-3.5 group"
+              >
+                <div className="w-9 h-9 rounded-lg bg-[#f9cf00]/10 border border-[#f9cf00]/30 flex items-center justify-center text-[#f9cf00] shrink-0 mt-0.5">
+                  <Palette className="w-4 h-4" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-semibold text-white group-hover:text-[#f9cf00] transition-colors">
+                      导入到 SVG 画板
+                    </span>
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#f9cf00]/20 text-[#f9cf00] font-medium">推荐</span>
+                  </div>
+                  <p className="text-xs text-white/50 mt-1">
+                    从零绘制图层、丰富形状库、文本添加、画布排版与一键社区发布。
+                  </p>
+                </div>
+              </button>
+
+              <button
+                onClick={() => {
+                  setShowForkModal(false);
+                  router.push(
+                    `/tools/svg-editor?forkPostId=${post.id}&fileUrl=${encodeURIComponent(forkTargetUrl)}&postTitle=${encodeURIComponent(post.title)}`
+                  );
+                }}
+                className="w-full p-4 rounded-xl bg-white/5 border border-white/10 hover:border-purple-400/50 hover:bg-purple-500/5 transition-all text-left flex items-start gap-3.5 group"
+              >
+                <div className="w-9 h-9 rounded-lg bg-purple-500/10 border border-purple-500/30 flex items-center justify-center text-purple-400 shrink-0 mt-0.5">
+                  <Edit3 className="w-4 h-4" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <span className="text-sm font-semibold text-white group-hover:text-purple-300 transition-colors">
+                    导入到 SVG 编辑器
+                  </span>
+                  <p className="text-xs text-white/50 mt-1">
+                    贝塞尔锚点与控制柄精细调整、路径曲线变形、元素属性修改。
+                  </p>
+                </div>
+              </button>
+
+              <button
+                onClick={() => {
+                  setShowForkModal(false);
+                  router.push(
+                    `/tools/scene-composer?forkPostId=${post.id}&fileUrl=${encodeURIComponent(forkTargetUrl)}&postTitle=${encodeURIComponent(post.title)}`
+                  );
+                }}
+                className="w-full p-4 rounded-xl bg-white/5 border border-white/10 hover:border-emerald-400/50 hover:bg-emerald-500/5 transition-all text-left flex items-start gap-3.5 group"
+              >
+                <div className="w-9 h-9 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0 mt-0.5">
+                  <Sparkles className="w-4 h-4" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <span className="text-sm font-semibold text-white group-hover:text-emerald-300 transition-colors">
+                    导入到 2D 场景合成工作台
+                  </span>
+                  <p className="text-xs text-white/50 mt-1">
+                    将该 SVG 作为独立图层融入 2D 多层次场景，搭配内置矢量素材与天空氛围合成新场景。
+                  </p>
+                </div>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* ==================== 下载提示卡片 ==================== */}
       {downloadState !== 'idle' && (
         <div className="fixed bottom-8 left-1/2 -translate-x-1/2 z-[200] pointer-events-none">
@@ -1389,6 +1628,7 @@ function CommentNode({
   comment,
   onReply,
   onDelete,
+  onReport,
   isAdmin = false,
   onAdminHide,
   onAdminDelete,
@@ -1398,6 +1638,7 @@ function CommentNode({
   comment: CommentItem;
   onReply: (c: CommentItem) => void;
   onDelete: (id: number) => void;
+  onReport?: (c: CommentItem) => void;
   isAdmin?: boolean;
   onAdminHide?: (id: number) => void;
   onAdminDelete?: (id: number) => void;
@@ -1453,6 +1694,15 @@ function CommentNode({
                 删除
               </button>
             )}
+            {!comment.mine && onReport && (
+              <button
+                onClick={() => onReport(comment)}
+                className="text-[#f2f2f2]/40 hover:text-rose-400 transition-colors inline-flex items-center gap-1"
+              >
+                <Flag className="w-3 h-3" />
+                举报
+              </button>
+            )}
             {isAdmin && onAdminHide && (
               <button
                 onClick={() => onAdminHide(comment.id)}
@@ -1489,6 +1739,7 @@ function CommentNode({
               comment={r}
               onReply={onReply}
               onDelete={onDelete}
+              onReport={onReport}
               isAdmin={isAdmin}
               onAdminHide={onAdminHide}
               onAdminDelete={onAdminDelete}

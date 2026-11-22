@@ -187,7 +187,7 @@ export function SvgCanvasEditor({
 
   const CENTER_X = canvasW / 2;
   const CENTER_Y = canvasH / 2;
-  const HANDLE_R = Math.max(6, canvasW / 100);
+  const HANDLE_R = 6;
 
   const applyFilter = !isAdjustDefault(effectiveAdjust);
 
@@ -414,7 +414,7 @@ export function SvgCanvasEditor({
 
         <rect width={canvasW} height={canvasH} fill="url(#editor-checker)" />
 
-        <g clipPath={crop && cropMode ? 'url(#editor-crop-clip)' : undefined}>
+        <g clipPath={crop && cropMode ? 'url(#editor-crop-clip)' : undefined} filter={applyFilter ? 'url(#editor-adjust)' : undefined}>
           <g transform={transformStr}>
             {dataUrl && (
             <SvgContentImage

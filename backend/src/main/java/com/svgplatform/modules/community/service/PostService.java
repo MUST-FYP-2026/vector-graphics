@@ -51,30 +51,59 @@ public class PostService {
     private final FavoriteMapper favoriteMapper;
     private final RatingMapper ratingMapper;
     private final CommentMapper commentMapper;
+    private final UserFollowMapper userFollowMapper;
     private final FileMapper fileMapper;
     private final UserMapper userMapper;
+    private final com.svgplatform.modules.notification.service.NotificationService notificationService;
+    private final com.svgplatform.common.service.SensitiveWordService sensitiveWordService;
 
     // ==================== 发布 ====================
 
     @Transactional
-    @CacheEvict(value = { "tags", CacheNames.POST_LIST }, allEntries = true)
+    @CacheEvict(value = { "posts", "tags", CacheNames.POST_LIST, CacheNames.SEARCH_RESULT }, allEntries = true)
     public PostDetailResponse create(Long userId, PostCreateRequest req) {
+        String cleanTitle = sensitiveWordService.validateAndClean(req.getTitle().trim(), "作品标题");
+        String cleanDesc = sensitiveWordService.validateAndClean(req.getDescription(), "作品描述");
+
         List<FileEntity> files = loadOwnedFiles(userId, req.getFileIds());
 
         Post post = new Post();
         post.setUserId(userId);
-        post.setTitle(req.getTitle().trim());
-        post.setDescription(req.getDescription());
+        post.setTitle(cleanTitle);
+        post.setDescription(cleanDesc);
         post.setCoverUrl(pickCoverUrl(files));
         post.setStatus("normal");
         post.setLikeCount(0);
         post.setFavoriteCount(0);
         post.setCommentCount(0);
         post.setViewCount(0);
+        post.setDownloadCount(0);
+
+        Post parentPost = null;
+        if (req.getForkFromPostId() != null) {
+            parentPost = postMapper.selectById(req.getForkFromPostId());
+            if (parentPost != null && !"deleted".equals(parentPost.getStatus())) {
+                post.setForkFromPostId(parentPost.getId());
+            }
+        }
+
         postMapper.insert(post);
 
         insertPostFiles(post.getId(), files);
         savePostTags(post.getId(), req.getTags());
+
+        // 二次创作发送通知给原作者
+        if (post.getForkFromPostId() != null && parentPost != null) {
+            notificationService.sendNotification(
+                    parentPost.getUserId(),
+                    userId,
+                    "FORK",
+                    "作品被二次创作",
+                    "基于你的作品《" + parentPost.getTitle() + "》创作并发布了新作品《" + post.getTitle() + "》",
+                    "POST",
+                    post.getId()
+            );
+        }
 
         return getDetailWithoutViewIncrement(userId, post.getId());
     }
@@ -94,10 +123,13 @@ public class PostService {
             throw new BusinessException(ErrorCode.FORBIDDEN, "只能编辑自己的作品");
         }
 
+        String cleanTitle = sensitiveWordService.validateAndClean(req.getTitle().trim(), "作品标题");
+        String cleanDesc = sensitiveWordService.validateAndClean(req.getDescription(), "作品描述");
+
         List<FileEntity> files = loadOwnedFiles(userId, req.getFileIds());
 
-        post.setTitle(req.getTitle().trim());
-        post.setDescription(req.getDescription());
+        post.setTitle(cleanTitle);
+        post.setDescription(cleanDesc);
         post.setCoverUrl(pickCoverUrl(files));
         postMapper.updateById(post);
 
@@ -234,7 +266,7 @@ public class PostService {
      * 浏览量 +1。前端详情页挂载时调用一次。
      */
     @Transactional
-    @CacheEvict(value = { CacheNames.POST_LIST, CacheNames.POST_DETAIL, CacheNames.SEARCH_RESULT }, allEntries = true)
+    @CacheEvict(value = { "posts", CacheNames.POST_LIST, CacheNames.POST_DETAIL, CacheNames.SEARCH_RESULT }, allEntries = true)
     public void incrementView(Long postId) {
         postMapper.update(null,
                 new LambdaUpdateWrapper<Post>()
@@ -297,6 +329,25 @@ public class PostService {
         resp.setFavorited(favorited);
         resp.setMine(currentUserId != null && currentUserId.equals(post.getUserId()));
 
+        // 二次创作来源信息
+        if (post.getForkFromPostId() != null) {
+            resp.setForkFromPostId(post.getForkFromPostId());
+            Post forkSource = postMapper.selectById(post.getForkFromPostId());
+            if (forkSource != null) {
+                com.svgplatform.modules.community.dto.ForkPostInfo forkInfo =
+                        new com.svgplatform.modules.community.dto.ForkPostInfo();
+                forkInfo.setId(forkSource.getId());
+                forkInfo.setTitle(forkSource.getTitle());
+                forkInfo.setCoverUrl(forkSource.getCoverUrl());
+                User sourceAuthor = userMapper.selectById(forkSource.getUserId());
+                if (sourceAuthor != null) {
+                    forkInfo.setAuthorId(sourceAuthor.getId());
+                    forkInfo.setAuthorName(sourceAuthor.getUsername());
+                }
+                resp.setForkFromPost(forkInfo);
+            }
+        }
+
         return resp;
     }
 
@@ -358,6 +409,7 @@ public class PostService {
                 .filter(Objects::nonNull)
                 .map(String::trim)
                 .filter(s -> !s.isEmpty())
+                .map(s -> sensitiveWordService.validateAndClean(s, "作品标签"))
                 .distinct()
                 .limit(5)
                 .toList();
@@ -394,8 +446,8 @@ public class PostService {
         return base + "-" + hash;
     }
 
-    private List<PostResponse> enrichList(List<Post> posts) {
-        if (posts.isEmpty()) return List.of();
+    public List<PostResponse> enrichList(List<Post> posts) {
+        if (posts.isEmpty()) return new ArrayList<>();
 
         Set<Long> userIds = posts.stream().map(Post::getUserId).collect(Collectors.toSet());
         Map<Long, User> userMap = userMapper.selectBatchIds(userIds).stream()
@@ -501,6 +553,10 @@ public class PostService {
                 new LambdaQueryWrapper<Comment>()
                         .eq(Comment::getUserId, userId)
                         .eq(Comment::getStatus, "normal")));
+        stats.setFollowingCount(userFollowMapper.selectCount(
+                new LambdaQueryWrapper<UserFollow>().eq(UserFollow::getFollowerId, userId)));
+        stats.setFollowerCount(userFollowMapper.selectCount(
+                new LambdaQueryWrapper<UserFollow>().eq(UserFollow::getFollowingId, userId)));
         return stats;
     }
 

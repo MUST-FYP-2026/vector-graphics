@@ -6,7 +6,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useAuthStore } from '@/stores/auth-store';
 import { useBackgroundStore } from '@/stores/background-store';
 import { assetUrl } from '@/lib/api/client';
-import { Sparkles, User, LogOut, ChevronDown, Search, Star, Palette, Shield, Menu, X } from 'lucide-react';
+import { NotificationMenu } from './notification-menu';
+import { Sparkles, User, LogOut, ChevronDown, Search, Star, Palette, Shield, Bell, Menu, X } from 'lucide-react';
 
 type NavChild = { href: string; label: string; desc: string };
 type NavItem = { href: string; label: string; children?: NavChild[] };
@@ -31,6 +32,8 @@ const NAV_ITEMS: NavItem[] = [
   { href: '/tools/image-upscale', label: 'AI 放大' },
   { href: '/tools/svg-editor', label: 'SVG 编辑' },
   { href: '/tools/svg-canvas', label: 'SVG 画板' },
+  { href: '/tools/scene-composer', label: '场景合成' },
+  { href: '/tools/svg-animator', label: 'SVG 动效' },
   { href: '/community', label: '社区' },
   { href: '/my/files', label: '我的文件' },
 ];
@@ -142,6 +145,8 @@ export function Header() {
             <Search className="w-4 h-4" />
           </Link>
 
+          {hydrated && user && <NotificationMenu />}
+
           {hydrated && user ? (
             <div className="relative" ref={menuRef}>
               <button
@@ -185,6 +190,15 @@ export function Header() {
                     >
                       <User className="w-4 h-4" />
                       个人主页
+                    </Link>
+
+                    <Link
+                      href="/my/notifications"
+                      onClick={() => setMenuOpen(false)}
+                      className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-white/80 hover:bg-white/5 hover:text-white transition-colors"
+                    >
+                      <Bell className="w-4 h-4" />
+                      消息通知
                     </Link>
 
                     {user.role === 'admin' && (
@@ -239,6 +253,7 @@ export function Header() {
           <Link href="/tools/image-upscale" onClick={() => setIsMobileMenuOpen(false)} className="px-4 py-3 rounded-lg hover:bg-white/5 text-sm text-white">AI 放大</Link>
           <Link href="/tools/svg-editor" onClick={() => setIsMobileMenuOpen(false)} className="px-4 py-3 rounded-lg hover:bg-white/5 text-sm text-white">SVG 编辑</Link>
           <Link href="/tools/svg-canvas" onClick={() => setIsMobileMenuOpen(false)} className="px-4 py-3 rounded-lg hover:bg-white/5 text-sm text-white">SVG 画板</Link>
+          <Link href="/tools/scene-composer" onClick={() => setIsMobileMenuOpen(false)} className="px-4 py-3 rounded-lg hover:bg-white/5 text-sm text-white">场景合成</Link>
           <Link href="/community" onClick={() => setIsMobileMenuOpen(false)} className="px-4 py-3 rounded-lg hover:bg-white/5 text-sm text-white">社区</Link>
           <Link href="/my/files" onClick={() => setIsMobileMenuOpen(false)} className="px-4 py-3 rounded-lg hover:bg-white/5 text-sm text-white">我的文件</Link>
         </div>
