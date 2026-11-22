@@ -20,7 +20,7 @@ import { downloadFile } from '@/lib/utils';
 import { useGenerationProgress } from '@/hooks/use-generation-progress';
 import { useAuthStore } from '@/stores/auth-store';
 import type { ConvertResponse } from '@/types/api';
-import { ImagePlus, FolderUp, Download, X, ArrowRight, Loader2, ZoomIn, RefreshCw, Sparkles, Clock, StopCircle, Check, FileImage, SlidersHorizontal, ChevronDown, PanelRightOpen, ChevronRight, ChevronLeft } from 'lucide-react';
+import { ImagePlus, FolderUp, Download, X, ArrowRight, Loader2, ZoomIn, RefreshCw, Sparkles, Clock, StopCircle, Check, FileImage, SlidersHorizontal, ChevronDown, PanelRightOpen, ChevronRight, ChevronLeft, AlertTriangle } from 'lucide-react';
 import { SvgToPngPanel } from '@/components/svg-to-png-panel';
 import { ImageInfoPanel, ResultStats } from '@/components/tools/image-info-panel';
 import { SaveNameDialog } from '@/components/save-name-dialog';
@@ -392,6 +392,11 @@ function AdvancedSettings({
 }) {
   const [open, setOpen] = useState(false);
   const customCount = Object.keys(vtracer).length + Object.keys(supersvg).length;
+  // SuperSVG 组合复杂度：path_num × (1 + optimize_iter)，与云服务端校验保持一致
+  const svgPathNum = supersvg.path_num ?? supersvgBase.path_num;
+  const svgOptIter = supersvg.optimize_iter ?? supersvgBase.optimize_iter;
+  const supersvgComplexity = svgPathNum * (1 + svgOptIter);
+  const supersvgComplexityExceeded = supersvgComplexity > 505000;
 
   return (
     <div className="mt-3">
@@ -528,6 +533,13 @@ function AdvancedSettings({
                 value={supersvg.refine_batch_size ?? 64}
                 onChange={(v) => onChangeSupersvg({ ...supersvg, refine_batch_size: v })}
               />
+
+              {supersvgComplexityExceeded && (
+                <div className="flex items-start gap-2 rounded-lg bg-red-500/10 border border-red-500/30 px-3 py-2 text-[11px] text-red-300 leading-relaxed">
+                  <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                  路径数 × 微调迭代的组合已超出云服务复杂度上限（等价于精细档 5000 路径 / 100 迭代），提交将被拒绝，请降低路径数或迭代次数。
+                </div>
+              )}
             </>
           )}
 

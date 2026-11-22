@@ -1,6 +1,6 @@
-from typing import Optional
+from typing import ClassVar, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class SuperSvgParams(BaseModel):
@@ -11,6 +11,20 @@ class SuperSvgParams(BaseModel):
     refine_paths_per_segment: int = Field(default=8, ge=1, le=64)
     refine_batch_size: int = Field(default=64, ge=1, le=256)
     device: str = Field(default="cuda")
+
+    # 组合复杂度上限 = 精细档（path_num=5000, optimize_iter=100）的复杂度。
+    # 防止「高路径数 × 高迭代」同时取极端值导致数小时的失控推理。
+    MAX_COMPLEXITY: ClassVar[int] = 5000 * (1 + 100)
+
+    @model_validator(mode="after")
+    def _check_complexity(self) -> "SuperSvgParams":
+        complexity = self.path_num * (1 + self.optimize_iter)
+        if complexity > self.MAX_COMPLEXITY:
+            raise ValueError(
+                f"参数组合过于激进：path_num={self.path_num} × optimize_iter={self.optimize_iter}，"
+                f"超出服务端复杂度上限（等价于精细档 5000 路径 / 100 迭代）"
+            )
+        return self
 
 
 class VectorizeResponse(BaseModel):

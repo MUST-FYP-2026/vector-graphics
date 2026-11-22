@@ -4,7 +4,7 @@ import time
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional, Tuple
+from typing import List, Optional, Tuple
 
 from app.core.config import settings
 
@@ -27,6 +27,17 @@ class SuperSvgEngine:
     """
 
     name = "supersvg"
+
+    def _estimate_timeout(self, options: SuperSvgOptions) -> int:
+        """根据参数动态估算子进程超时，避免低档位也等满 3600s 才反馈失败。
+
+        粗略模型：路径数是主耗时因子（每 1000 路径约 300s），
+        微调迭代每次约 10s；再乘 2x 安全余量，并夹在
+        [min_infer_timeout_s, infer_timeout_s] 之间。
+        """
+        est = 120 + (options.path_num / 1000) * 300 + options.optimize_iter * 10
+        timeout = int(est * 2)
+        return max(settings.min_infer_timeout_s, min(timeout, settings.infer_timeout_s))
 
     def vectorize(
         self,
@@ -56,6 +67,7 @@ class SuperSvgEngine:
             "--hf_repo_id", settings.hf_repo_id,
         ]
 
+        timeout = self._estimate_timeout(options)
         start = time.time()
         try:
             proc = subprocess.run(
@@ -63,11 +75,11 @@ class SuperSvgEngine:
                 cwd=str(settings.supersvg_home),
                 capture_output=True,
                 text=True,
-                timeout=settings.infer_timeout_s,
+                timeout=timeout,
             )
         except subprocess.TimeoutExpired:
             shutil.rmtree(work_dir, ignore_errors=True)
-            raise RuntimeError(f"SuperSVG 推理超时（>{settings.infer_timeout_s}s）")
+            raise RuntimeError(f"SuperSVG 推理超时（>{timeout}s）")
         except FileNotFoundError:
             shutil.rmtree(work_dir, ignore_errors=True)
             raise RuntimeError(
@@ -90,6 +102,7 @@ class SuperSvgEngine:
 
         elapsed_ms = int((time.time() - start) * 1000)
         return svg_text, elapsed_ms
+
 
 
 def gpu_name() -> Optional[str]:

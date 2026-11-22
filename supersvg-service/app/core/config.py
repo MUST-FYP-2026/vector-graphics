@@ -35,8 +35,17 @@ class Settings(BaseSettings):
     refine_batch_size: int = 64
     ckpt_dir: str = "weights"
     hf_repo_id: str = "JTUplayer/SuperSVG"
-    # 单张图推理超时（秒）。高精细档（path_num=5000 + optimize_iter=100）耗时可达 30 分钟以上
+    # 单张图推理超时上限（秒）。高精细档（path_num=5000 + optimize_iter=100）耗时可达 30 分钟以上
     infer_timeout_s: int = 3600
+
+    # ---- 速度 / 质量限制项 ----
+    # 输入图片最大边长（px）。超过则等比缩放到该值再推理：SVG 是矢量结果，
+    # 缩小的位图输入不会损失输出矢量精度，但能显著降低耗时（超大图是慢的头号原因）
+    max_input_side: int = 2048
+    # 并发推理数上限。GPU 单卡通常只能串行，超过则排队等待，避免多请求同时打爆显存
+    max_concurrent_infer: int = 1
+    # 动态超时的下限（秒）：低参数档即便估算值更小，也至少给这么多时间
+    min_infer_timeout_s: int = 600
 
     model_config = SettingsConfigDict(
         env_file=".env",
