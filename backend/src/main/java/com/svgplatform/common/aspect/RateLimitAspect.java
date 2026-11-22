@@ -10,7 +10,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
-import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -58,7 +58,11 @@ public class RateLimitAspect {
         Long.class
     );
 
-    private final RedisTemplate<String, Object> redisTemplate;
+    /**
+     * 限流脚本必须使用字符串序列化。通用 RedisTemplate 使用 JSON 序列化时，
+     * "60" 会被编码成带引号的 JSON 字符串，Redis 的 EXPIRE 会因此报参数错误。
+     */
+    private final StringRedisTemplate redisTemplate;
     private final HttpServletRequest request;
 
     @Around("@annotation(rateLimit)")

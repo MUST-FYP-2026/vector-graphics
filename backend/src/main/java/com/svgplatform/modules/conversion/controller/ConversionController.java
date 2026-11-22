@@ -26,7 +26,8 @@ public class ConversionController {
 
     private final ConversionService conversionService;
 
-    @RateLimit(dimension = RateLimit.Dimension.USER, key = "convert", limit = 100, windowSeconds = 60)
+    // TEMP EXP21: business rate limiting disabled for the unlimited benchmark.
+    // Restore the @RateLimit annotation after the experiment.
     @PostMapping("/convert")
     public ApiResponse<ConvertResponse> convert(
             @RequestParam("file") MultipartFile file,

@@ -34,9 +34,10 @@ spring:
     listener:
       simple:
         acknowledge-mode: auto
-        prefetch: 1
-        concurrency: 1
-        max-concurrency: 1
+        # EXP21 follow-up: run the same conversion consumer with five workers.
+        prefetch: 10
+        concurrency: 5
+        max-concurrency: 5
         retry:
           enabled: true
           max-attempts: 3
