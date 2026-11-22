@@ -109,11 +109,17 @@ async def vectorize(
     try:
         async with _get_semaphore():
             # 推理是同步阻塞（subprocess），放到线程池避免阻塞事件循环
-            # 速度限制：超大图等比缩放到服务端上限，显著降低推理耗时
-            content, suffix = _maybe_downscale(content, fmt, suffix)
-            svg, elapsed_ms = await asyncio.to_thread(
-                supersvg_engine.vectorize, content, options, suffix
-            )
+            if p.tile > 1:
+                # 分块增强：不缩原图，切块后用满每块 512 预算
+                svg, elapsed_ms = await asyncio.to_thread(
+                    supersvg_engine.vectorize_tiled, content, options, p.tile, suffix
+                )
+            else:
+                # 速度限制：超大图等比缩放到服务端上限，显著降低推理耗时
+                content, suffix = _maybe_downscale(content, fmt, suffix)
+                svg, elapsed_ms = await asyncio.to_thread(
+                    supersvg_engine.vectorize, content, options, suffix
+                )
     except HTTPException:
         raise
     except Exception as e:

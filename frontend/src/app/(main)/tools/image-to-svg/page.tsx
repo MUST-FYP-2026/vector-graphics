@@ -110,6 +110,7 @@ type SupersvgAdvanced = Partial<{
   optimize_iter: number;
   refine_paths_per_segment: number;
   refine_batch_size: number;
+  tile: number;
 }>;
 
 type ModeKey = keyof typeof MODES;
@@ -532,6 +533,17 @@ function AdvancedSettings({
                 min={1} max={256} step={16}
                 value={supersvg.refine_batch_size ?? 64}
                 onChange={(v) => onChangeSupersvg({ ...supersvg, refine_batch_size: v })}
+              />
+
+              <AdvSegmented
+                label="分块增强" hint="把 512 预算用在局部，等效分辨率翻倍，路径数均分到每块"
+                value={String(supersvg.tile ?? 1)}
+                options={[
+                  { value: '1', label: '关闭' },
+                  { value: '2', label: '2×2' },
+                  { value: '3', label: '3×3' },
+                ]}
+                onChange={(v) => onChangeSupersvg({ ...supersvg, tile: Number(v) })}
               />
 
               {supersvgComplexityExceeded && (

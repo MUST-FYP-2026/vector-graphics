@@ -103,6 +103,41 @@ class SuperSvgEngine:
         elapsed_ms = int((time.time() - start) * 1000)
         return svg_text, elapsed_ms
 
+    def vectorize_tiled(
+        self,
+        image_bytes: bytes,
+        options: SuperSvgOptions,
+        grid: int,
+        suffix: str = ".png",
+    ) -> Tuple[str, int]:
+        """分块增强：切成 grid×grid 块，每块均分路径预算独立推理，再合并。
+
+        每块输出都是 512×512 坐标系，合并时读各块 viewBox 做自适应映射，
+        不硬编码 512，因此对 inference.py 的坐标输出更健壮。
+        """
+        from app.services.tiling import merge_tiles, split_into_tiles
+
+        tiles, canvas_size = split_into_tiles(image_bytes, grid)
+
+        # 均分路径预算：保证总路径数与不分块时一致，便于公平对比
+        per_tile_path = max(1, options.path_num // (grid * grid))
+        tile_options = SuperSvgOptions(
+            path_num=per_tile_path,
+            optimize_iter=options.optimize_iter,
+            refine_paths_per_segment=options.refine_paths_per_segment,
+            refine_batch_size=options.refine_batch_size,
+            device=options.device,
+        )
+
+        start = time.time()
+        svgs: List[str] = []
+        for tile in tiles:
+            svg, _ = self.vectorize(tile.image_bytes, tile_options, suffix=".png")
+            svgs.append(svg)
+
+        merged = merge_tiles(tiles, svgs, canvas_size)
+        elapsed_ms = int((time.time() - start) * 1000)
+        return merged, elapsed_ms
 
 
 def gpu_name() -> Optional[str]:

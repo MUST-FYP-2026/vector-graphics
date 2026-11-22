@@ -11,6 +11,8 @@ class SuperSvgParams(BaseModel):
     refine_paths_per_segment: int = Field(default=8, ge=1, le=64)
     refine_batch_size: int = Field(default=64, ge=1, le=256)
     device: str = Field(default="cuda")
+    # 分块增强：1=不分块，2=2×2，3=3×3。把 512 预算用在局部，等效分辨率翻倍
+    tile: int = Field(default=1, ge=1, le=3, description="分块网格数")
 
     # 组合复杂度上限 = 精细档（path_num=5000, optimize_iter=100）的复杂度。
     # 防止「高路径数 × 高迭代」同时取极端值导致数小时的失控推理。
