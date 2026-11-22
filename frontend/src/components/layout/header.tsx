@@ -7,6 +7,7 @@ import { useAuthStore } from '@/stores/auth-store';
 import { useBackgroundStore } from '@/stores/background-store';
 import { assetUrl } from '@/lib/api/client';
 import { Sparkles, User, LogOut, ChevronDown, Search, Star, Palette, Shield, Menu, X } from 'lucide-react';
+import { ThemeToggle } from '@/components/theme-toggle';
 
 type NavChild = { href: string; label: string; desc: string };
 type NavItem = { href: string; label: string; children?: NavChild[] };
@@ -67,11 +68,11 @@ export function Header() {
   };
 
   return (
-    <header className="sticky top-0 z-50 backdrop-blur-xl bg-black/70 border-b border-white/5">
+    <header className="sticky top-0 z-50 backdrop-blur-xl bg-white/90 dark:bg-black/70 border-b border-gray-200 dark:border-white/5">
       <div className="w-full px-4 h-16 flex items-center justify-between">
         {/* 左侧：Logo + 导航 */}
         <div className="flex items-center gap-6">
-          <Link href="/" className="flex items-center gap-2 text-base font-semibold shrink-0 text-white">
+          <Link href="/" className="flex items-center gap-2 text-base font-semibold shrink-0 text-foreground">
             <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#f9cf00] to-[#ff9500] flex items-center justify-center">
               <Sparkles className="w-4 h-4 text-black" />
             </div>
@@ -86,10 +87,10 @@ export function Header() {
                 <div key={item.href} className="relative group/nav">
                   <Link
                     href={item.href}
-                    className={`relative flex items-center gap-1 px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+                    className={`relative flex items-center gap-1 px-4 py-2 rounded-lg text-sm font-medium transition-all whitespace-nowrap ${
                       active
-                        ? 'bg-white/10 text-white'
-                        : 'text-white/90 hover:text-white hover:bg-white/5'
+                        ? 'bg-[var(--btn-secondary-bg)] text-foreground'
+                        : 'text-foreground/80 hover:text-foreground hover:bg-[var(--btn-secondary-bg)]'
                     }`}
                   >
                     {item.label}
@@ -103,14 +104,14 @@ export function Header() {
 
                   {hasChildren && (
                     <div className="absolute top-full left-1/2 -translate-x-1/2 pt-2 opacity-0 invisible group-hover/nav:opacity-100 group-hover/nav:visible transition-all duration-150 z-50">
-                      <div className="bg-[#15161a] border border-white/10 rounded-xl shadow-2xl p-1.5 min-w-[140px]">
+                      <div className="bg-white dark:bg-[#15161a] border border-gray-200 dark:border-white/10 shadow-2xl rounded-xl p-1.5 min-w-[140px]">
                         {item.children!.map((child) => (
                           <Link
                             key={child.href}
                             href={child.href}
-                            className="flex items-center justify-center px-4 py-2.5 rounded-lg hover:bg-white/5 transition-colors text-center"
+                            className="flex items-center justify-center px-4 py-2.5 rounded-lg hover:bg-[var(--btn-secondary-bg)] transition-colors text-center"
                           >
-                            <span className="text-sm text-white font-medium">
+                            <span className="text-sm text-foreground font-medium">
                               {child.label}
                             </span>
                           </Link>
@@ -128,7 +129,7 @@ export function Header() {
         <div className="flex items-center gap-3 text-sm">
           {/* 移动端菜单按钮 */}
           <button 
-            className="md:hidden p-2 rounded-lg text-white/70 hover:text-white hover:bg-white/5 transition-colors"
+            className="md:hidden p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-[var(--btn-secondary-bg)] transition-colors"
             onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
           >
             {isMobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
@@ -136,7 +137,7 @@ export function Header() {
 
           <Link
             href="/community/search"
-            className="p-2 rounded-lg text-white/70 hover:text-white hover:bg-white/5 transition-colors"
+            className="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-[var(--btn-secondary-bg)] transition-colors"
             title="搜索社区"
           >
             <Search className="w-4 h-4" />
@@ -146,7 +147,7 @@ export function Header() {
             <div className="relative" ref={menuRef}>
               <button
                 onClick={() => setMenuOpen((v) => !v)}
-                className="flex items-center gap-2 px-1.5 py-1.5 pr-2.5 rounded-full bg-white/5 border border-white/10 hover:bg-white/10 transition-colors"
+                className="flex items-center gap-2 px-1.5 py-1.5 pr-2.5 rounded-full bg-[var(--btn-secondary-bg)] border border-gray-200 dark:border-white/10 hover:bg-[var(--btn-secondary-bg)] transition-colors"
               >
                 <div className="w-7 h-7 rounded-full bg-gradient-to-br from-[#f9cf00] to-[#ff9500] flex items-center justify-center text-black text-xs font-bold overflow-hidden">
                   {user.avatarUrl ? (
@@ -155,13 +156,13 @@ export function Header() {
                     user.username[0].toUpperCase()
                   )}
                 </div>
-                <span className="text-white/90 max-w-[100px] truncate">{user.username}</span>
-                <ChevronDown className={`w-3.5 h-3.5 text-white/50 transition-transform ${menuOpen ? 'rotate-180' : ''}`} />
+                <span className="text-foreground/90 max-w-[100px] truncate">{user.username}</span>
+                <ChevronDown className={`w-3.5 h-3.5 text-muted-foreground transition-transform ${menuOpen ? 'rotate-180' : ''}`} />
               </button>
 
               {menuOpen && (
-                <div className="absolute right-0 top-full mt-2 w-64 rounded-2xl bg-[#15161a] border border-white/10 shadow-2xl overflow-hidden">
-                  <div className="px-4 py-4 border-b border-white/5">
+                <div className="absolute right-0 top-full mt-2 w-64 rounded-2xl bg-white dark:bg-[#15161a] border border-gray-200 dark:border-white/10 shadow-2xl overflow-hidden">
+                  <div className="px-4 py-4 border-b border-gray-200 dark:border-white/5">
                     <div className="flex items-center gap-3">
                       <div className="w-12 h-12 rounded-full bg-gradient-to-br from-[#f9cf00] to-[#ff9500] flex items-center justify-center text-black font-bold text-lg overflow-hidden">
                         {user.avatarUrl ? (
@@ -171,8 +172,8 @@ export function Header() {
                         )}
                       </div>
                       <div className="min-w-0 flex-1">
-                        <p className="font-medium truncate text-white">{user.username}</p>
-                        <p className="text-xs text-white/40 truncate">{user.email}</p>
+                        <p className="font-medium truncate text-foreground">{user.username}</p>
+                        <p className="text-xs text-muted-foreground truncate">{user.email}</p>
                       </div>
                     </div>
                   </div>
@@ -181,17 +182,17 @@ export function Header() {
                     <Link
                       href={`/profile/${user.username}`}
                       onClick={() => setMenuOpen(false)}
-                      className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-white/80 hover:bg-white/5 hover:text-white transition-colors"
+                      className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-foreground/80 hover:bg-[var(--btn-secondary-bg)] hover:text-foreground transition-colors"
                     >
                       <User className="w-4 h-4" />
                       个人主页
                     </Link>
 
                     {user.role === 'admin' && (
-                      <Link
-                        href="/admin"
+                      <Link 
+                        href="/admin" 
                         onClick={() => setMenuOpen(false)}
-                        className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-[#f9cf00] hover:bg-[#f9cf00]/10 transition-colors"
+                        className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-foreground/80 hover:bg-[var(--btn-secondary-bg)] hover:text-foreground transition-colors"
                       >
                         <Shield className="w-4 h-4" />
                         管理后台
@@ -202,14 +203,15 @@ export function Header() {
                         setMenuOpen(false);
                         openBgDrawer();
                       }}
-                      className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-white/80 hover:bg-white/5 hover:text-white transition-colors"
+                      className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-foreground/80 hover:bg-[var(--btn-secondary-bg)] hover:text-foreground transition-colors"
                     >
                       <Palette className="w-4 h-4" />
                       背景设置
                     </button>
+                    <ThemeToggle />
                     <button
                       onClick={handleLogout}
-                      className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-white/80 hover:bg-white/5 hover:text-white transition-colors"
+                      className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-foreground/80 hover:bg-[var(--btn-secondary-bg)] hover:text-foreground transition-colors"
                     >
                       <LogOut className="w-4 h-4" />
                       退出登录
@@ -222,7 +224,7 @@ export function Header() {
             <>
               <Link
                 href="/login"
-                className="px-4 py-1.5 rounded-full text-white/90 hover:text-white transition-colors"
+                className="px-4 py-1.5 rounded-full text-foreground/90 hover:text-foreground transition-colors"
               >
                 登录
               </Link>
@@ -234,13 +236,13 @@ export function Header() {
 
       {/* 移动端下拉菜单 */}
       {isMobileMenuOpen && (
-        <div className="md:hidden absolute top-16 left-0 w-full bg-[#15161a] border-b border-white/10 shadow-2xl flex flex-col p-4 gap-2 z-50">
-          <Link href="/tools/image-to-svg" onClick={() => setIsMobileMenuOpen(false)} className="px-4 py-3 rounded-lg hover:bg-white/5 text-sm text-white">图片转 SVG</Link>
-          <Link href="/tools/image-upscale" onClick={() => setIsMobileMenuOpen(false)} className="px-4 py-3 rounded-lg hover:bg-white/5 text-sm text-white">AI 放大</Link>
-          <Link href="/tools/svg-editor" onClick={() => setIsMobileMenuOpen(false)} className="px-4 py-3 rounded-lg hover:bg-white/5 text-sm text-white">SVG 编辑</Link>
-          <Link href="/tools/svg-canvas" onClick={() => setIsMobileMenuOpen(false)} className="px-4 py-3 rounded-lg hover:bg-white/5 text-sm text-white">SVG 画板</Link>
-          <Link href="/community" onClick={() => setIsMobileMenuOpen(false)} className="px-4 py-3 rounded-lg hover:bg-white/5 text-sm text-white">社区</Link>
-          <Link href="/my/files" onClick={() => setIsMobileMenuOpen(false)} className="px-4 py-3 rounded-lg hover:bg-white/5 text-sm text-white">我的文件</Link>
+        <div className="md:hidden absolute top-16 left-0 w-full bg-white dark:bg-[#15161a] border-b border-gray-200 dark:border-white/10 shadow-2xl flex flex-col p-4 gap-2 z-50">
+          <Link href="/tools/image-to-svg" onClick={() => setIsMobileMenuOpen(false)} className="px-4 py-3 rounded-lg hover:bg-[var(--btn-secondary-bg)] text-sm text-foreground">图片转 SVG</Link>
+          <Link href="/tools/image-upscale" onClick={() => setIsMobileMenuOpen(false)} className="px-4 py-3 rounded-lg hover:bg-[var(--btn-secondary-bg)] text-sm text-foreground">AI 放大</Link>
+          <Link href="/tools/svg-editor" onClick={() => setIsMobileMenuOpen(false)} className="px-4 py-3 rounded-lg hover:bg-[var(--btn-secondary-bg)] text-sm text-foreground">SVG 编辑</Link>
+          <Link href="/tools/svg-canvas" onClick={() => setIsMobileMenuOpen(false)} className="px-4 py-3 rounded-lg hover:bg-[var(--btn-secondary-bg)] text-sm text-foreground">SVG 画板</Link>
+          <Link href="/community" onClick={() => setIsMobileMenuOpen(false)} className="px-4 py-3 rounded-lg hover:bg-[var(--btn-secondary-bg)] text-sm text-foreground">社区</Link>
+          <Link href="/my/files" onClick={() => setIsMobileMenuOpen(false)} className="px-4 py-3 rounded-lg hover:bg-[var(--btn-secondary-bg)] text-sm text-foreground">我的文件</Link>
         </div>
       )}
     </header>

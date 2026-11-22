@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { useTheme } from 'next-themes';
 import { useBackgroundStore, type BackgroundParams } from '@/stores/background-store';
 
 interface Props {
@@ -28,6 +29,8 @@ interface Props {
  * - 点"不保存"：draft 清空 → 自动回滚到 params
  */
 export function AttractorBackground({ overrideParams, lowQuality, style }: Props = {}) {
+  const { theme, resolvedTheme } = useTheme();
+  const currentTheme = resolvedTheme || theme || 'dark';
   const containerRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<{
     updateParams: (p: unknown) => void;
@@ -63,7 +66,9 @@ export function AttractorBackground({ overrideParams, lowQuality, style }: Props
         ? { ...current, trailLength: Math.min(current.trailLength, 1500) }
         : current;
 
-      const engine = new mod.AttractorEngine(container, renderParams);
+      const isDarkDom = document.documentElement.classList.contains('dark');
+      const engine = new mod.AttractorEngine(container, renderParams, !isDarkDom);
+      engine.setTheme(currentTheme);
       engineRef.current = engine as unknown as typeof engineRef.current;
     };
 
@@ -91,7 +96,15 @@ export function AttractorBackground({ overrideParams, lowQuality, style }: Props
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, systemKey, params.antialias, params.pixelRatio]);
+  }, [enabled, systemKey, params.antialias, params.pixelRatio, theme]);
+
+  // 监听主题变化，通知引擎变色
+  useEffect(() => {
+    if (engineRef.current) {
+      const isDarkDom = document.documentElement.classList.contains('dark');
+      (engineRef.current as any).setTheme(isDarkDom ? 'dark' : 'light');
+    }
+  }, [currentTheme]);
 
   // 参数变化时更新引擎（不重建）
   useEffect(() => {
@@ -118,7 +131,7 @@ export function AttractorBackground({ overrideParams, lowQuality, style }: Props
         zIndex: -1,
         pointerEvents: 'none',
         overflow: 'hidden',
-        background: '#03020a',
+        background: 'transparent',
         display: enabled ? 'block' : 'none',
         ...style,
       }}

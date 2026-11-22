@@ -1,6 +1,45 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
+/* ==================== 变量：亮色（默认） ==================== */
 :root {
+  --background: #f0f7ff;
+  --foreground: #1e293b;
+  --card: #ffffff;
+  --card-elevated: #f8fafc;
+  --border: rgba(0, 0, 0, 0.08);
+  --border-strong: rgba(0, 0, 0, 0.15);
+  --muted: #64748b;
+  --muted-foreground: #94a3b8;
+  --primary: #f9cf00;
+  --primary-foreground: #000000;
+
+  /* 玻璃卡片 */
+  --glass-bg: rgba(255, 255, 255, 0.7);
+  --glass-border: rgba(0, 0, 0, 0.08);
+  --glass-hover-bg: rgba(255, 255, 255, 0.85);
+  --glass-hover-border: rgba(0, 0, 0, 0.15);
+  --glass-inset-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  --glass-outer-shadow: 0 4px 24px rgba(0, 0, 0, 0.06);
+
+  /* 二级按钮 */
+  --btn-secondary-bg: rgba(0, 0, 0, 0.04);
+  --btn-secondary-hover-bg: rgba(0, 0, 0, 0.08);
+  --btn-secondary-border: rgba(0, 0, 0, 0.12);
+  --btn-secondary-hover-border: rgba(0, 0, 0, 0.2);
+
+  /* 输入框 */
+  --input-bg: rgba(0, 0, 0, 0.03);
+  --input-border: rgba(0, 0, 0, 0.12);
+  --input-focus-bg: rgba(0, 0, 0, 0.05);
+
+  /* 滚动条 */
+  --scrollbar-thumb: rgba(0, 0, 0, 0.15);
+  --scrollbar-thumb-hover: rgba(0, 0, 0, 0.25);
+}
+
+/* ==================== 变量：暗色 ==================== */
+.dark {
   --background: #000000;
   --foreground: #f2f2f2;
   --card: #0c0d10;
@@ -11,31 +50,63 @@
   --muted-foreground: #666666;
   --primary: #f9cf00;
   --primary-foreground: #000000;
+
+  --glass-bg: rgba(255, 255, 255, 0.045);
+  --glass-border: rgba(255, 255, 255, 0.12);
+  --glass-hover-bg: rgba(255, 255, 255, 0.06);
+  --glass-hover-border: rgba(255, 255, 255, 0.18);
+  --glass-inset-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --glass-outer-shadow: 0 4px 24px rgba(0, 0, 0, 0.4);
+
+  --btn-secondary-bg: rgba(255, 255, 255, 0.06);
+  --btn-secondary-hover-bg: rgba(255, 255, 255, 0.1);
+  --btn-secondary-border: rgba(255, 255, 255, 0.12);
+  --btn-secondary-hover-border: rgba(255, 255, 255, 0.22);
+
+  --input-bg: rgba(255, 255, 255, 0.04);
+  --input-border: rgba(255, 255, 255, 0.12);
+  --input-focus-bg: rgba(255, 255, 255, 0.06);
+
+  --scrollbar-thumb: rgba(255, 255, 255, 0.12);
+  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.22);
 }
 
+/* ==================== Tailwind 4 颜色映射 ==================== */
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
+  --color-card-elevated: var(--card-elevated);
   --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
   --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
   --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
 }
 
+/* ==================== 基础样式 ==================== */
 * {
   box-sizing: border-box;
   border-color: var(--border);
 }
 
-html, body {
+html {
   background: var(--background);
+  min-height: 100vh;
+}
+
+body {
+  background: transparent;
   color: var(--foreground);
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
     "Helvetica Neue", Arial, "Noto Sans", sans-serif;
   -webkit-font-smoothing: antialiased;
   min-height: 100vh;
+  transition: color 0.3s;
 }
 
+/* ==================== 滚动条 ==================== */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
@@ -44,28 +115,28 @@ html, body {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--scrollbar-thumb);
   border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.22);
+  background: var(--scrollbar-thumb-hover);
 }
 
+/* ==================== 玻璃卡片 ==================== */
 .glass-card {
-  background: rgba(255, 255, 255, 0.045);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
   border-radius: 16px;
   backdrop-filter: blur(12px);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.06),
-    0 4px 24px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--glass-inset-shadow), var(--glass-outer-shadow);
 }
 
 .glass-card-hover:hover {
-  background: rgba(255, 255, 255, 0.06);
-  border-color: rgba(255, 255, 255, 0.18);
+  background: var(--glass-hover-bg);
+  border-color: var(--glass-hover-border);
 }
 
+/* ==================== 按钮 ==================== */
 .btn-primary {
   display: inline-flex;
   align-items: center;
@@ -73,7 +144,7 @@ html, body {
   gap: 8px;
   padding: 10px 20px;
   background: var(--primary);
-  color: #000;
+  color: var(--primary-foreground);
   border-radius: 999px;
   font-weight: 600;
   font-size: 14px;
@@ -100,9 +171,9 @@ html, body {
   justify-content: center;
   gap: 8px;
   padding: 10px 20px;
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--btn-secondary-bg);
   color: var(--foreground);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid var(--btn-secondary-border);
   border-radius: 999px;
   font-weight: 500;
   font-size: 14px;
@@ -112,8 +183,8 @@ html, body {
 }
 
 .btn-secondary:hover {
-  background: rgba(255, 255, 255, 0.1);
-  border-color: rgba(255, 255, 255, 0.22);
+  background: var(--btn-secondary-hover-bg);
+  border-color: var(--btn-secondary-hover-border);
 }
 
 .btn-secondary:disabled {
@@ -121,11 +192,12 @@ html, body {
   cursor: not-allowed;
 }
 
+/* ==================== 输入框 ==================== */
 .input-dark {
   width: 100%;
   padding: 12px 16px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: var(--input-bg);
+  border: 1px solid var(--input-border);
   border-radius: 10px;
   color: var(--foreground);
   font-size: 14px;
@@ -139,24 +211,122 @@ html, body {
 
 .input-dark:focus {
   border-color: var(--primary);
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--input-focus-bg);
 }
 
-/* ==================== 背景动画 ==================== */
-
-/**
- * 让页面内容浮在背景之上。
- * 不设置 body 背景色，让 attractor-background 的 canvas 透出来。
- */
-body {
-  background: transparent !important;
-}
-
-/* 抽屉滑入动画 */
+/* ==================== 抽屉动画 ==================== */
 @keyframes slideInRight {
   from { transform: translateX(100%); opacity: 0; }
   to   { transform: translateX(0);    opacity: 1; }
 }
 .bg-drawer-enter {
   animation: slideInRight 0.25s ease-out;
+}
+
+/* ==================== 亮色模式：白字兜底 ==================== */
+/*
+ * 亮色下把硬编码的 text-white 自动变深，避免全站几百处手动改。
+ * 例外：彩色背景上需要保持白色的元素，加 .keep-white 类即可。
+ */
+html:not(.dark) body [class~="text-white"],
+html:not(.dark) body [class~="text-white/90"],
+html:not(.dark) body [class~="text-white/80"] {
+  color: var(--foreground) !important;
+}
+html:not(.dark) body [class~="text-white/70"],
+html:not(.dark) body [class~="text-white/60"] {
+  color: var(--muted) !important;
+}
+html:not(.dark) body [class~="text-white/50"],
+html:not(.dark) body [class~="text-white/40"],
+html:not(.dark) body [class~="text-white/30"] {
+  color: var(--muted-foreground) !important;
+}
+html:not(.dark) body [class~="hover:text-white"]:hover {
+  color: var(--foreground) !important;
+}
+
+/* ==================== 亮色模式：强效文字兜底（第三版） ==================== */
+/* 解决工具页、卡片内部残留的白色/浅色文字导致看不清的问题 */
+
+/* 1. 纯白文字变深色 */
+html:not(.dark) [class*="text-white"]:not([class*="text-white/"]),
+html:not(.dark) [class*="text-[#fff"]:not([class*="text-[#fff"]),
+html:not(.dark) [class*="text-[#f2f2f2]"] {
+  color: var(--foreground) !important;
+}
+
+/* 2. 半透明白字变次级深灰 */
+html:not(.dark) [class*="text-white/90"],
+html:not(.dark) [class*="text-white/80"],
+html:not(.dark) [class*="text-white/70"],
+html:not(.dark) [class*="text-white/60"] {
+  color: var(--muted) !important;
+}
+
+/* 3. 极浅白字（如 40, 30）变浅灰 */
+html:not(.dark) [class*="text-white/50"],
+html:not(.dark) [class*="text-white/40"],
+html:not(.dark) [class*="text-white/30"],
+html:not(.dark) [class*="text-white/20"] {
+  color: var(--muted-foreground) !important;
+}
+
+/* 4. 防止误伤：主按钮（黄色）内的文字和图标保持黑/白色 */
+html:not(.dark) .btn-primary,
+html:not(.dark) .btn-primary *,
+html:not(.dark) [class*="bg-[#f9cf00]"],
+html:not(.dark) [class*="bg-[#f9cf00]"] *,
+html:not(.dark) .keep-white,
+html:not(.dark) .keep-white * {
+  color: var(--primary-foreground) !important;
+}
+
+/* 5. 处理带有 text-white 类名的 SVG 图标，让其继承父级颜色 */
+html:not(.dark) svg[class*="text-white"] {
+  color: inherit !important;
+}
+
+/* ==================== 自定义滑块 (Range Input) 样式 ==================== */
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  background: transparent;
+  height: 14px;
+  outline: none;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  width: 100%;
+  height: 3px;
+  background: var(--border-strong);
+  border-radius: 9999px;
+  border: none;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 10px;
+  width: 10px;
+  border-radius: 50%;
+  background: var(--foreground);
+  margin-top: -3.5px;
+  cursor: pointer;
+  box-shadow: none;
+  border: none;
+}
+input[type="range"]::-moz-range-track {
+  width: 100%;
+  height: 3px;
+  background: var(--border-strong);
+  border-radius: 9999px;
+  border: none;
+}
+input[type="range"]::-moz-range-thumb {
+  height: 10px;
+  width: 10px;
+  border-radius: 50%;
+  background: var(--foreground);
+  cursor: pointer;
+  border: none;
 }

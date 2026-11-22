@@ -349,6 +349,7 @@ class Particle {
  * 只暴露 updateParams / dispose，内部管理所有 Three.js 对象。
  */
 export class AttractorEngine {
+  public isLightMode = false;
   private container: HTMLElement;
   private params: BackgroundParams;
   private renderer!: THREE.WebGLRenderer;
@@ -391,7 +392,8 @@ export class AttractorEngine {
   private lastFrameTime = 0;
   private resizeHandler: () => void;
 
-  constructor(container: HTMLElement, params: BackgroundParams) {
+  constructor(container: HTMLElement, params: BackgroundParams, isLightMode = false) {
+    this.isLightMode = isLightMode;
     this.container = container;
     this.params = { ...params };
     this.bgBrightness = params.bgBrightness;
@@ -400,11 +402,11 @@ export class AttractorEngine {
     const w = container.clientWidth || window.innerWidth;
     const h = container.clientHeight || window.innerHeight;
 
-    this.renderer = new THREE.WebGLRenderer({ antialias: params.antialias !== false, alpha: false });
+    this.renderer = new THREE.WebGLRenderer({ antialias: params.antialias !== false, alpha: true });
     this.renderer.setSize(w, h);
     const pr = params.pixelRatio ?? 1.0;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, pr));
-    this.renderer.setClearColor(0x03020a, 1);
+    
     this.renderer.domElement.style.display = 'block';
     this.renderer.domElement.style.width = '100%';
     this.renderer.domElement.style.height = '100%';
@@ -446,6 +448,39 @@ export class AttractorEngine {
   }
 
   /** 运行时更新参数 */
+  public setTheme(theme: string) {
+    this.isLightMode = theme === 'light';
+    // 1. 隐藏宇宙背景、星星、极光
+    if (this.skyMaterial) this.skyMaterial.visible = !this.isLightMode;
+    if (this.starsMaterial) this.starsMaterial.visible = !this.isLightMode;
+    if (this.auroras) {
+      for (const aurora of this.auroras) aurora.visible = !this.isLightMode;
+    }
+
+    // 2. 核心修复：切换混合模式
+    // 黑色背景下用 AdditiveBlending 发光；白色背景下用 NormalBlending 才能显出深色线条
+    const blendingMode = this.isLightMode ? THREE.NormalBlending : THREE.AdditiveBlending;
+    for (const line of this.lineMeshes) {
+      const mat = line.material as THREE.LineBasicMaterial;
+      mat.blending = blendingMode;
+      mat.needsUpdate = true;
+    }
+    if (this.dots) {
+      const mat = this.dots.material as THREE.PointsMaterial;
+      mat.blending = blendingMode;
+      mat.needsUpdate = true;
+    }
+
+    // 3. 调整粒子颜色
+    this.applyTrailBrightness();
+    
+    // 4. 强制重绘
+    if (this.renderer) {
+      // 确保渲染器清除色是透明的，避免背景变黑
+      
+    }
+  }
+
   updateParams(next: BackgroundParams) {
     const prev = this.params;
     this.params = { ...next };
@@ -537,9 +572,11 @@ export class AttractorEngine {
     });
     const sky = new THREE.Mesh(new THREE.SphereGeometry(8000, 48, 32), this.skyMaterial);
     this.scene.add(sky);
+    if (this.isLightMode) sky.visible = false;
   }
 
   private buildStars() {
+    if (this.isLightMode) return;
     const COUNT = 800;
     const pos = new Float32Array(COUNT * 3);
     const col = new Float32Array(COUNT * 3);
@@ -663,6 +700,7 @@ export class AttractorEngine {
       mesh.rotation.z = opt.tiltZ;
       mesh.frustumCulled = false;
       this.scene.add(mesh);
+      if (this.isLightMode) mesh.visible = false;
       this.auroras.push(mesh);
     };
 
@@ -689,11 +727,40 @@ export class AttractorEngine {
   }
 
   private applyTrailBrightness() {
-    for (const line of this.lineMeshes) {
-      (line.material as THREE.LineBasicMaterial).color.setScalar(this.trailBrightness);
-    }
-    if (this.dots) {
-      (this.dots.material as THREE.PointsMaterial).color.setScalar(this.trailBrightness);
+    if (this.isLightMode) {
+      // 亮色模式：高对比深蓝色，不透明度调高，使用普通混合
+      const darkColor = new THREE.Color('#1e293b'); 
+      for (const line of this.lineMeshes) {
+        const mat = line.material as THREE.LineBasicMaterial;
+        mat.color.copy(darkColor);
+        mat.opacity = 0.8;
+        mat.blending = THREE.NormalBlending;
+        mat.needsUpdate = true;
+      }
+      if (this.dots) {
+        const mat = this.dots.material as THREE.PointsMaterial;
+        mat.color.copy(darkColor);
+        mat.opacity = 0.8;
+        mat.blending = THREE.NormalBlending;
+        mat.needsUpdate = true;
+      }
+    } else {
+      // 暗色模式：原版发光白
+      const brightColor = new THREE.Color('#ffffff');
+      for (const line of this.lineMeshes) {
+        const mat = line.material as THREE.LineBasicMaterial;
+        mat.color.copy(brightColor).multiplyScalar(this.trailBrightness);
+        mat.opacity = 1.0;
+        mat.blending = THREE.AdditiveBlending;
+        mat.needsUpdate = true;
+      }
+      if (this.dots) {
+        const mat = this.dots.material as THREE.PointsMaterial;
+        mat.color.copy(brightColor).multiplyScalar(this.trailBrightness);
+        mat.opacity = 1.0;
+        mat.blending = THREE.AdditiveBlending;
+        mat.needsUpdate = true;
+      }
     }
   }
 
@@ -732,6 +799,10 @@ export class AttractorEngine {
       const colors = new Float32Array(trailLen * 3);
       geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
       const mat = new THREE.LineBasicMaterial({
+        color: this.isLightMode ? 0x1e293b : 0xffffff,
+        blending: this.isLightMode ? THREE.NormalBlending : THREE.AdditiveBlending,
+        opacity: this.isLightMode ? 0.8 : 1.0,
+        transparent: true,
         vertexColors: true,
         transparent: true,
         opacity: this.params.trailOpacity,

@@ -261,31 +261,43 @@ export default function ProfilePage() {
               {/* 统一的统计与 Tab 大卡片 */}
               <div className="glass-card mb-6 flex flex-col">
                 
-                {/* 上半部：4 个数据指标，用竖线分割 */}
-                <div className="flex items-center py-5 divide-x divide-white/10">
-                  <div className="flex-1 flex flex-col items-center gap-1.5">
-                    <span className="text-xs text-white/50">公开作品</span>
-                    <div className="flex items-center gap-1.5 text-lg font-semibold text-[#f9cf00]">
-                      <LayoutGrid className="w-4 h-4 opacity-70" /> {stats.postCount}
+                {/* 上半部：4 个数据指标卡片 */}
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 p-4">
+                  <div className="bg-[var(--card-elevated)] rounded-xl p-4 flex flex-col gap-2 border border-[var(--border)]">
+                    <div className="flex items-center gap-2 text-[var(--muted-foreground)]">
+                      <div className="p-1.5 rounded-lg bg-[#f9cf00]/10 text-[#f9cf00]">
+                        <LayoutGrid className="w-4 h-4" />
+                      </div>
+                      <span className="text-sm font-medium">公开作品</span>
                     </div>
+                    <div className="text-2xl font-bold text-[var(--foreground)]">{stats.postCount}</div>
                   </div>
-                  <div className="flex-1 flex flex-col items-center gap-1.5">
-                    <span className="text-xs text-white/50">点赞</span>
-                    <div className="flex items-center gap-1.5 text-lg font-semibold text-red-400">
-                      <Heart className="w-4 h-4 opacity-70" /> {stats.likedCount}
+                  <div className="bg-[var(--card-elevated)] rounded-xl p-4 flex flex-col gap-2 border border-[var(--border)]">
+                    <div className="flex items-center gap-2 text-[var(--muted-foreground)]">
+                      <div className="p-1.5 rounded-lg bg-red-500/10 text-red-500">
+                        <Heart className="w-4 h-4" />
+                      </div>
+                      <span className="text-sm font-medium">点赞</span>
                     </div>
+                    <div className="text-2xl font-bold text-[var(--foreground)]">{stats.likedCount}</div>
                   </div>
-                  <div className="flex-1 flex flex-col items-center gap-1.5">
-                    <span className="text-xs text-white/50">收藏</span>
-                    <div className="flex items-center gap-1.5 text-lg font-semibold text-[#f9cf00]">
-                      <Star className="w-4 h-4 opacity-70" /> {stats.favoritedCount}
+                  <div className="bg-[var(--card-elevated)] rounded-xl p-4 flex flex-col gap-2 border border-[var(--border)]">
+                    <div className="flex items-center gap-2 text-[var(--muted-foreground)]">
+                      <div className="p-1.5 rounded-lg bg-[#f9cf00]/10 text-[#f9cf00]">
+                        <Star className="w-4 h-4" />
+                      </div>
+                      <span className="text-sm font-medium">收藏</span>
                     </div>
+                    <div className="text-2xl font-bold text-[var(--foreground)]">{stats.favoritedCount}</div>
                   </div>
-                  <div className="flex-1 flex flex-col items-center gap-1.5">
-                    <span className="text-xs text-white/50">评论</span>
-                    <div className="flex items-center gap-1.5 text-lg font-semibold text-blue-400">
-                      <MessageCircle className="w-4 h-4 opacity-70" /> {stats.commentCount}
+                  <div className="bg-[var(--card-elevated)] rounded-xl p-4 flex flex-col gap-2 border border-[var(--border)]">
+                    <div className="flex items-center gap-2 text-[var(--muted-foreground)]">
+                      <div className="p-1.5 rounded-lg bg-blue-500/10 text-blue-500">
+                        <MessageCircle className="w-4 h-4" />
+                      </div>
+                      <span className="text-sm font-medium">评论</span>
                     </div>
+                    <div className="text-2xl font-bold text-[var(--foreground)]">{stats.commentCount}</div>
                   </div>
                 </div>
 
