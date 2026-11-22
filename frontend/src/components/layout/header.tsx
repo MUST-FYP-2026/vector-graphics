@@ -34,6 +34,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: '/tools/svg-canvas', label: 'SVG 画板' },
   { href: '/tools/scene-composer', label: '场景合成' },
   { href: '/tools/svg-animator', label: 'SVG 动效' },
+  { href: '/tools/word-as-image', label: '语义排版' },
   { href: '/community', label: '社区' },
   { href: '/my/files', label: '我的文件' },
 ];
@@ -254,6 +255,8 @@ export function Header() {
           <Link href="/tools/svg-editor" onClick={() => setIsMobileMenuOpen(false)} className="px-4 py-3 rounded-lg hover:bg-white/5 text-sm text-white">SVG 编辑</Link>
           <Link href="/tools/svg-canvas" onClick={() => setIsMobileMenuOpen(false)} className="px-4 py-3 rounded-lg hover:bg-white/5 text-sm text-white">SVG 画板</Link>
           <Link href="/tools/scene-composer" onClick={() => setIsMobileMenuOpen(false)} className="px-4 py-3 rounded-lg hover:bg-white/5 text-sm text-white">场景合成</Link>
+          <Link href="/tools/svg-animator" onClick={() => setIsMobileMenuOpen(false)} className="px-4 py-3 rounded-lg hover:bg-white/5 text-sm text-white">SVG 动效</Link>
+          <Link href="/tools/word-as-image" onClick={() => setIsMobileMenuOpen(false)} className="px-4 py-3 rounded-lg hover:bg-white/5 text-sm text-white">语义排版</Link>
           <Link href="/community" onClick={() => setIsMobileMenuOpen(false)} className="px-4 py-3 rounded-lg hover:bg-white/5 text-sm text-white">社区</Link>
           <Link href="/my/files" onClick={() => setIsMobileMenuOpen(false)} className="px-4 py-3 rounded-lg hover:bg-white/5 text-sm text-white">我的文件</Link>
         </div>

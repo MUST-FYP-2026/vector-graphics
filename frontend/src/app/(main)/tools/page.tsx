@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { Header } from '@/components/layout/header';
-import { ImagePlus, FileImage, ArrowRight, Zap, LayoutTemplate, Film } from 'lucide-react';
+import { ImagePlus, FileImage, ArrowRight, Zap, LayoutTemplate, Film, Type } from 'lucide-react';
 
 export default function ToolsPage() {
   return (
@@ -23,8 +23,8 @@ export default function ToolsPage() {
             </p>
           </div>
 
-          {/* 四大核心工具卡片 */}
-          <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
+          {/* 核心工具卡片 */}
+          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
             {/* 图片转 SVG */}
             <Link
               href="/tools/image-to-svg"
@@ -113,6 +113,29 @@ export default function ToolsPage() {
                 <li className="flex items-center gap-2 text-sm text-white/90"><Zap className="w-4 h-4 text-emerald-400" /> 导出自包含动态 SVG 与 WebM 视频</li>
               </ul>
               <div className="mt-auto inline-flex items-center gap-2 text-sm font-medium text-emerald-400 group-hover:gap-3 transition-all">
+                开始创作 <ArrowRight className="w-4 h-4" />
+              </div>
+            </Link>
+
+            {/* 语义排版 */}
+            <Link
+              href="/tools/word-as-image"
+              className="group relative flex flex-col p-10 rounded-3xl backdrop-blur-2xl bg-white/[0.04] border border-white/10 hover:bg-white/[0.08] hover:border-orange-400/40 transition-all duration-300 shadow-2xl overflow-hidden"
+            >
+              <div className="absolute top-0 right-0 w-48 h-48 bg-orange-500/10 blur-[60px] rounded-full pointer-events-none group-hover:bg-orange-500/20 transition-colors" />
+              <div className="w-16 h-16 rounded-2xl bg-orange-500/15 flex items-center justify-center mb-8 border border-orange-500/30 group-hover:scale-110 transition-transform duration-300">
+                <Type className="w-8 h-8 text-orange-400" />
+              </div>
+              <h2 className="text-2xl font-bold text-white mb-3">语义排版</h2>
+              <p className="text-sm text-white/70 leading-relaxed mb-8 flex-1">
+                输入一个单词，让字母自动变形去表达它的含义，在保持可读性与字体风格的同时融入语义，生成独一无二的文字 Logo。
+              </p>
+              <ul className="space-y-3 mb-8">
+                <li className="flex items-center gap-2 text-sm text-white/90"><Zap className="w-4 h-4 text-orange-400" /> 10 款内置字体 + 任意字母变形</li>
+                <li className="flex items-center gap-2 text-sm text-white/90"><Zap className="w-4 h-4 text-orange-400" /> Stable Diffusion 语义引导优化</li>
+                <li className="flex items-center gap-2 text-sm text-white/90"><Zap className="w-4 h-4 text-orange-400" /> 导出可编辑 SVG 矢量结果</li>
+              </ul>
+              <div className="mt-auto inline-flex items-center gap-2 text-sm font-medium text-orange-400 group-hover:gap-3 transition-all">
                 开始创作 <ArrowRight className="w-4 h-4" />
               </div>
             </Link>
