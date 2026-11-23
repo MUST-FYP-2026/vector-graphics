@@ -103,3 +103,6 @@ setup-*.js
 backup-before-*.sql
 
 tests/loadtest/token.txt
+tests/loadtest/实验记录/raw/*.pcapng
+
+tests/loadtest/实验记录/
