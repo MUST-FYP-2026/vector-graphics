@@ -1,0 +1,112 @@
+﻿{
+    "bezier_splatting":  [
+                             {
+                                 "image":  "e8_bbb",
+                                 "curves":  512,
+                                 "train_seconds":  320,
+                                 "psnr_native":  27.5015,
+                                 "ssim_native":  0.865189,
+                                 "psnr_svg_v1":  13.7,
+                                 "psnr_svg_v2":  16.34
+                             },
+                             {
+                                 "image":  "e8_lineart",
+                                 "curves":  512,
+                                 "train_seconds":  318,
+                                 "psnr_native":  26.3776,
+                                 "ssim_native":  0.941842,
+                                 "psnr_svg_v1":  13.25,
+                                 "psnr_svg_v2":  14.42
+                             },
+                             {
+                                 "image":  "e8_warm",
+                                 "curves":  512,
+                                 "train_seconds":  328,
+                                 "psnr_native":  30.0606,
+                                 "ssim_native":  0.859596,
+                                 "psnr_svg_v1":  18.91,
+                                 "psnr_svg_v2":  19.17
+                             }
+                         ],
+    "averages":  {
+                     "psnr_native":  27.98,
+                     "ssim_native":  0.8889,
+                     "psnr_svg_v1":  15.29,
+                     "psnr_svg_v2":  16.64
+                 },
+    "compare_512":  [
+                        {
+                            "engine":  "vtracer",
+                            "param":  "cp4",
+                            "n":  3,
+                            "paths_mean":  222.3,
+                            "psnr_fair_mean":  19.8,
+                            "wall_mean":  2.2
+                        },
+                        {
+                            "engine":  "vtracer",
+                            "param":  "cp5",
+                            "n":  3,
+                            "paths_mean":  589.7,
+                            "psnr_fair_mean":  21.98,
+                            "wall_mean":  2.23
+                        },
+                        {
+                            "engine":  "vtracer",
+                            "param":  "cp6",
+                            "n":  3,
+                            "paths_mean":  1115.7,
+                            "psnr_fair_mean":  22.94,
+                            "wall_mean":  2.37
+                        },
+                        {
+                            "engine":  "vtracer",
+                            "param":  "cp7",
+                            "n":  3,
+                            "paths_mean":  1682.7,
+                            "psnr_fair_mean":  24.14,
+                            "wall_mean":  2.63
+                        },
+                        {
+                            "engine":  "vtracer",
+                            "param":  "cp8",
+                            "n":  3,
+                            "paths_mean":  1855.3,
+                            "psnr_fair_mean":  24.84,
+                            "wall_mean":  3.03
+                        },
+                        {
+                            "engine":  "supersvg",
+                            "param":  "p500",
+                            "n":  3,
+                            "paths_mean":  500,
+                            "psnr_fair_mean":  21.03,
+                            "wall_mean":  11.73
+                        },
+                        {
+                            "engine":  "supersvg",
+                            "param":  "p1000",
+                            "n":  3,
+                            "paths_mean":  1000,
+                            "psnr_fair_mean":  22.38,
+                            "wall_mean":  12.67
+                        },
+                        {
+                            "engine":  "supersvg",
+                            "param":  "p2000",
+                            "n":  3,
+                            "paths_mean":  2000,
+                            "psnr_fair_mean":  23.27,
+                            "wall_mean":  14.0
+                        },
+                        {
+                            "engine":  "supersvg",
+                            "param":  "p5000",
+                            "n":  3,
+                            "paths_mean":  5000,
+                            "psnr_fair_mean":  25.54,
+                            "wall_mean":  19.37
+                        }
+                    ],
+    "notes":  "native=final.png vs GT512 (cloud evaluate.py); svg_v1=官方思路 cubic 分组导出; svg_v2=按模型真实边界采样导出的填充多边形; 三者渲染语义不同，不可直接混比"
+}

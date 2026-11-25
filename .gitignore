@@ -114,3 +114,10 @@ supersvg-service/supersvg-sync.tar.gz
 # 实验7 大体积产物（脚本与 JSON 已入库，SVG 可重生成）
 tests/supersvg_experiments/exp7/*.svg
 tests/supersvg_experiments/exp7/*.png
+
+# 实验8 大体积产物（脚本与 JSON 入库，图像可重生成）
+bezier-splatting/exp8/gt512/
+bezier-splatting/exp8/svg/
+bezier-splatting/exp8/probe/
+bezier-splatting/exp8/results/
+bezier-splatting/exp8/compare_svg/
