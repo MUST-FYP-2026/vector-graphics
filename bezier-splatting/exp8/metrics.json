@@ -1,0 +1,23 @@
+{
+  "per_image": [
+    {
+      "image": "e8_bbb.png",
+      "psnr": 27.5015,
+      "ssim": 0.865189
+    },
+    {
+      "image": "e8_lineart.png",
+      "psnr": 26.3776,
+      "ssim": 0.941842
+    },
+    {
+      "image": "e8_warm.png",
+      "psnr": 30.0606,
+      "ssim": 0.859596
+    }
+  ],
+  "average": {
+    "psnr": 27.9799,
+    "ssim": 0.8889
+  }
+}

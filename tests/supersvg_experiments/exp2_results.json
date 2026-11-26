@@ -1,0 +1,41 @@
+[
+  {
+    "name": "baseline",
+    "plan": "原版",
+    "path_num": 1000,
+    "paths": 1000,
+    "bytes": 557022,
+    "server_elapsed_ms": 12016,
+    "wall_seconds": 14.2,
+    "width": 1059,
+    "height": 1055,
+    "mse": 329.375,
+    "psnr": 22.95
+  },
+  {
+    "name": "B",
+    "plan": "方案B",
+    "path_num": 1000,
+    "paths": 1000,
+    "bytes": 546655,
+    "server_elapsed_ms": 17834,
+    "wall_seconds": 20.6,
+    "width": 1059,
+    "height": 1055,
+    "mse": 418.9147,
+    "psnr": 21.91
+  },
+  {
+    "name": "D",
+    "plan": "方案D",
+    "path_num": 1000,
+    "paths": 1000,
+    "bytes": 557519,
+    "server_elapsed_ms": 12339,
+    "wall_seconds": 14.0,
+    "width": 1059,
+    "height": 1055,
+    "mse": 2450.4441,
+    "psnr": 14.24
+  }
+]

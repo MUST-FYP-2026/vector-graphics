@@ -1,0 +1,54 @@
+[
+  {
+    "name": "D_whole_p4000",
+    "path_num": 4000,
+    "per_tile_path": null,
+    "tile": 1,
+    "halo": 0,
+    "paths": 4000,
+    "bytes": 2228025,
+    "server_ms": 16758,
+    "wall_s": 20.2,
+    "total_s": 20.2,
+    "out": "C:\\Users\\28764\\Desktop\\source\\FYP\\vector-graphics\\tests\\supersvg_experiments\\exp4\\D_whole_p4000.svg"
+  },
+  {
+    "name": "C_tile2_full_h0",
+    "path_num": 4000,
+    "per_tile_path": 1000,
+    "tile": 2,
+    "halo": 0,
+    "paths": 4000,
+    "bytes": 2228874,
+    "server_ms": 47857,
+    "wall_s": 53.2,
+    "total_s": 53.8,
+    "out": "C:\\Users\\28764\\Desktop\\source\\FYP\\vector-graphics\\tests\\supersvg_experiments\\exp4\\C_tile2_full_h0.svg"
+  },
+  {
+    "name": "E_tile2_full_h16",
+    "path_num": 4000,
+    "per_tile_path": 1000,
+    "tile": 2,
+    "halo": 16,
+    "paths": 4000,
+    "bytes": 2227923,
+    "server_ms": 48402,
+    "wall_s": 51.8,
+    "total_s": 52.4,
+    "out": "C:\\Users\\28764\\Desktop\\source\\FYP\\vector-graphics\\tests\\supersvg_experiments\\exp4\\E_tile2_full_h16.svg"
+  },
+  {
+    "name": "F_tile2_full_h32",
+    "path_num": 4000,
+    "per_tile_path": 1000,
+    "tile": 2,
+    "halo": 32,
+    "paths": 4000,
+    "bytes": 2228560,
+    "server_ms": 48608,
+    "wall_s": 52.1,
+    "total_s": 53.0,
+    "out": "C:\\Users\\28764\\Desktop\\source\\FYP\\vector-graphics\\tests\\supersvg_experiments\\exp4\\F_tile2_full_h32.svg"
+  }
+]

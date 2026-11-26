@@ -1,0 +1,42 @@
+{
+  "ssh_exit": 0,
+  "wall_seconds": 103.5,
+  "runs": {
+    "A": [
+      {
+        "index": 0,
+        "exit": 0,
+        "ms": 11896
+      },
+      {
+        "index": 1,
+        "exit": 0,
+        "ms": 11959
+      },
+      {
+        "index": 2,
+        "exit": 0,
+        "ms": 12056
+      },
+      {
+        "index": 3,
+        "exit": 0,
+        "ms": 12053
+      }
+    ],
+    "B_exit": "0",
+    "C_exit_0": "0",
+    "C_exit_1": "0"
+  },
+  "svg_counts": {
+    "A": 4,
+    "B": 4,
+    "C": 2
+  },
+  "raw_log": "C:\\Users\\28764\\Desktop\\source\\FYP\\vector-graphics\\tests\\supersvg_experiments\\exp6\\raw_run.log",
+  "total_ms": {
+    "A": 47974,
+    "B": 19171,
+    "C": 35571
+  }
+}

@@ -1,0 +1,93 @@
+[
+  {
+    "label": "warm_1079x1080",
+    "unique": 25751,
+    "edge": 11.79,
+    "vt_best_paths": 4828,
+    "vt_best_psnr": 31.88,
+    "ss_best_paths": 5000,
+    "ss_best_psnr": 30.69,
+    "delta_at_500": 8.98,
+    "delta_at_1000": 8.44,
+    "delta_at_2000": 6.58,
+    "delta_at_5000": -1.19
+  },
+  {
+    "label": "img_678x677",
+    "unique": 28582,
+    "edge": 18.41,
+    "vt_best_paths": 2853,
+    "vt_best_psnr": 27.08,
+    "ss_best_paths": 5000,
+    "ss_best_psnr": 29.84,
+    "delta_at_500": -1.06,
+    "delta_at_1000": -0.41,
+    "delta_at_2000": 1.09,
+    "delta_at_5000": 2.76
+  },
+  {
+    "label": "img_524x528",
+    "unique": 23559,
+    "edge": 20.88,
+    "vt_best_paths": 1678,
+    "vt_best_psnr": 22.91,
+    "ss_best_paths": 5000,
+    "ss_best_psnr": 22.74,
+    "delta_at_500": -1.34,
+    "delta_at_1000": -0.6,
+    "delta_at_2000": -1.58,
+    "delta_at_5000": -0.17
+  },
+  {
+    "label": "img_473x486",
+    "unique": 22415,
+    "edge": 15.08,
+    "vt_best_paths": 1525,
+    "vt_best_psnr": 26.52,
+    "ss_best_paths": 5000,
+    "ss_best_psnr": 27.09,
+    "delta_at_500": 2.06,
+    "delta_at_1000": 0.03,
+    "delta_at_2000": -0.62,
+    "delta_at_5000": 0.57
+  },
+  {
+    "label": "img_500x500",
+    "unique": 9625,
+    "edge": 26.95,
+    "vt_best_paths": 1223,
+    "vt_best_psnr": 21.02,
+    "ss_best_paths": 1000,
+    "ss_best_psnr": 16.55,
+    "delta_at_500": -4.1,
+    "delta_at_1000": -3.99,
+    "delta_at_2000": -5.89,
+    "delta_at_5000": -5.34
+  },
+  {
+    "label": "bbb_1059x1055",
+    "unique": 29875,
+    "edge": 22.41,
+    "vt_best_paths": 7449,
+    "vt_best_psnr": 25.93,
+    "ss_best_paths": 5000,
+    "ss_best_psnr": 27.16,
+    "delta_at_500": 10.22,
+    "delta_at_1000": 10.24,
+    "delta_at_2000": 6.82,
+    "delta_at_5000": 4.26
+  },
+  {
+    "label": "portrait_1600x2578",
+    "unique": 18161,
+    "edge": 9.49,
+    "vt_best_paths": 5322,
+    "vt_best_psnr": 29.87,
+    "ss_best_paths": 5000,
+    "ss_best_psnr": 29.39,
+    "delta_at_500": 12.55,
+    "delta_at_1000": 12.81,
+    "delta_at_2000": 9.85,
+    "delta_at_5000": 1.84
+  }
+]

@@ -105,6 +105,26 @@ function SupersvgModeSelector({ value, onChange }: { value: SupersvgModeKey; onC
   );
 }
 
+function SupersvgTileSelector({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+  const items = [
+    { value: 1, label: '不分块' },
+    { value: 2, label: '2×2 分块' },
+    { value: 3, label: '3×3 分块' },
+  ];
+  return (
+    <div className="inline-flex rounded-full bg-white/5 border border-white/10 p-1 select-none">
+      {items.map((it) => {
+        const active = it.value === value;
+        return (
+          <button key={it.value} type="button" title={it.value === 1 ? '整图推理，等效 512 分辨率' : `切成 ${it.value * it.value} 块，每块用满 512 预算，等效分辨率约 ${it.value} 倍`} onClick={(e) => { e.stopPropagation(); onChange(it.value); }} className={`px-3 py-1.5 rounded-full text-sm font-medium transition-colors ${active ? 'bg-[#f9cf00]/15 border border-[#f9cf00]/50 text-[#f9cf00]' : 'text-white/70 hover:text-white'}`}>
+            {it.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export default function ImageToSvgPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -122,6 +142,7 @@ export default function ImageToSvgPage() {
   const [mode, setMode] = useState<ModeKey>('standard');
   const [engine, setEngine] = useState<ConvertEngine>('vtracer');
   const [svgMode, setSvgMode] = useState<SupersvgModeKey>('normal');
+  const [tile, setTile] = useState<number>(1);
   const [gpuStatus, setGpuStatus] = useState<'checking' | 'online' | 'offline'>('checking');
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string>('');
@@ -269,7 +290,7 @@ export default function ImageToSvgPage() {
 
       // 3. 发起请求
       const res = engine === 'supersvg'
-        ? await convertImageSuperSvg(file, { path_num: SUPERSVG_MODES[svgMode].path_num }, taskId, controller.signal)
+        ? await convertImageSuperSvg(file, { path_num: SUPERSVG_MODES[svgMode].path_num, tile }, taskId, controller.signal)
         : await convertImage(file, { ...(isCustomMode ? customParams : MODES[mode].params), use_preprocess: usePreprocess }, taskId, controller.signal);
 
       // 如果请求返回时，发现当前 taskId 变了（用户取消了或者换了图），直接中断
@@ -535,6 +556,7 @@ export default function ImageToSvgPage() {
                       <div className="flex flex-col md:flex-row items-start md:items-center gap-3 flex-wrap">
                         <EngineSelector value={engine} onChange={setEngine} />
                         {engine === 'supersvg' && <SupersvgModeSelector value={svgMode} onChange={setSvgMode} />}
+                        {engine === 'supersvg' && <SupersvgTileSelector value={tile} onChange={setTile} />}
                       </div>
                       <div className="flex flex-col md:flex-row items-stretch md:items-center gap-3 md:ml-auto w-full md:w-auto">
                         <button onClick={handleConvert} disabled={loading || !file || !!error || (engine === 'supersvg' && gpuStatus !== 'online')} className="btn-primary w-full md:w-auto justify-center">

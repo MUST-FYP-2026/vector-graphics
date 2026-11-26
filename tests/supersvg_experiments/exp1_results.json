@@ -1,0 +1,54 @@
+[
+  {
+    "name": "t1_p500",
+    "path_num": 500,
+    "tile": 1,
+    "paths": 500,
+    "bytes": 278408,
+    "server_elapsed_ms": 11290,
+    "wall_seconds": 12.9,
+    "width": 1059,
+    "height": 1055,
+    "mse": 516.3532,
+    "psnr": 21
+  },
+  {
+    "name": "t2_p500",
+    "path_num": 500,
+    "tile": 2,
+    "paths": 500,
+    "bytes": 279478,
+    "server_elapsed_ms": 41917,
+    "wall_seconds": 43.2,
+    "width": 1059,
+    "height": 1055,
+    "mse": 518.0411,
+    "psnr": 20.99
+  },
+  {
+    "name": "t1_p1000",
+    "path_num": 1000,
+    "tile": 1,
+    "paths": 1000,
+    "bytes": 557403,
+    "server_elapsed_ms": 12209,
+    "wall_seconds": 15.8,
+    "width": 1059,
+    "height": 1055,
+    "mse": 329.3794,
+    "psnr": 22.95
+  },
+  {
+    "name": "t2_p1000",
+    "path_num": 1000,
+    "tile": 2,
+    "paths": 1000,
+    "bytes": 556924,
+    "server_elapsed_ms": 43152,
+    "wall_seconds": 46.0,
+    "width": 1059,
+    "height": 1055,
+    "mse": 435.5991,
+    "psnr": 21.74
+  }
+]

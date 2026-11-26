@@ -1,0 +1,34 @@
+﻿{
+  "exp1_t1_p500.svg": {
+    "mse": 568.99,
+    "psnr": 20.58
+  },
+  "exp1_t2_p500.svg": {
+    "mse": 518.04,
+    "psnr": 20.99
+  },
+  "exp1_t1_p1000.svg": {
+    "mse": 375.43,
+    "psnr": 22.39
+  },
+  "exp1_t2_p1000.svg": {
+    "mse": 435.6,
+    "psnr": 21.74
+  },
+  "D_whole_p4000.svg": {
+    "mse": 148.25,
+    "psnr": 26.42
+  },
+  "C_tile2_full_h0.svg": {
+    "mse": 182.82,
+    "psnr": 25.51
+  },
+  "E_tile2_full_h16.svg": {
+    "mse": 177.65,
+    "psnr": 25.64
+  },
+  "F_tile2_full_h32.svg": {
+    "mse": 189.19,
+    "psnr": 25.36
+  }
+}

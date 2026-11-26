@@ -1,0 +1,38 @@
+﻿{
+  "exp3_supersvg_p500.svg": {
+    "mse": 568.9,
+    "psnr": 20.58
+  },
+  "exp3_supersvg_p1000.svg": {
+    "mse": 375.42,
+    "psnr": 22.39
+  },
+  "exp3_supersvg_p2000.svg": {
+    "mse": 235.77,
+    "psnr": 24.41
+  },
+  "exp3_supersvg_p5000.svg": {
+    "mse": 124.99,
+    "psnr": 27.16
+  },
+  "exp3_vtracer_cp4.svg": {
+    "mse": 5986.53,
+    "psnr": 10.36
+  },
+  "exp3_vtracer_cp5.svg": {
+    "mse": 707.04,
+    "psnr": 19.64
+  },
+  "exp3_vtracer_cp6.svg": {
+    "mse": 329.53,
+    "psnr": 22.95
+  },
+  "exp3_vtracer_cp7.svg": {
+    "mse": 183.59,
+    "psnr": 25.49
+  },
+  "exp3_vtracer_cp8.svg": {
+    "mse": 166.13,
+    "psnr": 25.93
+  }
+}
