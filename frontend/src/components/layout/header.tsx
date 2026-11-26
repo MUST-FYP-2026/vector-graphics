@@ -35,6 +35,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: '/tools/scene-composer', label: '场景合成' },
   { href: '/tools/svg-animator', label: 'SVG 动效' },
   { href: '/tools/word-as-image', label: '语义排版' },
+  { href: '/developer', label: '开放平台' },
   { href: '/community', label: '社区' },
   { href: '/my/files', label: '我的文件' },
 ];

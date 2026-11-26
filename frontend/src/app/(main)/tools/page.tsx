@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { Header } from '@/components/layout/header';
-import { ImagePlus, FileImage, ArrowRight, Zap, LayoutTemplate, Film, Type } from 'lucide-react';
+import { ImagePlus, FileImage, ArrowRight, Zap, LayoutTemplate, Film, Type, Terminal } from 'lucide-react';
 
 export default function ToolsPage() {
   return (
@@ -138,6 +138,30 @@ export default function ToolsPage() {
               <div className="mt-auto inline-flex items-center gap-2 text-sm font-medium text-orange-400 group-hover:gap-3 transition-all">
                 开始创作 <ArrowRight className="w-4 h-4" />
               </div>
+            </Link>
+          </div>
+
+          {/* 开放平台开发者入口 Banner */}
+          <div className="mt-10 p-6 sm:p-8 rounded-3xl backdrop-blur-2xl bg-white/[0.03] border border-white/10 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+            <div className="flex items-center gap-4">
+              <div className="w-12 h-12 rounded-2xl bg-[#f9cf00]/15 border border-[#f9cf00]/30 flex items-center justify-center shrink-0">
+                <Terminal className="w-6 h-6 text-[#f9cf00]" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-lg font-bold text-white">Vector Graphics 开放平台 OpenAPI v1</h3>
+                  <span className="text-[11px] px-2 py-0.5 rounded-full bg-[#f9cf00]/15 text-[#f9cf00] font-semibold border border-[#f9cf00]/30">NEW</span>
+                </div>
+                <p className="text-xs sm:text-sm text-white/70 mt-1">
+                  申请专属 API Key，在你的微服务与自动化脚本中直接调用图片转 SVG 与 SVG 转 PNG 接口，支持在线沙盒调试与实时配额监控。
+                </p>
+              </div>
+            </div>
+            <Link
+              href="/developer"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white/10 hover:bg-[#f9cf00] hover:text-black text-white text-sm font-semibold transition-all shrink-0"
+            >
+              进入开发者中心 <ArrowRight className="w-4 h-4" />
             </Link>
           </div>
         </div>
