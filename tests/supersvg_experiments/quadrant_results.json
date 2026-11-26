@@ -1,0 +1,195 @@
+﻿{
+  "image": "bbb235ca405cdedfee87459117a38e19.jpg",
+  "width": 1059,
+  "height": 1055,
+  "svgs": {
+    "exp1_t1_p1000.svg": {
+      "overall": {
+        "n_px": 1117245,
+        "mse": 329.38,
+        "psnr": 22.95
+      },
+      "seam_band_2px": {
+        "n_px": 6333,
+        "mse": 301.53,
+        "psnr": 23.34
+      },
+      "seam_band_6px": {
+        "n_px": 23133,
+        "mse": 307.89,
+        "psnr": 23.25
+      },
+      "seam_band_12px": {
+        "n_px": 48093,
+        "mse": 319.14,
+        "psnr": 23.09
+      },
+      "Q_tl_interior": {
+        "n_px": 267288,
+        "mse": 207.13,
+        "psnr": 24.97
+      },
+      "Q_tr_interior": {
+        "n_px": 267288,
+        "mse": 380.67,
+        "psnr": 22.33
+      },
+      "Q_bl_interior": {
+        "n_px": 267288,
+        "mse": 307.78,
+        "psnr": 23.25
+      },
+      "Q_br_interior": {
+        "n_px": 267288,
+        "mse": 423.78,
+        "psnr": 21.86
+      },
+      "interior_all": {
+        "n_px": 1069152,
+        "mse": 329.84,
+        "psnr": 22.95
+      }
+    },
+    "exp1_t2_p1000.svg": {
+      "overall": {
+        "n_px": 1117245,
+        "mse": 435.6,
+        "psnr": 21.74
+      },
+      "seam_band_2px": {
+        "n_px": 6333,
+        "mse": 2126.52,
+        "psnr": 14.85
+      },
+      "seam_band_6px": {
+        "n_px": 23133,
+        "mse": 1232.34,
+        "psnr": 17.22
+      },
+      "seam_band_12px": {
+        "n_px": 48093,
+        "mse": 942.87,
+        "psnr": 18.39
+      },
+      "Q_tl_interior": {
+        "n_px": 267288,
+        "mse": 180.18,
+        "psnr": 25.57
+      },
+      "Q_tr_interior": {
+        "n_px": 267288,
+        "mse": 453.87,
+        "psnr": 21.56
+      },
+      "Q_bl_interior": {
+        "n_px": 267288,
+        "mse": 487.96,
+        "psnr": 21.25
+      },
+      "Q_br_interior": {
+        "n_px": 267288,
+        "mse": 529.11,
+        "psnr": 20.9
+      },
+      "interior_all": {
+        "n_px": 1069152,
+        "mse": 412.78,
+        "psnr": 21.97
+      }
+    },
+    "exp1_t1_p500.svg": {
+      "overall": {
+        "n_px": 1117245,
+        "mse": 516.35,
+        "psnr": 21
+      },
+      "seam_band_2px": {
+        "n_px": 6333,
+        "mse": 503.37,
+        "psnr": 21.11
+      },
+      "seam_band_6px": {
+        "n_px": 23133,
+        "mse": 549.6,
+        "psnr": 20.73
+      },
+      "seam_band_12px": {
+        "n_px": 48093,
+        "mse": 558.87,
+        "psnr": 20.66
+      },
+      "Q_tl_interior": {
+        "n_px": 267288,
+        "mse": 397.67,
+        "psnr": 22.14
+      },
+      "Q_tr_interior": {
+        "n_px": 267288,
+        "mse": 614.26,
+        "psnr": 20.25
+      },
+      "Q_bl_interior": {
+        "n_px": 267288,
+        "mse": 474.36,
+        "psnr": 21.37
+      },
+      "Q_br_interior": {
+        "n_px": 267288,
+        "mse": 571.47,
+        "psnr": 20.56
+      },
+      "interior_all": {
+        "n_px": 1069152,
+        "mse": 514.44,
+        "psnr": 21.02
+      }
+    },
+    "exp1_t2_p500.svg": {
+      "overall": {
+        "n_px": 1117245,
+        "mse": 518.04,
+        "psnr": 20.99
+      },
+      "seam_band_2px": {
+        "n_px": 6333,
+        "mse": 2148.56,
+        "psnr": 14.81
+      },
+      "seam_band_6px": {
+        "n_px": 23133,
+        "mse": 1352.12,
+        "psnr": 16.82
+      },
+      "seam_band_12px": {
+        "n_px": 48093,
+        "mse": 993.31,
+        "psnr": 18.16
+      },
+      "Q_tl_interior": {
+        "n_px": 267288,
+        "mse": 282.51,
+        "psnr": 23.62
+      },
+      "Q_tr_interior": {
+        "n_px": 267288,
+        "mse": 556.82,
+        "psnr": 20.67
+      },
+      "Q_bl_interior": {
+        "n_px": 267288,
+        "mse": 511.28,
+        "psnr": 21.04
+      },
+      "Q_br_interior": {
+        "n_px": 267288,
+        "mse": 636.05,
+        "psnr": 20.1
+      },
+      "interior_all": {
+        "n_px": 1069152,
+        "mse": 496.66,
+        "psnr": 21.17
+      }
+    }
+  }
+}

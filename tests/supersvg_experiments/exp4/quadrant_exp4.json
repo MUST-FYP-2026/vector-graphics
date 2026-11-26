@@ -1,0 +1,195 @@
+﻿{
+  "image": "bbb235ca405cdedfee87459117a38e19.jpg",
+  "width": 1059,
+  "height": 1055,
+  "svgs": {
+    "D_whole_p4000.svg": {
+      "overall": {
+        "n_px": 1117245,
+        "mse": 134.08,
+        "psnr": 26.86
+      },
+      "seam_band_2px": {
+        "n_px": 6333,
+        "mse": 153.25,
+        "psnr": 26.28
+      },
+      "seam_band_6px": {
+        "n_px": 23133,
+        "mse": 136.37,
+        "psnr": 26.78
+      },
+      "seam_band_12px": {
+        "n_px": 48093,
+        "mse": 135.5,
+        "psnr": 26.81
+      },
+      "Q_tl_interior": {
+        "n_px": 267288,
+        "mse": 73.6,
+        "psnr": 29.46
+      },
+      "Q_tr_interior": {
+        "n_px": 267288,
+        "mse": 153.56,
+        "psnr": 26.27
+      },
+      "Q_bl_interior": {
+        "n_px": 267288,
+        "mse": 124.65,
+        "psnr": 27.17
+      },
+      "Q_br_interior": {
+        "n_px": 267288,
+        "mse": 184.27,
+        "psnr": 25.48
+      },
+      "interior_all": {
+        "n_px": 1069152,
+        "mse": 134.02,
+        "psnr": 26.86
+      }
+    },
+    "C_tile2_full_h0.svg": {
+      "overall": {
+        "n_px": 1117245,
+        "mse": 182.82,
+        "psnr": 25.51
+      },
+      "seam_band_2px": {
+        "n_px": 6333,
+        "mse": 494.75,
+        "psnr": 21.19
+      },
+      "seam_band_6px": {
+        "n_px": 23133,
+        "mse": 305.54,
+        "psnr": 23.28
+      },
+      "seam_band_12px": {
+        "n_px": 48093,
+        "mse": 255.23,
+        "psnr": 24.06
+      },
+      "Q_tl_interior": {
+        "n_px": 267288,
+        "mse": 79.46,
+        "psnr": 29.13
+      },
+      "Q_tr_interior": {
+        "n_px": 267288,
+        "mse": 221.71,
+        "psnr": 24.67
+      },
+      "Q_bl_interior": {
+        "n_px": 267288,
+        "mse": 144.44,
+        "psnr": 26.53
+      },
+      "Q_br_interior": {
+        "n_px": 267288,
+        "mse": 272.62,
+        "psnr": 23.78
+      },
+      "interior_all": {
+        "n_px": 1069152,
+        "mse": 179.56,
+        "psnr": 25.59
+      }
+    },
+    "E_tile2_full_h16.svg": {
+      "overall": {
+        "n_px": 1117245,
+        "mse": 177.65,
+        "psnr": 25.64
+      },
+      "seam_band_2px": {
+        "n_px": 6333,
+        "mse": 163.14,
+        "psnr": 26.01
+      },
+      "seam_band_6px": {
+        "n_px": 23133,
+        "mse": 173.66,
+        "psnr": 25.73
+      },
+      "seam_band_12px": {
+        "n_px": 48093,
+        "mse": 171.19,
+        "psnr": 25.8
+      },
+      "Q_tl_interior": {
+        "n_px": 267288,
+        "mse": 84.38,
+        "psnr": 28.87
+      },
+      "Q_tr_interior": {
+        "n_px": 267288,
+        "mse": 210.14,
+        "psnr": 24.91
+      },
+      "Q_bl_interior": {
+        "n_px": 267288,
+        "mse": 150.69,
+        "psnr": 26.35
+      },
+      "Q_br_interior": {
+        "n_px": 267288,
+        "mse": 266.56,
+        "psnr": 23.87
+      },
+      "interior_all": {
+        "n_px": 1069152,
+        "mse": 177.94,
+        "psnr": 25.63
+      }
+    },
+    "F_tile2_full_h32.svg": {
+      "overall": {
+        "n_px": 1117245,
+        "mse": 189.19,
+        "psnr": 25.36
+      },
+      "seam_band_2px": {
+        "n_px": 6333,
+        "mse": 159.19,
+        "psnr": 26.11
+      },
+      "seam_band_6px": {
+        "n_px": 23133,
+        "mse": 165.86,
+        "psnr": 25.93
+      },
+      "seam_band_12px": {
+        "n_px": 48093,
+        "mse": 169.85,
+        "psnr": 25.83
+      },
+      "Q_tl_interior": {
+        "n_px": 267288,
+        "mse": 91.63,
+        "psnr": 28.51
+      },
+      "Q_tr_interior": {
+        "n_px": 267288,
+        "mse": 207.26,
+        "psnr": 24.97
+      },
+      "Q_bl_interior": {
+        "n_px": 267288,
+        "mse": 141.68,
+        "psnr": 26.62
+      },
+      "Q_br_interior": {
+        "n_px": 267288,
+        "mse": 319.69,
+        "psnr": 23.08
+      },
+      "interior_all": {
+        "n_px": 1069152,
+        "mse": 190.06,
+        "psnr": 25.34
+      }
+    }
+  }
+}
