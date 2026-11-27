@@ -100,12 +100,13 @@ interface ImageInfoPanelProps {
   onModeChange?: (mode: string) => void;
   usePreprocess?: boolean;
   onTogglePreprocess?: (val: boolean) => void;
+  onCrop?: () => void;
 }
 
 export function ImageInfoPanel({
   file, variant = 'convert', engine, modeLabel, estimate, params,
   customParams, onParamChange, onResetParams, mode, modes, onModeChange,
-  usePreprocess, onTogglePreprocess
+  usePreprocess, onTogglePreprocess, onCrop
 }: ImageInfoPanelProps) {
   const [info, setInfo] = useState<ImageInfo | null>(null);
   const [loading, setLoading] = useState(false);
@@ -275,7 +276,7 @@ export function ImageInfoPanel({
   );
 }
 
-type StatsResult = import('@/types/api').ConvertResponse & {
+type StatsResult = Partial<import('@/types/api').ConvertResponse> & {
   fileSize?: number;
   processTimeMs?: number;
   pathCount?: number;

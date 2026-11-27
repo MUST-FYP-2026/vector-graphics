@@ -14,7 +14,7 @@ import { ImageInfoPanel, ResultStats } from '@/components/tools/image-info-panel
 import { SvgToPngPanel } from '@/components/svg-to-png-panel';
 import { PngFeatures } from '@/components/tools/png-features';
 import { getMyFiles, commitFile } from '@/lib/api/files';
-import { assetUrl } from '@/lib/api/client';
+import { assetUrl, getApiBase } from '@/lib/api/client';
 import { downloadFile } from '@/lib/utils';
 import { preloadImage } from '@/lib/utils/preload';
 import { useGenerationProgress } from '@/hooks/use-generation-progress';
@@ -282,7 +282,7 @@ export default function ImageToSvgPage() {
         setLoading(false);
       } else if (res.status === 'processing' && res.conversionId) {
         // 异步模式（RabbitMQ）：启动 SSE 接收进度
-        const sseUrl = `http://localhost:8080/api/sse/progress/${taskId}`;
+        const sseUrl = `${getApiBase()}/api/sse/progress/${taskId}`;
         
         // 4. 将 EventSource 挂载到 Ref 上，方便随时强制关闭
         sseRef.current = new EventSource(sseUrl);
@@ -342,12 +342,37 @@ export default function ImageToSvgPage() {
             } catch {
               setError('转换失败');
             }
+            if (sse) sse.close();
+            genProgress.close();
+            setLoading(false);
           } else {
-            setError('与服务器连接断开');
+            // SSE 网络中断不代表转换失败；继续查询持久化任务状态。
+            if (sse) sse.close();
+            void (async () => {
+              for (let i = 0; i < 60; i++) {
+                if (currentTaskIdRef.current !== taskId) return;
+                try {
+                  const pollRes = await getConversionById(res.conversionId!);
+                  if (pollRes.status === 'success' && pollRes.resultUrl) {
+                    const finalRes: ConvertResponse = { ...res, ...pollRes, status: 'success', svgUrl: pollRes.resultUrl };
+                    setResult(finalRes);
+                    setLoading(false);
+                    return;
+                  }
+                  if (pollRes.status === 'failed') {
+                    setError(pollRes.errorMessage || '转换失败');
+                    genProgress.close();
+                    setLoading(false);
+                    return;
+                  }
+                } catch { /* transient network error: retry */ }
+                await new Promise(resolve => setTimeout(resolve, 1000));
+              }
+              setError('进度连接中断，任务仍可能在后台运行；请到“我的文件”查看结果');
+              genProgress.close();
+              setLoading(false);
+            })();
           }
-          if (sse) sse.close();
-          genProgress.close();
-          setLoading(false);
         });
 
       } else {

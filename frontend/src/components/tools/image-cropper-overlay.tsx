@@ -6,7 +6,10 @@ export interface CropperRef {
   getCrop: () => { x: number, y: number, w: number, h: number };
 }
 
-interface Props {}
+interface Props {
+  onCancel?: () => void;
+  onConfirm?: (cropInfo: { x: number; y: number; w: number; h: number }) => void;
+}
 
 export const ImageCropperOverlay = forwardRef<CropperRef, Props>((props, ref) => {
   const [crop, setCrop] = useState({ x: 0, y: 0, w: 1, h: 1 });

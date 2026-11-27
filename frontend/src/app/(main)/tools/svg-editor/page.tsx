@@ -959,7 +959,7 @@ export default function SvgEditorPage() {
               </button>
 
               <button
-                onClick={mode === 'path-edit' ? handleSavePathEdit : handleSave}
+                onClick={handleSavePathEdit}
                 disabled={saving}
                 className="btn-primary py-3 flex items-center justify-center gap-2"
               >
