@@ -7,12 +7,15 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.http.CacheControl;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+import org.springframework.web.servlet.config.annotation.CorsRegistry;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.concurrent.TimeUnit;
+import java.util.Arrays;
+import java.util.List;
 
 @Slf4j
 @Configuration
@@ -49,8 +52,38 @@ public class WebMvcConfig implements WebMvcConfigurer {
                 .immutable();
         log.info("静态资源缓存策略: prefix={}, maxAge={}s", prefix, maxAge);
 
+        // SVG 放大查看器会将跨域图片绘制到 Canvas；静态资源也必须返回 CORS 头。
+        // 与 SecurityConfig 共用 CORS_ORIGINS，避免主站改域名后静态图仍被浏览器拦截。
+        String configuredOrigins = System.getenv("CORS_ORIGINS");
+        if (configuredOrigins == null || configuredOrigins.isBlank()) {
+            configuredOrigins = "http://localhost:3000,https://vector-graphics.de5.net";
+        }
+        List<String> allowedOrigins = Arrays.stream(configuredOrigins.split(","))
+                .map(String::trim)
+                .filter(origin -> !origin.isEmpty())
+                .toList();
         registry.addResourceHandler(prefix + "**")
                 .addResourceLocations(baseDir)
                 .setCacheControl(cc);
+    }
+
+    @Override
+    public void addCorsMappings(CorsRegistry registry) {
+        String configuredOrigins = System.getenv("CORS_ORIGINS");
+        if (configuredOrigins == null || configuredOrigins.isBlank()) {
+            configuredOrigins = "http://localhost:3000,https://vector-graphics.de5.net";
+        }
+        String prefix = storageProperties.getLocal().getPublicPrefix();
+        if (!prefix.endsWith("/")) prefix += "/";
+
+        registry.addMapping(prefix + "**")
+                .allowedOrigins(Arrays.stream(configuredOrigins.split(","))
+                        .map(String::trim)
+                        .filter(origin -> !origin.isEmpty())
+                        .toArray(String[]::new))
+                .allowedMethods("GET", "HEAD", "OPTIONS")
+                .allowedHeaders("*")
+                .allowCredentials(true)
+                .maxAge(86400L);
     }
 }
