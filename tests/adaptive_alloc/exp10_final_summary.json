@@ -1,0 +1,57 @@
+{
+  "set5": {
+    "n": 5,
+    "whole": 26.914,
+    "uniform": 27.064,
+    "adaptive": 28.122,
+    "clipped": 26.808,
+    "delta_clipped_whole": -0.106,
+    "delta_clipped_uniform": -0.256,
+    "delta_adaptive_whole": 1.208,
+    "clipped_wins": 1
+  },
+  "set14": {
+    "n": 14,
+    "whole": 22.342,
+    "uniform": 22.38,
+    "adaptive": 22.259,
+    "clipped": 22.141,
+    "delta_clipped_whole": -0.201,
+    "delta_clipped_uniform": -0.239,
+    "delta_adaptive_whole": -0.084,
+    "clipped_wins": 2
+  },
+  "bsd100": {
+    "n": 20,
+    "whole": 27.29,
+    "uniform": 26.24,
+    "adaptive": 26.003,
+    "clipped": 26.472,
+    "delta_clipped_whole": -0.818,
+    "delta_clipped_uniform": 0.232,
+    "delta_adaptive_whole": -1.287,
+    "clipped_wins": 2
+  },
+  "platform": {
+    "n": 10,
+    "whole": 25.05,
+    "uniform": 24.846,
+    "adaptive": 24.882,
+    "clipped": 24.938,
+    "delta_clipped_whole": -0.112,
+    "delta_clipped_uniform": 0.092,
+    "delta_adaptive_whole": -0.168,
+    "clipped_wins": 2
+  },
+  "ALL": {
+    "n": 49,
+    "whole": 25.381,
+    "uniform": 24.937,
+    "adaptive": 24.921,
+    "clipped": 24.956,
+    "delta_clipped_whole": -0.425,
+    "delta_clipped_uniform": 0.019,
+    "delta_adaptive_whole": -0.46,
+    "clipped_wins": 7
+  }
+}
