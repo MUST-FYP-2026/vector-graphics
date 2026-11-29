@@ -105,6 +105,31 @@ public class FileService {
     }
 
     /**
+     * 批量把多个 temp 文件提交为正式文件（供批量转 SVG 一键保存到「我的文件」）。
+     */
+    @Transactional
+    public List<FileEntity> batchCommit(Long userId, List<Long> fileIds) {
+        if (fileIds == null || fileIds.isEmpty()) {
+            return List.of();
+        }
+        List<FileEntity> files = fileMapper.selectList(
+                new LambdaQueryWrapper<FileEntity>()
+                        .eq(FileEntity::getUserId, userId)
+                        .in(FileEntity::getId, fileIds)
+                        .ne(FileEntity::getStatus, "deleted")
+        );
+        for (FileEntity file : files) {
+            if (!"normal".equals(file.getStatus())) {
+                file.setStatus("normal");
+                fileMapper.updateById(file);
+                taskProducer.sendThumbnailTask(file.getId());
+            }
+        }
+        log.info("批量提交临时文件: userId={}, count={}", userId, files.size());
+        return files;
+    }
+
+    /**
      * 重命名文件（只改数据库 name 字段，不动物理文件）。
      */
     @Transactional

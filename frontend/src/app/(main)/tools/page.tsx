@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { Header } from '@/components/layout/header';
-import { ImagePlus, FileImage, ArrowRight, Zap, LayoutTemplate, Film, Terminal } from 'lucide-react';
+import { ImagePlus, FileImage, ArrowRight, Zap, LayoutTemplate, Film, Terminal, Layers, Gauge } from 'lucide-react';
 
 export default function ToolsPage() {
   return (
@@ -23,8 +23,8 @@ export default function ToolsPage() {
             </p>
           </div>
 
-          {/* 四大核心工具卡片 */}
-          <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
+          {/* 六大核心工具卡片 */}
+          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
             {/* 图片转 SVG */}
             <Link
               href="/tools/image-to-svg"
@@ -114,6 +114,58 @@ export default function ToolsPage() {
               </ul>
               <div className="mt-auto inline-flex items-center gap-2 text-sm font-medium text-emerald-400 group-hover:gap-3 transition-all">
                 开始创作 <ArrowRight className="w-4 h-4" />
+              </div>
+            </Link>
+
+            {/* 批量图片转 SVG */}
+            <Link
+              href="/tools/batch-convert"
+              className="group relative flex flex-col p-10 rounded-3xl backdrop-blur-2xl bg-white/[0.04] border border-white/10 hover:bg-white/[0.08] hover:border-amber-400/40 transition-all duration-300 shadow-2xl overflow-hidden"
+            >
+              <div className="absolute top-0 right-0 w-48 h-48 bg-amber-500/10 blur-[60px] rounded-full pointer-events-none group-hover:bg-amber-500/20 transition-colors" />
+              <div className="w-16 h-16 rounded-2xl bg-amber-500/15 flex items-center justify-center mb-8 border border-amber-400/30 group-hover:scale-110 transition-transform duration-300">
+                <Layers className="w-8 h-8 text-amber-400" />
+              </div>
+              <div className="flex items-center gap-2 mb-3">
+                <h2 className="text-2xl font-bold text-white">批量图片转 SVG</h2>
+                <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-400/15 text-amber-300 font-semibold border border-amber-400/30">NEW</span>
+              </div>
+              <p className="text-sm text-white/70 leading-relaxed mb-8 flex-1">
+                一次拖拽最多 20 张图片并行入队，借助 RabbitMQ 异步消费与 SSE 实时追踪每张进度，支持一键打包导出 ZIP 与批量云端归档。
+              </p>
+              <ul className="space-y-3 mb-8">
+                <li className="flex items-center gap-2 text-sm text-white/90"><Zap className="w-4 h-4 text-amber-400" /> 单批次最多 20 张并行矢量化</li>
+                <li className="flex items-center gap-2 text-sm text-white/90"><Zap className="w-4 h-4 text-amber-400" /> 逐卡片 SSE 进度与路径/颜色统计</li>
+                <li className="flex items-center gap-2 text-sm text-white/90"><Zap className="w-4 h-4 text-amber-400" /> 服务端流式 ZIP 打包 + 批量存云端</li>
+              </ul>
+              <div className="mt-auto inline-flex items-center gap-2 text-sm font-medium text-amber-400 group-hover:gap-3 transition-all">
+                批量处理 <ArrowRight className="w-4 h-4" />
+              </div>
+            </Link>
+
+            {/* 多引擎质量对比 & SVG 压缩优化 */}
+            <Link
+              href="/tools/svg-benchmark"
+              className="group relative flex flex-col p-10 rounded-3xl backdrop-blur-2xl bg-white/[0.04] border border-white/10 hover:bg-white/[0.08] hover:border-cyan-400/40 transition-all duration-300 shadow-2xl overflow-hidden"
+            >
+              <div className="absolute top-0 right-0 w-48 h-48 bg-cyan-500/10 blur-[60px] rounded-full pointer-events-none group-hover:bg-cyan-500/20 transition-colors" />
+              <div className="w-16 h-16 rounded-2xl bg-cyan-500/15 flex items-center justify-center mb-8 border border-cyan-400/30 group-hover:scale-110 transition-transform duration-300">
+                <Gauge className="w-8 h-8 text-cyan-400" />
+              </div>
+              <div className="flex items-center gap-2 mb-3">
+                <h2 className="text-2xl font-bold text-white">质量评测与压缩</h2>
+                <span className="text-[10px] px-2 py-0.5 rounded-full bg-cyan-400/15 text-cyan-300 font-semibold border border-cyan-400/30">NEW</span>
+              </div>
+              <p className="text-sm text-white/70 leading-relaxed mb-8 flex-1">
+                量化评测不同矢量化方案的 PSNR / SSIM / 像素误差热力图与路径紧凑度，并提供前后端联动 SVG 瘦身优化与视觉无损校验。
+              </p>
+              <ul className="space-y-3 mb-8">
+                <li className="flex items-center gap-2 text-sm text-white/90"><Zap className="w-4 h-4 text-cyan-400" /> 分屏擦除 + 误差热力图 + PSNR/SSIM</li>
+                <li className="flex items-center gap-2 text-sm text-white/90"><Zap className="w-4 h-4 text-cyan-400" /> 一键导出论文级 Markdown / CSV 榜单</li>
+                <li className="flex items-center gap-2 text-sm text-white/90"><Zap className="w-4 h-4 text-cyan-400" /> 浮点精度裁剪、碎块治理与安全清洗</li>
+              </ul>
+              <div className="mt-auto inline-flex items-center gap-2 text-sm font-medium text-cyan-400 group-hover:gap-3 transition-all">
+                开始评测 <ArrowRight className="w-4 h-4" />
               </div>
             </Link>
           </div>

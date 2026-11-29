@@ -65,9 +65,10 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/site-config/announcement").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/stats/overview").permitAll()
 
-                // 浏览量上报：未登录也可调用
+                // 浏览量上报与 SVG 压缩工具：未登录也可调用
                 .requestMatchers(HttpMethod.POST, "/api/community/posts/*/view").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/community/posts/*/download").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/conversions/optimize-svg").permitAll()
 
                 // 管理员专用接口
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
@@ -99,7 +100,8 @@ public class SecurityConfig {
                 "X-RateLimit-Limit",
                 "X-RateLimit-Remaining",
                 "X-Quota-Daily-Limit",
-                "X-Quota-Daily-Remaining"
+                "X-Quota-Daily-Remaining",
+                "Content-Disposition"
         ));
         config.setAllowCredentials(true);
         // 2026-10-14 preflight 缓存 24 小时（避免每次请求都 OPTIONS 预检）

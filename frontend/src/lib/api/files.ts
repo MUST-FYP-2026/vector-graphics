@@ -45,6 +45,13 @@ export function commitFile(id: number, name?: string) {
   });
 }
 
+export function batchCommitFiles(ids: number[]) {
+  return request<FileItem[]>('/api/files/batch-commit', {
+    method: 'POST',
+    body: JSON.stringify({ ids }),
+  });
+}
+
 
 export function renameFile(id: number, name: string) {
   return request<FileItem>(`/api/files/${id}/rename`, {

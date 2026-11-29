@@ -23,6 +23,16 @@ const NAV_ITEMS: NavItem[] = [
         desc: '上传图片，一键生成矢量图形',
       },
       {
+        href: '/tools/batch-convert',
+        label: '批量转 SVG',
+        desc: '最多 20 张并发矢量化与 ZIP 打包',
+      },
+      {
+        href: '/tools/svg-benchmark',
+        label: '质量评测与压缩',
+        desc: 'PSNR/SSIM 热力图对比与 SVG 瘦身',
+      },
+      {
         href: '/tools/image-to-svg?tab=svg2png',
         label: 'SVG 转 PNG',
         desc: '导出为位图，支持多倍分辨率',

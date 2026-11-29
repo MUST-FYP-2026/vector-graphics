@@ -10,6 +10,8 @@ import com.svgplatform.infrastructure.vectorizer.VectorizerClient;
 import com.svgplatform.infrastructure.esrgan.EsrganClient;
 import com.svgplatform.infrastructure.supersvg.SupersvgClient;
 import com.svgplatform.modules.sse.service.SseEmitterService;
+import com.svgplatform.modules.conversion.dto.BatchConvertItemResponse;
+import com.svgplatform.modules.conversion.dto.BatchConvertResponse;
 import com.svgplatform.modules.conversion.dto.ConversionResponse;
 import com.svgplatform.modules.conversion.dto.UpscaleResponse;
 import com.svgplatform.modules.conversion.dto.ConvertResponse;
@@ -22,16 +24,21 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
-import javax.imageio.ImageIO;
-import java.awt.image.BufferedImage;
-import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 @Slf4j
 @Service
@@ -260,26 +267,209 @@ public class ConversionService {
             );
         }
 
-        // 3. 补充输出大小（物理读取 SVG 文件，仅在转换成功时执行，避免轮询时频繁 IO）
-        // ======== 核心修复就是下面这个 if 保护 ========
+        // 3. 补充输出大小与矢量统计（物理读取 SVG 文件，仅在转换成功时执行，避免轮询时频繁 IO）
         if ("success".equals(conv.getStatus())) {
-            String svgUrl = conv.getResultUrl();
-            if (svgUrl != null && svgUrl.startsWith("/static/uploads")) {
-                String relativePath = svgUrl.substring("/static/uploads".length());
-                while (relativePath.startsWith("/") || relativePath.startsWith("\\")) {
-                    relativePath = relativePath.substring(1);
-                }
-                try {
-                    byte[] bytes = storageService.read(relativePath);
-                    resp.setFileSize((long) bytes.length);
-                } catch (Exception ignored) {
-                    // 读取失败不影响主流程，留空即可
-                }
-            }
+            populateSvgMetrics(conv.getResultUrl(), resp);
         }
-        // ==============================================
 
         return resp;
+    }
+
+    /**
+     * 批量提交图片转 SVG 任务（单次最多 20 张），经 RabbitMQ 异步并行处理。
+     */
+    public BatchConvertResponse batchConvert(Long userId, MultipartFile[] files, String params, String[] taskIds) {
+        if (files == null || files.length == 0) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "请至少选择一张图片");
+        }
+        if (files.length > 20) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "单次批量转换最多支持 20 张图片");
+        }
+
+        BatchConvertResponse batchResp = new BatchConvertResponse();
+        batchResp.setBatchId("batch_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12));
+        batchResp.setTotal(files.length);
+
+        int accepted = 0;
+        int failed = 0;
+        for (int i = 0; i < files.length; i++) {
+            MultipartFile f = files[i];
+            String itemTaskId = (taskIds != null && i < taskIds.length && taskIds[i] != null && !taskIds[i].isBlank())
+                    ? taskIds[i]
+                    : ("batch_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16));
+            BatchConvertItemResponse item = new BatchConvertItemResponse();
+            item.setIndex(i);
+            item.setOriginalName(f != null && f.getOriginalFilename() != null ? f.getOriginalFilename() : ("image_" + (i + 1) + ".png"));
+            item.setTaskId(itemTaskId);
+            try {
+                ConvertResponse single = convert(userId, f, params, itemTaskId);
+                item.setFileId(single.getFileId());
+                item.setConversionId(single.getConversionId());
+                item.setStatus(single.getStatus());
+                item.setOriginalUrl(single.getOriginalUrl());
+                accepted++;
+            } catch (Exception e) {
+                item.setStatus("failed");
+                item.setErrorMessage(e.getMessage() != null ? e.getMessage() : "提交失败");
+                failed++;
+            }
+            batchResp.getItems().add(item);
+        }
+
+        batchResp.setAccepted(accepted);
+        batchResp.setFailed(failed);
+        return batchResp;
+    }
+
+    /**
+     * 批量查询当前用户的转换记录状态与矢量指标（供批量转换工作台同步）。
+     */
+    public List<ConversionResponse> getBatchStatus(Long userId, List<Long> conversionIds) {
+        if (conversionIds == null || conversionIds.isEmpty()) {
+            return List.of();
+        }
+        List<Conversion> convs = conversionMapper.selectList(
+                new LambdaQueryWrapper<Conversion>()
+                        .eq(Conversion::getUserId, userId)
+                        .in(Conversion::getId, conversionIds)
+        );
+        if (convs.isEmpty()) {
+            return List.of();
+        }
+
+        List<Long> fileIds = convs.stream()
+                .map(Conversion::getFileId)
+                .filter(id -> id != null)
+                .distinct()
+                .toList();
+        Map<Long, FileEntity> fileMap = new HashMap<>();
+        if (!fileIds.isEmpty()) {
+            for (FileEntity fe : fileMapper.selectBatchIds(fileIds)) {
+                fileMap.put(fe.getId(), fe);
+            }
+        }
+
+        List<ConversionResponse> result = new ArrayList<>(convs.size());
+        for (Conversion conv : convs) {
+            ConversionResponse resp = toResponse(conv);
+            FileEntity fe = conv.getFileId() != null ? fileMap.get(conv.getFileId()) : null;
+            if (fe != null) {
+                resp.setWidth(fe.getWidth());
+                resp.setHeight(fe.getHeight());
+            }
+            if (conv.getCreatedAt() != null && conv.getFinishedAt() != null) {
+                resp.setProcessTimeMs(
+                        java.time.Duration.between(conv.getCreatedAt(), conv.getFinishedAt()).toMillis()
+                );
+            }
+            if ("success".equals(conv.getStatus())) {
+                populateSvgMetrics(conv.getResultUrl(), resp);
+            }
+            result.add(resp);
+        }
+        return result;
+    }
+
+    /**
+     * 将批量转换完成的 SVG 文件流式打包为 ZIP。
+     */
+    public byte[] buildBatchZip(Long userId, List<Long> fileIds) {
+        if (fileIds == null || fileIds.isEmpty()) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "请选择要打包的文件");
+        }
+        List<FileEntity> files = fileMapper.selectList(
+                new LambdaQueryWrapper<FileEntity>()
+                        .eq(FileEntity::getUserId, userId)
+                        .in(FileEntity::getId, fileIds)
+                        .ne(FileEntity::getStatus, "deleted")
+        );
+        if (files.isEmpty()) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "未找到可打包的 SVG 文件");
+        }
+
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        Set<String> usedNames = new HashSet<>();
+        int packagedCount = 0;
+
+        try (ZipOutputStream zos = new ZipOutputStream(baos, StandardCharsets.UTF_8)) {
+            for (FileEntity file : files) {
+                String svgUrl = file.getSvgUrl();
+                if (svgUrl == null || svgUrl.isBlank()) {
+                    continue;
+                }
+                String relativePath = extractRelativePath(svgUrl);
+                if (relativePath == null) {
+                    continue;
+                }
+                byte[] svgBytes;
+                try {
+                    svgBytes = storageService.read(relativePath);
+                } catch (Exception ex) {
+                    log.warn("打包跳过不可读 SVG: fileId={}, path={}", file.getId(), relativePath);
+                    continue;
+                }
+
+                String entryName = buildUniqueSvgEntryName(file.getName(), usedNames);
+                zos.putNextEntry(new ZipEntry(entryName));
+                zos.write(svgBytes);
+                zos.closeEntry();
+                packagedCount++;
+            }
+        } catch (Exception e) {
+            log.error("打包 ZIP 失败: userId={}", userId, e);
+            throw new BusinessException(ErrorCode.INTERNAL_ERROR, "ZIP 打包失败，请重试");
+        }
+
+        if (packagedCount == 0) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "没有已完成且可读取的 SVG 文件");
+        }
+        return baos.toByteArray();
+    }
+
+    private void populateSvgMetrics(String svgUrl, ConversionResponse resp) {
+        String relativePath = extractRelativePath(svgUrl);
+        if (relativePath == null) return;
+        try {
+            byte[] bytes = storageService.read(relativePath);
+            resp.setFileSize((long) bytes.length);
+            if (bytes.length < 20 * 1024 * 1024) {
+                SvgStatsUtil.SvgStats stats = SvgStatsUtil.parse(new String(bytes, StandardCharsets.UTF_8));
+                resp.setPathCount(stats.pathCount);
+                resp.setNodeCount(stats.nodeCount);
+                resp.setColorCount(stats.colorCount);
+            }
+        } catch (Exception ignored) {
+            // 读取失败不影响主流程
+        }
+    }
+
+    private String extractRelativePath(String url) {
+        if (url == null || !url.startsWith("/static/uploads")) {
+            return null;
+        }
+        String relativePath = url.substring("/static/uploads".length());
+        while (relativePath.startsWith("/") || relativePath.startsWith("\\")) {
+            relativePath = relativePath.substring(1);
+        }
+        return relativePath.isEmpty() ? null : relativePath;
+    }
+
+    private String buildUniqueSvgEntryName(String originalName, Set<String> usedNames) {
+        String base = (originalName == null || originalName.isBlank()) ? "vector" : originalName.trim();
+        // 去掉非法路径字符
+        base = base.replaceAll("[\\\\/:*?\"<>|]", "_");
+        int dot = base.lastIndexOf('.');
+        if (dot > 0) {
+            base = base.substring(0, dot);
+        }
+        String candidate = base + ".svg";
+        int seq = 2;
+        while (usedNames.contains(candidate.toLowerCase())) {
+            candidate = base + "_" + seq + ".svg";
+            seq++;
+        }
+        usedNames.add(candidate.toLowerCase());
+        return candidate;
     }
 
     private ConversionResponse toResponse(Conversion conv) {

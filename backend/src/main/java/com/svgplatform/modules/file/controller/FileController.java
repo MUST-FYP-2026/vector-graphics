@@ -2,6 +2,7 @@ package com.svgplatform.modules.file.controller;
 
 import com.svgplatform.common.response.ApiResponse;
 import com.svgplatform.modules.file.converter.FileConverter;
+import com.svgplatform.modules.file.dto.BatchCommitRequest;
 import com.svgplatform.modules.file.dto.BatchDeleteRequest;
 import com.svgplatform.modules.file.dto.CommitRequest;
 import com.svgplatform.modules.file.dto.FileResponse;
@@ -74,6 +75,19 @@ public class FileController {
         String newName = req != null ? req.getName() : null;
         FileEntity saved = fileService.commit(userId, id, newName);
         return ApiResponse.success(FileConverter.toResponse(saved));
+    }
+
+    /**
+     * 批量把 temp 文件提交为正式文件。
+     */
+    @PostMapping("/batch-commit")
+    public ApiResponse<List<FileResponse>> batchCommit(@Valid @RequestBody BatchCommitRequest req) {
+        Long userId = SecurityUtils.currentUserId();
+        List<FileResponse> saved = fileService.batchCommit(userId, req.getIds())
+                .stream()
+                .map(FileConverter::toResponse)
+                .toList();
+        return ApiResponse.success(saved);
     }
 
     /**
