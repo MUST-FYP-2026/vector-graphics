@@ -29,6 +29,7 @@ export interface FileItem {
 }
 
 export interface UpscaleResponse {
+  conversionId?: number;
   fileId: number;
   status: string;
   originalUrl: string | null;

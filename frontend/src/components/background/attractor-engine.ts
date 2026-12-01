@@ -800,9 +800,6 @@ export class AttractorEngine {
       geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
       const mat = new THREE.LineBasicMaterial({
         color: this.isLightMode ? 0x1e293b : 0xffffff,
-        blending: this.isLightMode ? THREE.NormalBlending : THREE.AdditiveBlending,
-        opacity: this.isLightMode ? 0.8 : 1.0,
-        transparent: true,
         vertexColors: true,
         transparent: true,
         opacity: this.params.trailOpacity,
