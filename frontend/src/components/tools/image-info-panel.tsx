@@ -106,7 +106,7 @@ interface ImageInfoPanelProps {
 export function ImageInfoPanel({
   file, variant = 'convert', engine, modeLabel, estimate, params,
   customParams, onParamChange, onResetParams, mode, modes, onModeChange,
-  usePreprocess, onTogglePreprocess
+  usePreprocess, onTogglePreprocess, onCrop
 }: ImageInfoPanelProps) {
   const [info, setInfo] = useState<ImageInfo | null>(null);
   const [loading, setLoading] = useState(false);

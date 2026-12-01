@@ -14,7 +14,7 @@ import { SaveNameDialog } from '@/components/save-name-dialog';
 import { ImageInfoPanel, ResultStats } from '@/components/tools/image-info-panel';
 import { commitFile, getMyFiles } from '@/lib/api/files';
 import { upscaleImage } from '@/lib/api/upscale';
-import { request, assetUrl } from '@/lib/api/client';
+import { request, assetUrl, getApiBase } from '@/lib/api/client';
 import { downloadFile } from '@/lib/utils';
 import { useGenerationProgress } from '@/hooks/use-generation-progress';
 import { UpscaleFeatures } from '@/components/tools/upscale-features';
@@ -218,7 +218,7 @@ export default function ImageUpscalePage() {
       };
 
       // 先建立 SSE
-      const sseUrl = `http://localhost:8080/api/sse/progress/${taskId}`;
+      const sseUrl = `${getApiBase()}/api/sse/progress/${taskId}`;
       sse = new EventSource(sseUrl);
 
       sse.addEventListener('progress', async (e) => {
@@ -245,11 +245,10 @@ export default function ImageUpscalePage() {
         console.error('SSE Error:', e);
         if (sse) sse.close();
         if (currentConvId) {
-          fetchFinalResult(currentConvId); // 报错时兜底拉一次
+          fetchFinalResult(currentConvId, 60); // SSE 中断时持续轮询任务结果
         } else {
-          setError('与服务器连接断开');
-          genProgress.close();
-          setLoading(false);
+          // SSE 可能先于提交响应断开；等 conversionId 到达后由后续路径兜底。
+          console.warn('SSE disconnected before conversion id was returned');
         }
       });
 

@@ -55,7 +55,12 @@ function deriveFilename(url: string): string {
 }
 
 export function ImageViewer({ src, alt, downloadUrl, downloadFilename, onClose }: Props) {
+  const isVector = (() => {
+    try { return new URL(src, typeof window === 'undefined' ? 'http://localhost' : window.location.href).pathname.toLowerCase().endsWith('.svg'); }
+    catch { return src.toLowerCase().split('?')[0].endsWith('.svg'); }
+  })();
   const [displayScale, setDisplayScale] = useState(1);
+  const [vectorSize, setVectorSize] = useState({ w: 800, h: 600 });
   const [downloading, setDownloading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -69,6 +74,7 @@ export function ImageViewer({ src, alt, downloadUrl, downloadFilename, onClose }
   // ============ 双 Canvas 交替 ============
   const canvasARef = useRef<HTMLCanvasElement>(null);
   const canvasBRef = useRef<HTMLCanvasElement>(null);
+  const vectorImgRef = useRef<HTMLImageElement>(null);
   const stageIsARef = useRef(true);
 
   // ============ 交互状态（走 ref，不触发 React 渲染） ============
@@ -137,13 +143,13 @@ export function ImageViewer({ src, alt, downloadUrl, downloadFilename, onClose }
 
   /** 应用 transform（只改 style，不重光栅化） */
   const applyTransform = useCallback(() => {
-    const stage = getStage();
+    const stage = isVector ? vectorImgRef.current : getStage();
     if (!stage) return;
     const s = scaleRef.current;
     const p = posRef.current;
     stage.style.transform = `translate(calc(-50% + ${p.x}px), calc(-50% + ${p.y}px)) scale(${s})`;
     setDisplayScale(s);
-  }, []);
+  }, [isVector]);
 
   const cancelSettle = useCallback(() => {
     if (settleTimerRef.current !== null) {
@@ -154,6 +160,7 @@ export function ImageViewer({ src, alt, downloadUrl, downloadFilename, onClose }
 
   /** 固化：把当前 scale 光栅化到 buffer，淡入后交换角色 */
   const settle = useCallback(() => {
+    if (isVector) return;
     const stage = getStage();
     const buffer = getBuffer();
     if (!stage || !buffer) return;
@@ -196,7 +203,7 @@ export function ImageViewer({ src, alt, downloadUrl, downloadFilename, onClose }
         newStage.style.transition = 'none';
       }
     }, FADE_MS + 30);
-  }, [rasterizeTo]);
+  }, [isVector, rasterizeTo]);
 
   const scheduleSettle = useCallback(() => {
     cancelSettle();
@@ -255,19 +262,30 @@ export function ImageViewer({ src, alt, downloadUrl, downloadFilename, onClose }
         h = Math.round(h * k);
       }
       baseSizeRef.current = { w, h };
+      if (isVector) setVectorSize({ w, h });
       maxRasterizedScaleRef.current = 1;
 
       // 初始化 stage
-      const stage = getStage();
-      if (stage) {
-        const ok = rasterizeTo(stage, 1);
+      if (isVector) {
+        const vectorImg = vectorImgRef.current;
+        if (vectorImg) {
+          vectorImg.style.width = `${w}px`;
+          vectorImg.style.height = `${h}px`;
+          vectorImg.style.transform = 'translate(-50%, -50%) scale(1)';
+          vectorImg.style.display = 'block';
+        }
+      } else {
+        const canvas = getStage();
+        if (canvas) {
+        const ok = rasterizeTo(canvas, 1);
         if (ok) {
-          stage.style.transform = 'translate(-50%, -50%) scale(1)';
-          stage.style.display = 'block';
-          stage.style.opacity = '1';
-          stage.style.transition = 'none';
+          canvas.style.transform = 'translate(-50%, -50%) scale(1)';
+          canvas.style.display = 'block';
+          canvas.style.opacity = '1';
+          canvas.style.transition = 'none';
         } else {
           setError('无法光栅化（可能跨域限制）');
+        }
         }
       }
 
@@ -289,7 +307,7 @@ export function ImageViewer({ src, alt, downloadUrl, downloadFilename, onClose }
       img.onload = null;
       img.onerror = null;
     };
-  }, [src, rasterizeTo]);
+  }, [isVector, src, rasterizeTo]);
 
   // ============ 键盘快捷键 ============
   useEffect(() => {
@@ -407,7 +425,7 @@ export function ImageViewer({ src, alt, downloadUrl, downloadFilename, onClose }
         </button>
       </div>
 
-      {/* 中间：Canvas 区域 */}
+      {/* SVG 直接由浏览器矢量渲染；位图继续用 Canvas 高清重绘 */}
       <div
         ref={containerRef}
         className="flex-1 overflow-hidden relative select-none"
@@ -424,7 +442,16 @@ export function ImageViewer({ src, alt, downloadUrl, downloadFilename, onClose }
             {error}
           </div>
         )}
-        <canvas
+        {isVector && (
+          <img
+            ref={vectorImgRef}
+            src={src}
+            alt={alt || 'SVG'}
+            draggable={false}
+            style={{ position: 'absolute', left: '50%', top: '50%', width: vectorSize.w, height: vectorSize.h, transform: 'translate(-50%, -50%)', transformOrigin: 'center center', pointerEvents: 'none', display: 'none', maxWidth: 'none' }}
+          />
+        )}
+        {!isVector && <canvas
           ref={canvasARef}
           aria-label={alt}
           style={{
@@ -437,8 +464,8 @@ export function ImageViewer({ src, alt, downloadUrl, downloadFilename, onClose }
             display: 'none',
             willChange: 'transform',
           }}
-        />
-        <canvas
+        />}
+        {!isVector && <canvas
           ref={canvasBRef}
           aria-hidden="true"
           style={{
@@ -451,7 +478,7 @@ export function ImageViewer({ src, alt, downloadUrl, downloadFilename, onClose }
             display: 'none',
             willChange: 'transform',
           }}
-        />
+        />}
       </div>
 
       {/* 底部：缩放 + 重置 + 下载 */}

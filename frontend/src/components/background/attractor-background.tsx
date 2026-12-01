@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { useTheme } from 'next-themes';
+import { usePathname } from 'next/navigation';
 import { useBackgroundStore, type BackgroundParams } from '@/stores/background-store';
 
 interface Props {
@@ -29,6 +30,8 @@ interface Props {
  * - 点"不保存"：draft 清空 → 自动回滚到 params
  */
 export function AttractorBackground({ overrideParams, lowQuality, style }: Props = {}) {
+  const pathname = usePathname();
+  const hideForHome = !overrideParams && pathname === '/';
   const { theme, resolvedTheme } = useTheme();
   const currentTheme = resolvedTheme || theme || 'dark';
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -40,7 +43,7 @@ export function AttractorBackground({ overrideParams, lowQuality, style }: Props
   // 主背景：优先 draft，否则 params
   const storeParams = useBackgroundStore((s) => s.params);
   const params = overrideParams ?? storeParams;
-  const enabled = params.enabled;
+  const enabled = params.enabled && !hideForHome;
   const systemKey = params.systemKey;
 
   // 首次挂载 / 启停切换 / 系统切换时重建引擎
