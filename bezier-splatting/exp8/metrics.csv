@@ -1,0 +1,4 @@
+image,psnr,ssim
+e8_bbb.png,27.5015,0.865189
+e8_lineart.png,26.3776,0.941842
+e8_warm.png,30.0606,0.859596

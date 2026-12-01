@@ -16,6 +16,18 @@ from app.services.supersvg_engine import (
     supersvg_engine,
 )
 
+def _to_thread(func, *args):
+    """Python 3.8 兼容的 asyncio.to_thread 等价实现。
+
+    云机 svg conda 环境为 Python 3.8（pydiffvg 按 3.8 编译），
+    asyncio.to_thread 需要 3.9+，这里用 run_in_executor 兜底。
+    """
+    import functools
+
+    loop = asyncio.get_running_loop()
+    return loop.run_in_executor(None, functools.partial(func, *args))
+
+
 router = APIRouter()
 
 # 全局推理信号量：限制 GPU 并发推理数，避免多请求同时打爆显存（默认 1，串行排队）
@@ -111,13 +123,13 @@ async def vectorize(
             # 推理是同步阻塞（subprocess），放到线程池避免阻塞事件循环
             if p.tile > 1:
                 # 分块增强：不缩原图，切块后用满每块 512 预算
-                svg, elapsed_ms = await asyncio.to_thread(
+                svg, elapsed_ms = await _to_thread(
                     supersvg_engine.vectorize_tiled, content, options, p.tile, suffix
                 )
             else:
                 # 速度限制：超大图等比缩放到服务端上限，显著降低推理耗时
                 content, suffix = _maybe_downscale(content, fmt, suffix)
-                svg, elapsed_ms = await asyncio.to_thread(
+                svg, elapsed_ms = await _to_thread(
                     supersvg_engine.vectorize, content, options, suffix
                 )
     except HTTPException:

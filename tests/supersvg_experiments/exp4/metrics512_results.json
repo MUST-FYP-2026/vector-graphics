@@ -1,0 +1,26 @@
+﻿{
+  "D_whole_p4000.svg": {
+    "mse": 134.08,
+    "psnr": 26.86
+  },
+  "C_tile2_full_h0.svg": {
+    "mse": 164.86,
+    "psnr": 25.96
+  },
+  "E_tile2_full_h16.svg": {
+    "mse": 156.36,
+    "psnr": 26.19
+  },
+  "F_tile2_full_h32.svg": {
+    "mse": 163.61,
+    "psnr": 25.99
+  },
+  "exp1_t1_p1000.svg": {
+    "mse": 329.38,
+    "psnr": 22.95
+  },
+  "exp1_t2_p1000.svg": {
+    "mse": 388.33,
+    "psnr": 22.24
+  }
+}
