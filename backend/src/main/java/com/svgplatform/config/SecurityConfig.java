@@ -42,6 +42,7 @@ public class SecurityConfig {
                 // 基础白名单
                 .requestMatchers(
                     "/api/health",
+                    "/actuator/**",
                     "/api/auth/register",
                     "/api/auth/login",
                     "/v3/api-docs/**",

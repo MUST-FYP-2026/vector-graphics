@@ -58,6 +58,10 @@ public class RateLimitAspect {
         Long.class
     );
 
+    /**
+     * 限流脚本必须使用字符串序列化。通用 RedisTemplate 使用 JSON 序列化时，
+     * "60" 会被编码成带引号的 JSON 字符串，Redis 的 EXPIRE 会因此报参数错误。
+     */
     private final StringRedisTemplate redisTemplate;
     private final HttpServletRequest request;
 

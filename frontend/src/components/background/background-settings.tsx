@@ -172,13 +172,13 @@ export function BackgroundSettings() {
     <>
       <div className="fixed inset-0 z-[60] flex justify-end">
         <div
-          className="absolute inset-0 bg-black/50 backdrop-blur-sm"
+          className="absolute inset-0 bg-white/90 dark:bg-black/50 backdrop-blur-sm"
           onClick={handleTryClose}
         />
 
-        <div className="relative w-full max-w-md h-full bg-[#0f1014]/95 backdrop-blur-xl border-l border-white/10 shadow-2xl overflow-y-auto bg-drawer-enter">
+        <div className="relative w-full max-w-md h-full bg-white/95 dark:bg-card backdrop-blur-xl border-l border-gray-200 dark:border-border shadow-2xl overflow-y-auto bg-drawer-enter">
           {/* 头部 */}
-          <div className="sticky top-0 z-20 bg-[#0f1014]/95 backdrop-blur-xl border-b border-white/5">
+          <div className="sticky top-0 z-20 bg-white/95 dark:bg-card backdrop-blur-xl border-b border-gray-200 dark:border-border">
             <div className="flex items-center justify-between px-5 py-4">
               <h2 className="text-lg font-semibold">背景设置</h2>
               <div className="flex items-center gap-2">
@@ -187,7 +187,7 @@ export function BackgroundSettings() {
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs transition-colors ${
                     draft.enabled
                       ? 'bg-[#f9cf00]/15 border border-[#f9cf00]/40 text-[#f9cf00]'
-                      : 'bg-white/5 border border-white/10 text-white/50'
+                      : 'bg-white/5 border border-gray-200 dark:border-border text-foreground/50'
                   }`}
                 >
                   <Power className="w-3.5 h-3.5" />
@@ -195,7 +195,7 @@ export function BackgroundSettings() {
                 </button>
                 <button
                   onClick={handleTryClose}
-                  className="p-1.5 rounded-lg hover:bg-white/10 text-white/60 hover:text-white transition-colors"
+                  className="p-1.5 rounded-lg hover:bg-white/10 text-foreground/60 hover:text-foreground transition-colors"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -219,9 +219,9 @@ export function BackgroundSettings() {
 
           {/* 实时预览 */}
           <div className="px-5 pt-5">
-            <div className="text-xs text-white/60 mb-2">实时预览</div>
+            <div className="text-xs text-foreground/60 mb-2">实时预览</div>
             <div
-              className="rounded-xl overflow-hidden border border-white/10 relative"
+              className="rounded-xl overflow-hidden border border-gray-200 dark:border-border relative"
               style={{ height: 160, position: 'relative' }}
             >
               <AttractorBackground
@@ -238,7 +238,7 @@ export function BackgroundSettings() {
                 }}
               />
               {!draft.enabled && (
-                <div className="absolute inset-0 flex items-center justify-center text-white/40 text-xs">
+                <div className="absolute inset-0 flex items-center justify-center text-foreground/40 text-xs">
                   背景已关闭
                 </div>
               )}
@@ -251,7 +251,7 @@ export function BackgroundSettings() {
             <section>
               <button
                 onClick={() => setSysExpanded((v) => !v)}
-                className="w-full flex items-center justify-between mb-3 text-sm font-medium text-white/80 hover:text-white transition-colors"
+                className="w-full flex items-center justify-between mb-3 text-sm font-medium text-foreground/80 hover:text-foreground transition-colors"
               >
                 <span>吸引子系统</span>
                 <span className="flex items-center gap-1.5 text-xs text-[#f9cf00]">
@@ -271,7 +271,7 @@ export function BackgroundSettings() {
                         className={`px-3 py-2 rounded-lg text-xs transition-colors text-left truncate ${
                           active
                             ? 'bg-[#f9cf00]/15 border border-[#f9cf00]/40 text-[#f9cf00]'
-                            : 'bg-white/5 border border-white/10 text-white/70 hover:bg-white/10'
+                            : 'bg-white/5 border border-gray-200 dark:border-border text-foreground/70 hover:bg-white/10'
                         }`}
                       >
                         {SYSTEM_LABELS[key] || key}
@@ -284,7 +284,7 @@ export function BackgroundSettings() {
               <div className="flex items-center gap-2 mt-3">
                 <button
                   onClick={applySystemDefault}
-                  className="flex-1 px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-xs text-white/70 hover:bg-white/10 transition-colors"
+                  className="flex-1 px-3 py-1.5 rounded-lg bg-white/5 border border-gray-200 dark:border-border text-xs text-foreground/70 hover:bg-white/10 transition-colors"
                 >
                   应用该系统内置默认
                 </button>
@@ -303,7 +303,7 @@ export function BackgroundSettings() {
 
             {/* 参数 */}
             <section className="space-y-4">
-              <div className="text-sm font-medium text-white/80">参数调节</div>
+              <div className="text-sm font-medium text-foreground/80">参数调节</div>
 
               {/* 粒子数目 —— 用 debounce 版 */}
               <SliderInput
@@ -383,7 +383,7 @@ export function BackgroundSettings() {
                   accent="cyan"
                   onChange={(v) => setDraft({ camDist: v })}
                 />
-                <div className="flex items-center justify-between mt-1 text-[10px] text-white/40 px-24">
+                <div className="flex items-center justify-between mt-1 text-[10px] text-foreground/40 px-24">
                   <span>← 近</span>
                   <span className="text-[#f9cf00]/60">
                     <Camera className="w-3 h-3 inline mr-0.5" />
@@ -394,13 +394,13 @@ export function BackgroundSettings() {
               </div>
 
               <div className="flex items-center gap-3">
-                <span className="flex-0 basis-24 text-xs text-[#f9cf00]/70">跟随视角</span>
+                <span className="flex-0 basis-24 text-xs text-foreground/80 dark:text-[#f9cf00]/70">跟随视角</span>
                 <button
                   onClick={() => setDraft({ followMode: !draft.followMode })}
                   className={`flex-1 px-3 py-1.5 rounded-lg text-xs transition-colors ${
                     draft.followMode
                       ? 'bg-[#f9cf00]/20 border border-[#f9cf00]/50 text-[#f9cf00] font-medium'
-                      : 'bg-white/5 border border-white/10 text-white/60'
+                      : 'bg-white/5 border border-gray-200 dark:border-border text-foreground/60'
                   }`}
                 >
                   {draft.followMode ? '开启' : '关闭'}
@@ -420,29 +420,29 @@ export function BackgroundSettings() {
 
             {/* 性能 */}
             <section className="space-y-4">
-              <div className="text-sm font-medium text-white/80">性能</div>
+              <div className="text-sm font-medium text-foreground/80">性能</div>
 
               {/* 暂停轨迹 */}
               <div className="flex items-center gap-3">
-                <span className="flex-0 basis-24 text-xs text-[#f9cf00]/70">暂停轨迹</span>
+                <span className="flex-0 basis-24 text-xs text-foreground/80 dark:text-[#f9cf00]/70">暂停轨迹</span>
                 <button
                   onClick={() => setDraft({ paused: !draft.paused })}
                   className={`flex-1 px-3 py-1.5 rounded-lg text-xs transition-colors ${
                     draft.paused
                       ? 'bg-[#f9cf00]/20 border border-[#f9cf00]/50 text-[#f9cf00] font-medium'
-                      : 'bg-white/5 border border-white/10 text-white/60'
+                      : 'bg-white/5 border border-gray-200 dark:border-border text-foreground/60'
                   }`}
                 >
                   {draft.paused ? '已暂停' : '运行中'}
                 </button>
               </div>
-              <p className="text-[10px] text-white/40 leading-relaxed">
+              <p className="text-[10px] text-foreground/40 leading-relaxed">
                 暂停后粒子不再推进，但相机旋转 / 星星 / 极光继续动。
               </p>
 
               {/* 帧率 */}
               <div className="flex items-center gap-3">
-                <span className="flex-0 basis-24 text-xs text-[#f9cf00]/70">帧率</span>
+                <span className="flex-0 basis-24 text-xs text-foreground/80 dark:text-[#f9cf00]/70">帧率</span>
                 <div className="flex-1 flex gap-1.5">
                   {[60, 30, 0].map((fps) => (
                     <button
@@ -451,7 +451,7 @@ export function BackgroundSettings() {
                       className={`flex-1 px-2 py-1.5 rounded-lg text-xs transition-colors ${
                         draft.targetFps === fps
                           ? 'bg-[#f9cf00]/20 border border-[#f9cf00]/50 text-[#f9cf00] font-medium'
-                          : 'bg-white/5 border border-white/10 text-white/60 hover:bg-white/10'
+                          : 'bg-white/5 border border-gray-200 dark:border-border text-foreground/60 hover:bg-white/10'
                       }`}
                     >
                       {fps === 0 ? '关' : fps + 'fps'}
@@ -462,13 +462,13 @@ export function BackgroundSettings() {
 
               {/* 抗锯齿 */}
               <div className="flex items-center gap-3">
-                <span className="flex-0 basis-24 text-xs text-[#f9cf00]/70">抗锯齿</span>
+                <span className="flex-0 basis-24 text-xs text-foreground/80 dark:text-[#f9cf00]/70">抗锯齿</span>
                 <button
                   onClick={() => setDraft({ antialias: !draft.antialias })}
                   className={`flex-1 px-3 py-1.5 rounded-lg text-xs transition-colors ${
                     draft.antialias
                       ? 'bg-[#f9cf00]/20 border border-[#f9cf00]/50 text-[#f9cf00] font-medium'
-                      : 'bg-white/5 border border-white/10 text-white/60'
+                      : 'bg-white/5 border border-gray-200 dark:border-border text-foreground/60'
                   }`}
                 >
                   {draft.antialias ? '开启' : '关闭'}
@@ -477,7 +477,7 @@ export function BackgroundSettings() {
 
               {/* 像素比 */}
               <div className="flex items-center gap-3">
-                <span className="flex-0 basis-24 text-xs text-[#f9cf00]/70">像素比</span>
+                <span className="flex-0 basis-24 text-xs text-foreground/80 dark:text-[#f9cf00]/70">像素比</span>
                 <div className="flex-1 flex gap-1.5">
                   {[1.0, 1.5, 2.0].map((pr) => (
                     <button
@@ -486,7 +486,7 @@ export function BackgroundSettings() {
                       className={`flex-1 px-2 py-1.5 rounded-lg text-xs transition-colors ${
                         draft.pixelRatio === pr
                           ? 'bg-[#f9cf00]/20 border border-[#f9cf00]/50 text-[#f9cf00] font-medium'
-                          : 'bg-white/5 border border-white/10 text-white/60 hover:bg-white/10'
+                          : 'bg-white/5 border border-gray-200 dark:border-border text-foreground/60 hover:bg-white/10'
                       }`}
                     >
                       {pr.toFixed(1)}
@@ -495,7 +495,7 @@ export function BackgroundSettings() {
                 </div>
               </div>
 
-              <p className="text-[10px] text-white/40 leading-relaxed">
+              <p className="text-[10px] text-foreground/40 leading-relaxed">
                 帧率越低越省电。抗锯齿和像素比调整需要重建背景，会闪一下。
               </p>
             </section>
@@ -503,8 +503,8 @@ export function BackgroundSettings() {
             {/* 存档 */}
             <section>
               <div className="flex items-center justify-between mb-3">
-                <div className="text-sm font-medium text-white/80">存档槽（{SLOT_COUNT} 个）</div>
-                <div className="text-xs text-white/40">
+                <div className="text-sm font-medium text-foreground/80">存档槽（{SLOT_COUNT} 个）</div>
+                <div className="text-xs text-foreground/40">
                   当前系统：{SYSTEM_LABELS[draft.systemKey] || draft.systemKey}
                 </div>
               </div>
@@ -516,21 +516,21 @@ export function BackgroundSettings() {
                     <div
                       key={i}
                       className={`flex flex-col gap-1 px-2.5 py-2 rounded-lg border transition-colors ${
-                        isEmpty ? 'bg-white/3 border-white/5' : 'bg-white/5 border-white/10'
+                        isEmpty ? 'bg-white/3 border-gray-200 dark:border-border' : 'bg-white/5 border-gray-200 dark:border-border'
                       }`}
                     >
                       <div className="flex items-center gap-1.5">
                         <span className="text-[#f9cf00] font-bold text-xs w-4 text-center">
                           {i + 1}
                         </span>
-                        <span className={`flex-1 text-[10px] truncate ${isEmpty ? 'text-white/25 italic' : 'text-white/60'}`}>
+                        <span className={`flex-1 text-[10px] truncate ${isEmpty ? 'text-foreground/25 italic' : 'text-foreground/60'}`}>
                           {ts ? formatTime(ts) : '空'}
                         </span>
                       </div>
                       <div className="flex items-center gap-1">
                         <button
                           onClick={() => saveSlot(i)}
-                          className="flex-1 p-1 rounded hover:bg-[#f9cf00]/20 text-white/60 hover:text-[#f9cf00] transition-colors"
+                          className="flex-1 p-1 rounded hover:bg-[#f9cf00]/20 text-foreground/60 hover:text-[#f9cf00] transition-colors"
                           title="保存"
                         >
                           <Save className="w-3 h-3 mx-auto" />
@@ -538,14 +538,14 @@ export function BackgroundSettings() {
                         <button
                           onClick={() => loadSlot(i)}
                           disabled={isEmpty}
-                          className="flex-1 px-1.5 py-1 rounded text-[10px] border border-white/10 text-white/60 hover:bg-white/10 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                          className="flex-1 px-1.5 py-1 rounded text-[10px] border border-gray-200 dark:border-border text-foreground/60 hover:bg-white/10 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
                         >
                           读
                         </button>
                         <button
                           onClick={() => clearSlot(i)}
                           disabled={isEmpty}
-                          className="p-1 rounded hover:bg-red-500/20 text-white/60 hover:text-red-400 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                          className="p-1 rounded hover:bg-red-500/20 text-foreground/60 hover:text-red-400 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
                           title="清空"
                         >
                           <Trash2 className="w-3 h-3" />
@@ -559,7 +559,7 @@ export function BackgroundSettings() {
           </div>
 
           {/* 底部操作 */}
-          <div className="sticky bottom-0 z-10 bg-[#0f1014]/95 backdrop-blur-xl border-t border-white/5 px-5 py-4 space-y-3">
+          <div className="sticky bottom-0 z-10 bg-white dark:bg-card backdrop-blur-xl border-t border-gray-200 dark:border-border px-5 py-4 space-y-3">
             <button
               onClick={() => {
                 if (confirm('恢复出厂设置？当前所有参数会重置。')) {
@@ -567,7 +567,7 @@ export function BackgroundSettings() {
                   setToast('已恢复默认');
                 }
               }}
-              className="w-full flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-white/5 border border-white/10 hover:bg-white/10 text-sm text-white/60 transition-colors"
+              className="w-full flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-white/5 border border-gray-200 dark:border-border hover:bg-white/10 text-sm text-foreground/60 transition-colors"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               恢复出厂设置
@@ -589,10 +589,10 @@ export function BackgroundSettings() {
 
       {/* 关闭确认对话框 —— 3 按钮 */}
       {confirmOpen && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 backdrop-blur-sm px-4">
-          <div className="w-full max-w-sm rounded-2xl bg-[#15161a] border border-white/10 shadow-2xl p-6">
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-white/90 dark:bg-black/60 backdrop-blur-sm px-4">
+          <div className="w-full max-w-sm rounded-2xl bg-white dark:bg-[#15161a] border border-gray-200 dark:border-border shadow-2xl p-6">
             <h3 className="text-base font-semibold mb-2">保存修改？</h3>
-            <p className="text-sm text-white/60 mb-6 leading-relaxed">
+            <p className="text-sm text-foreground/60 mb-6 leading-relaxed">
               你对背景设置做了修改。
             </p>
             <div className="space-y-2">
@@ -610,7 +610,7 @@ export function BackgroundSettings() {
                   saveDraft();
                   setConfirmOpen(false);
                 }}
-                className="w-full px-4 py-2.5 rounded-lg bg-white/5 border border-white/10 hover:bg-white/10 text-sm text-white/80 transition-colors"
+                className="w-full px-4 py-2.5 rounded-lg bg-white/5 border border-gray-200 dark:border-border hover:bg-white/10 text-sm text-foreground/80 transition-colors"
               >
                 保存草稿
               </button>
@@ -619,12 +619,12 @@ export function BackgroundSettings() {
                   discardDraft();
                   setConfirmOpen(false);
                 }}
-                className="w-full px-4 py-2.5 rounded-lg bg-transparent border border-white/10 hover:bg-white/5 text-sm text-white/60 transition-colors"
+                className="w-full px-4 py-2.5 rounded-lg bg-transparent border border-gray-200 dark:border-border hover:bg-white/5 text-sm text-foreground/60 transition-colors"
               >
                 取消
               </button>
             </div>
-            <p className="text-[10px] text-white/40 mt-4 leading-relaxed">
+            <p className="text-[10px] text-foreground/40 mt-4 leading-relaxed">
               应用：立即生效。<br />
               保存草稿：下次打开抽屉时恢复，主背景不变。<br />
               取消：放弃修改，主背景保持原样。
@@ -685,7 +685,7 @@ function SliderInput({
 
   return (
     <div className="flex items-center gap-3">
-      <span className="flex-0 basis-24 text-xs text-[#f9cf00]/70">{label}</span>
+      <span className="flex-0 basis-24 text-xs text-foreground/80 dark:text-[#f9cf00]/70">{label}</span>
       <input
         type="range"
         min={min} max={max} step={step} value={value}
@@ -707,9 +707,9 @@ function SliderInput({
               (e.target as HTMLInputElement).blur();
             }
           }}
-          className="w-full px-1.5 py-0.5 rounded bg-white/5 border border-white/10 text-xs text-white/90 text-right outline-none focus:border-[#f9cf00] transition-colors"
+          className="w-full px-1.5 py-0.5 rounded bg-white/5 border border-gray-200 dark:border-border text-xs text-foreground/90 text-right outline-none focus:border-[#f9cf00] transition-colors"
         />
-        {suffix && <span className="text-[10px] text-white/50">{suffix}</span>}
+        {suffix && <span className="text-[10px] text-foreground/50">{suffix}</span>}
       </div>
     </div>
   );

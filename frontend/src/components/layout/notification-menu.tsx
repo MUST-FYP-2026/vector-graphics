@@ -128,7 +128,7 @@ export function NotificationMenu() {
     <div className="relative" ref={menuRef}>
       <button
         onClick={handleToggle}
-        className="relative p-2 rounded-lg text-white/70 hover:text-white hover:bg-white/5 transition-colors"
+        className="relative p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-[var(--btn-secondary-bg)] transition-colors"
         title="通知"
       >
         <Bell className="w-4 h-4" />
