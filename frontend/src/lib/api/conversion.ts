@@ -1,4 +1,4 @@
-﻿import { request } from './client';
+import { request } from './client';
 import type { ConvertResponse } from '@/types/api';
 
 /**
@@ -11,11 +11,13 @@ export type ConvertEngine = 'vtracer' | 'supersvg';
 export function convertImage(
   file: File,
   params: Record<string, unknown> = {},
+  taskId?: string,
   signal?: AbortSignal
 ) {
   const formData = new FormData();
   formData.append('file', file);
   formData.append('params', JSON.stringify(params));
+  if (taskId) formData.append('taskId', taskId);
 
   return request<ConvertResponse>('/api/conversions/convert', {
     method: 'POST',
@@ -28,11 +30,13 @@ export function convertImage(
 export function convertImageSuperSvg(
   file: File,
   params: Record<string, unknown> = {},
+  taskId?: string,
   signal?: AbortSignal
 ) {
   const formData = new FormData();
   formData.append('file', file);
   formData.append('params', JSON.stringify(params));
+  if (taskId) formData.append('taskId', taskId);
 
   return request<ConvertResponse>('/api/conversions/convert-supersvg', {
     method: 'POST',
@@ -49,5 +53,14 @@ export function checkSupersvgHealth(signal?: AbortSignal) {
   return request<{ available: boolean }>('/api/conversions/supersvg/health', {
     method: 'GET',
     signal,
+  });
+}
+
+/**
+ * 查询转换记录状态（轮询专用）。
+ */
+export function getConversionById(id: number) {
+  return request<{ status: string; resultUrl: string | null; errorMessage: string | null }>(`/api/conversions/${id}`, {
+    method: 'GET',
   });
 }

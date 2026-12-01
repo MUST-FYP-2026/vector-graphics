@@ -29,6 +29,7 @@ export interface FileItem {
 }
 
 export interface UpscaleResponse {
+  conversionId?: number;
   fileId: number;
   status: string;
   originalUrl: string | null;
@@ -96,6 +97,8 @@ export interface PostItem {
   ratingAvg?: number | null;
   createdAt: string;
   tags: PostTag[];
+  /** 二次创作来源 ID */
+  forkFromPostId?: number;
 }
 
 /** 作品中的单个文件（快照） */
@@ -103,11 +106,21 @@ export interface PostFileItem {
   id: number;
   name: string;
   url: string;
+  thumbnailUrl?: string | null;
   format: string;
   width: number | null;
   height: number | null;
   size: number;
   source: string;
+}
+
+/** 二次创作源作品信息 */
+export interface ForkPostInfo {
+  id: number;
+  title: string;
+  coverUrl?: string;
+  authorId?: number;
+  authorName?: string;
 }
 
 /** 作品详情 */
@@ -131,6 +144,8 @@ export interface PostDetail {
   liked: boolean;
   favorited: boolean;
   mine: boolean;
+  forkFromPostId?: number;
+  forkFromPost?: ForkPostInfo;
 }
 
 /** 发布/编辑作品请求 */
@@ -139,6 +154,7 @@ export interface PostSaveRequest {
   description?: string;
   fileIds: number[];
   tags?: string[];
+  forkFromPostId?: number;
 }
 // ==================== 社区模块 ====================
 
@@ -188,6 +204,28 @@ export interface UserStats {
   likedCount: number;
   favoritedCount: number;
   commentCount: number;
+  followingCount?: number;
+  followerCount?: number;
+}
+
+/** 关注状态与粉丝/关注计数 */
+export interface FollowStatusResponse {
+  following: boolean;
+  followedBy: boolean;
+  followerCount: number;
+  followingCount: number;
+}
+
+/** 粉丝/关注列表中的用户信息项 */
+export interface FollowUserItem {
+  id: number;
+  username: string;
+  avatarUrl: string | null;
+  bio: string | null;
+  role: string;
+  followedAt: string;
+  following: boolean;
+  followedBy: boolean;
 }
 // ==================== 收藏夹 ====================
 
@@ -237,6 +275,9 @@ export interface RatingStats {
 
 /** 公告 */
 export interface Announcement {
+  heroBgColor?: string | null;
+  heroBgImageUrl?: string | null;
+  heroBgOpacity?: number | null;
   title: string;
   content: string;
   bgColor: string;
@@ -258,6 +299,75 @@ export interface AdminComment {
   username: string | null;
   userAvatar: string | null;
   postTitle: string | null;
+}
+
+/** 举报请求 */
+export interface ReportCreateRequest {
+  targetType: 'POST' | 'COMMENT';
+  targetId: number;
+  reason: string;
+}
+
+/** 管理员视角的举报项 */
+export interface AdminReport {
+  id: number;
+  reporterId: number;
+  reporterName: string | null;
+  reporterAvatar: string | null;
+  targetType: 'POST' | 'COMMENT';
+  targetId: number;
+  targetPostId: number | null;
+  targetTitle: string | null;
+  targetCoverUrl: string | null;
+  targetStatus: string | null;
+  targetAuthorId: number | null;
+  targetAuthorName: string | null;
+  reason: string;
+  status: 'pending' | 'resolved' | 'rejected';
+  createdAt: string;
+}
+
+/** 敏感词库条目 */
+export interface SensitiveWordItem {
+  id: number;
+  word: string;
+  category: 'abuse' | 'ad' | 'porn' | 'contraband' | 'other' | string;
+  strategy: 'REJECT' | 'REPLACE';
+  enabled: number;
+  createdAt: string;
+}
+
+/** 敏感词在线检测结果 */
+export interface SensitiveCheckResult {
+  passed: boolean;
+  originalText: string;
+  cleanedText: string;
+  hitRejectWords: string[];
+  hitReplaceWords: string[];
+}
+
+/** 管理员操作审计日志条目 */
+export interface AdminAuditLogItem {
+  id: number;
+  adminId: number;
+  adminUsername: string;
+  adminAvatar: string | null;
+  module: 'USER' | 'POST' | 'COMMENT' | 'REPORT' | 'SENSITIVE' | 'TAG' | 'ANNOUNCEMENT' | 'SYSTEM' | string;
+  action: string;
+  targetType: string | null;
+  targetId: number | null;
+  targetLabel: string | null;
+  detail: string | null;
+  ipAddress: string | null;
+  createdAt: string;
+}
+
+/** 管理员操作审计日志统计概览 */
+export interface AdminAuditStats {
+  totalCount: number;
+  todayCount: number;
+  highRiskCount: number;
+  moduleCounts: Record<string, number>;
 }
 // ==================== 统计 ====================
 export interface DailyCount {
@@ -291,6 +401,12 @@ export interface StatsOverview {
   last7Days: DailyCount[];
   last7DaysUsers: DailyCount[];
   last7DaysConversions: DailyCount[];
+  last7DaysConvert?: DailyCount[];
+  last7DaysUpscale?: DailyCount[];
+  last7DaysCanvasPng?: DailyCount[];
+  lastMonthsCanvasPng?: DailyCount[];
+  lastMonthsConvert?: DailyCount[];
+  lastMonthsUpscale?: DailyCount[];
 
   postSourceDist: Record<string, number>;
   topCreators: TopCreator[];

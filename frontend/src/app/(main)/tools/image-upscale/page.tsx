@@ -6,16 +6,18 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useDropzone } from 'react-dropzone';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Header } from '@/components/layout/header';
+import { ImageCropperOverlay, CropperRef } from '@/components/tools/image-cropper-overlay';
+import { Crop } from 'lucide-react';
 import { ImageViewer } from '@/components/image-viewer';
 import { ParticleProgress } from '@/components/particle-progress';
 import { SaveNameDialog } from '@/components/save-name-dialog';
 import { ImageInfoPanel, ResultStats } from '@/components/tools/image-info-panel';
 import { commitFile, getMyFiles } from '@/lib/api/files';
 import { upscaleImage } from '@/lib/api/upscale';
-import { assetUrl } from '@/lib/api/client';
+import { request, assetUrl } from '@/lib/api/client';
 import { downloadFile } from '@/lib/utils';
-import { preloadImage } from '@/lib/utils/preload';
 import { useGenerationProgress } from '@/hooks/use-generation-progress';
+import { UpscaleFeatures } from '@/components/tools/upscale-features';
 import { useAuthStore } from '@/stores/auth-store';
 import type { UpscaleResponse } from '@/types/api';
 import { ImagePlus, FolderUp, Download, X, ArrowRight, Loader2, ZoomIn, RefreshCw, Sparkles, Clock, StopCircle, Check, PanelRightOpen, ChevronRight, ChevronLeft } from 'lucide-react';
@@ -53,7 +55,7 @@ const MODE_KEYS: ModeKey[] = ['x2', 'anime', 'general'];
 function ModeSelector({ value, onChange }: { value: ModeKey; onChange: (v: ModeKey) => void }) {
   const index = MODE_KEYS.indexOf(value);
   return (
-    <div className="relative grid grid-cols-3 w-[360px] rounded-full bg-white/5 border border-white/10 p-1 select-none">
+    <div className="relative grid grid-cols-3 w-full md:w-[360px] rounded-full bg-white/5 border border-white/10 p-1 select-none">
       <div className="absolute top-1 bottom-1 rounded-full bg-[#f9cf00]/15 border border-[#f9cf00]/50 transition-all duration-300 ease-out pointer-events-none" style={{ left: `calc(4px + ${index} * (100% - 8px) / 3)`, width: `calc((100% - 8px) / 3)` }} />
       {MODE_KEYS.map((key) => {
         const active = key === value;
@@ -93,6 +95,8 @@ export default function ImageUpscalePage() {
   const [mode, setMode] = useState<ModeKey>('anime');
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string>('');
+  const [isCropping, setIsCropping] = useState(false);
+  const cropperRef = useRef<CropperRef>(null);
   const [result, setResult] = useState<UpscaleResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -152,8 +156,10 @@ export default function ImageUpscalePage() {
     accept: { 'image/png': ['.png'], 'image/jpeg': ['.jpg', '.jpeg'], 'image/webp': ['.webp'] },
     maxFiles: 1,
     maxSize: 50 * 1024 * 1024,
+    disabled: isCropping,
   });
 
+  
   const handleUpscale = async (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!token) { router.push('/login'); return; }
@@ -165,19 +171,102 @@ export default function ImageUpscalePage() {
 
     const controller = new AbortController();
     abortRef.current = controller;
-
     setLoading(true);
+
     try {
-      const res = await upscaleImage(file, mode, controller.signal);
-      if (res.status === 'success' && res.originalUrl && res.resultUrl) {
-        try {
-          await Promise.all([preloadImage(assetUrl(res.originalUrl)), preloadImage(assetUrl(res.resultUrl))]);
-        } catch (err) { console.warn('预加载失败', err); }
-        await genProgress.complete();
-        setResult(res);
+      const taskId = typeof crypto !== 'undefined' && crypto.randomUUID
+        ? crypto.randomUUID()
+        : Date.now().toString() + Math.random().toString(36).substring(2);
+
+      let sse: EventSource | null = null;
+      let currentConvId: number | null = null; // 局部变量，避免 window 污染
+
+      // 定义一个带重试的拉取函数
+      const fetchFinalResult = async (convId: number, retries = 10) => {
+        for (let i = 0; i < retries; i++) {
+          try {
+            const pollRes = await request<any>(`/api/conversions/${convId}`);
+            if (pollRes.status === 'success' && pollRes.resultUrl) {
+              const finalRes: UpscaleResponse = {
+                ...res,
+                status: 'success',
+                resultUrl: pollRes.resultUrl,
+                width: pollRes.width,
+                height: pollRes.height,
+                processTimeMs: pollRes.processTimeMs,
+                fileSize: pollRes.fileSize,
+              } as any;
+              await genProgress.complete();
+              setResult(finalRes);
+              setLoading(false);
+              return;
+            } else if (pollRes.status === 'failed') {
+              setError(pollRes.errorMessage || '超分失败');
+              genProgress.close();
+              setLoading(false);
+              return;
+            }
+          } catch (err) {
+            console.error('拉取状态失败，准备重试:', err);
+          }
+          // 没成功就等 500ms 再试
+          await new Promise(r => setTimeout(r, 500));
+        }
+        setError('拉取结果超时，请稍后在“我的文件”查看');
         genProgress.close();
         setLoading(false);
+      };
+
+      // 先建立 SSE
+      const sseUrl = `http://localhost:8080/api/sse/progress/${taskId}`;
+      sse = new EventSource(sseUrl);
+
+      sse.addEventListener('progress', async (e) => {
+        const data = JSON.parse(e.data);
+        if (data.percent) {
+          genProgress.setExternalProgress(data.percent);
+        }
+
+        if (data.percent === 100 || data.stage === 'done') {
+          if (sse) sse.close();
+          // 如果此时还没拿到 currentConvId，轮询等待一下
+          let waitCount = 0;
+          while (!currentConvId && waitCount < 20) {
+            await new Promise(r => setTimeout(r, 100));
+            waitCount++;
+          }
+          if (currentConvId) {
+            await fetchFinalResult(currentConvId);
+          }
+        }
+      });
+
+      sse.addEventListener('error', (e: any) => {
+        console.error('SSE Error:', e);
+        if (sse) sse.close();
+        if (currentConvId) {
+          fetchFinalResult(currentConvId); // 报错时兜底拉一次
+        } else {
+          setError('与服务器连接断开');
+          genProgress.close();
+          setLoading(false);
+        }
+      });
+
+      // 发起超分请求（这里也是异步的，所以不一定什么时候返回）
+      const res = await upscaleImage(file, mode, taskId, controller.signal);
+
+      if (res.status === 'processing' && res.conversionId) {
+        currentConvId = res.conversionId;
+        // 如果此时 SSE 已经收到了 100%（比如后端瞬间跑完了），马上拉取结果
+        // 由于上方的循环正在等待，这里赋了值它就能退出等待并去拉取
+      } else if (res.status === 'success' && res.resultUrl) {
+        if (sse) sse.close();
+        await genProgress.complete();
+        setResult(res);
+        setLoading(false);
       } else {
+        if (sse) sse.close();
         setError(res.message || '超分失败');
         genProgress.close();
         setLoading(false);
@@ -190,8 +279,6 @@ export default function ImageUpscalePage() {
       } else {
         setError(err instanceof Error ? err.message : '超分失败');
       }
-    } finally {
-      abortRef.current = null;
     }
   };
 
@@ -267,11 +354,11 @@ export default function ImageUpscalePage() {
   return (
     <>
       <Header />
-      <main className="min-h-screen py-12 px-6 relative">
+      <main className="min-h-[calc(100vh-64px)] py-6 px-4 md:py-12 md:px-6 relative">
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[400px] bg-[#f9cf00]/5 blur-[120px] rounded-full pointer-events-none" />
 
         <div className="relative max-w-6xl mx-auto">
-          <div className="text-center mb-10">
+          <div className="text-center mb-6 md:mb-10">
             <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/5 border border-white/10 text-sm text-[#f2f2f2]/70 mb-4">
               <Sparkles className="w-4 h-4 text-[#f9cf00]" /> Real-ESRGAN 超分
             </div>
@@ -281,10 +368,27 @@ export default function ImageUpscalePage() {
 
           {!result ? (
             <div className={file ? 'grid md:grid-cols-[1fr_300px] gap-6 items-start' : ''}>
-              <div className="glass-card rounded-2xl">
-                <div {...getRootProps()} className={`group/upload cursor-pointer transition-all rounded-t-2xl ${isDragActive ? 'bg-[#f9cf00]/5' : 'hover:bg-white/[0.02]'}`}>
+              <div className="glass-card rounded-2xl relative">
+                {preview && !isCropping && (
+                    <div className="absolute top-4 right-4 flex items-center gap-2 z-30">
+                      <button 
+                        onClick={(e) => { e.stopPropagation(); setIsCropping(true); }} 
+                        className="px-3 py-1.5 rounded-lg bg-black/60 backdrop-blur border border-white/10 text-[#f9cf00] text-xs font-medium hover:bg-black/80 transition-colors flex items-center gap-1.5 shadow-sm"
+                      >
+                        <Crop className="w-3.5 h-3.5" /> 裁剪
+                      </button>
+                      <button 
+                        onClick={(e) => { e.stopPropagation(); clearAll(); }} 
+                        className="w-8 h-8 rounded-full bg-black/60 backdrop-blur flex items-center justify-center hover:bg-black/80 transition-colors border border-white/10 shadow-sm"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  )}
+
+                  <div {...getRootProps()} className={`group/upload cursor-pointer transition-all rounded-t-2xl ${isDragActive ? 'bg-[#f9cf00]/5' : 'hover:bg-white/[0.02]'}`}>
                   <input {...getInputProps()} />
-                  <div className="py-16 px-6">
+                  <div className="py-10 px-4 md:py-16 md:px-6">
                     {loadingInitial ? (
                       <div className="flex flex-col items-center justify-center gap-3 py-16 text-white/60">
                         <div className="w-8 h-8 border-2 border-white/20 border-t-[#f9cf00] rounded-full animate-spin" />
@@ -297,7 +401,7 @@ export default function ImageUpscalePage() {
                           alt="预览"
                           className={`max-h-96 mx-auto rounded-xl transition-all ${error ? 'opacity-40' : ''}`}
                         />
-                        <button onClick={(e) => { e.stopPropagation(); clearAll(); }} className="absolute top-2 right-2 w-8 h-8 rounded-full bg-black/60 backdrop-blur flex items-center justify-center hover:bg-black/80 transition-colors z-10"><X className="w-4 h-4" /></button>
+                        
                         {error && (
                           <button
                             onClick={(e) => { e.stopPropagation(); handleUpscale(e); }}
@@ -327,11 +431,11 @@ export default function ImageUpscalePage() {
                 </div>
                 <div className="border-t border-dashed border-white/15" />
                 <div className="p-4 rounded-b-2xl">
-                  <div className="flex items-center justify-between gap-4 flex-wrap">
+                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <ModeSelector value={mode} onChange={setMode} />
-                    <div className="flex items-center gap-4 ml-auto">
-                      {file && <span className="text-xs text-[#f2f2f2]/50 truncate max-w-[240px]">{file.name} · {(file.size / 1024).toFixed(1)} KB</span>}
-                      <button onClick={handleUpscale} disabled={loading || !file || !!error} className="btn-primary">
+                    <div className="flex flex-col md:flex-row items-stretch md:items-center gap-3 md:ml-auto w-full md:w-auto">
+                      {file && <span className="text-xs text-[#f2f2f2]/50 truncate max-w-full md:max-w-[240px]">{file.name} · {(file.size / 1024).toFixed(1)} KB</span>}
+                      <button onClick={handleUpscale} disabled={loading || !file || !!error} className="btn-primary w-full md:w-auto justify-center">
                         {loading ? <><Loader2 className="w-4 h-4 animate-spin" /> 超分中</> : <>开始超分 <ArrowRight className="w-4 h-4" /></>}
                       </button>
                     </div>
@@ -357,7 +461,14 @@ export default function ImageUpscalePage() {
                   </div>
                   <div className="flex items-center gap-3">
                     
-                    <button onClick={clearAll} className="text-sm text-[#f2f2f2]/50 hover:text-[#f2f2f2] transition-colors flex items-center gap-1.5">
+                    <button 
+  onClick={(e) => { e.stopPropagation(); setResult(null); if (!statsOpen) setStatsOpen(true); }} 
+  disabled={loading} 
+  className="text-sm text-[#f9cf00]/80 hover:text-[#f9cf00] transition-colors flex items-center gap-1.5 font-medium mr-2"
+>
+  {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />} 重新超分
+</button>
+<button onClick={clearAll} className="text-sm text-[#f2f2f2]/50 hover:text-[#f2f2f2] transition-colors flex items-center gap-1.5">
                       <RefreshCw className="w-3.5 h-3.5" /> 处理新图片
                     </button>
                   </div>
@@ -375,7 +486,7 @@ export default function ImageUpscalePage() {
                   <div className="flex flex-col">
                     <p className="text-sm text-[#f2f2f2]/50 mb-3">超分后</p>
                     <div className="relative rounded-xl overflow-hidden border border-white/10 bg-white/5 cursor-zoom-in group" style={{ aspectRatio: '16 / 9' }} onClick={() => openViewer(assetUrl(result.resultUrl)!, assetUrl(result.resultUrl)!)}>
-                      <img src={assetUrl(result.resultUrl)} alt="超分后" decoding="async" className="absolute inset-0 w-full h-full object-contain p-2 pointer-events-none select-none" />
+                      <img src={assetUrl(result.resultUrl)}  alt="超分后" decoding="async" className="absolute inset-0 w-full h-full object-contain p-2 pointer-events-none select-none"  onLoad={() => genProgress.close()} />
                       <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100"><ZoomIn className="w-6 h-6" /></div>
                     </div>
                   </div>
@@ -417,7 +528,7 @@ export default function ImageUpscalePage() {
                 </div>
 
                 {statsOpen && (
-                  <div className="w-full lg:w-[300px] shrink-0">
+                  <div className="w-full lg:w-[300px] shrink-0 lg:sticky lg:top-24">
                     <ResultStats
                     result={result}
                     variant="bitmap"
@@ -429,6 +540,7 @@ export default function ImageUpscalePage() {
             </div>
           )}
         </div>
+        <UpscaleFeatures />
       </main>
 
       {genProgress.visible && preview && (

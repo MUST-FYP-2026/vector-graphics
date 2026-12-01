@@ -13,6 +13,7 @@ public class PostFileResponse implements Serializable {
     private Long id;
     private String name;
     private String url;
+    private String thumbnailUrl;
     private String format;
     private Integer width;
     private Integer height;

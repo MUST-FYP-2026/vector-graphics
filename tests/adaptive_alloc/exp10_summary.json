@@ -1,0 +1,47 @@
+{
+  "set5": {
+    "n": 5,
+    "whole": 26.914,
+    "uniform": 27.064,
+    "adaptive": 28.122,
+    "delta_adaptive_whole": 1.208,
+    "delta_adaptive_uniform": 1.058,
+    "adaptive_wins": 1
+  },
+  "set14": {
+    "n": 14,
+    "whole": 22.342,
+    "uniform": 22.38,
+    "adaptive": 22.259,
+    "delta_adaptive_whole": -0.084,
+    "delta_adaptive_uniform": -0.121,
+    "adaptive_wins": 3
+  },
+  "bsd100": {
+    "n": 20,
+    "whole": 27.29,
+    "uniform": 26.24,
+    "adaptive": 26.003,
+    "delta_adaptive_whole": -1.287,
+    "delta_adaptive_uniform": -0.237,
+    "adaptive_wins": 2
+  },
+  "platform": {
+    "n": 10,
+    "whole": 25.05,
+    "uniform": 24.846,
+    "adaptive": 24.882,
+    "delta_adaptive_whole": -0.168,
+    "delta_adaptive_uniform": 0.036,
+    "adaptive_wins": 3
+  },
+  "ALL": {
+    "n": 49,
+    "whole": 25.381,
+    "uniform": 24.937,
+    "adaptive": 24.921,
+    "delta_adaptive_whole": -0.46,
+    "delta_adaptive_uniform": -0.016,
+    "adaptive_wins": 9
+  }
+}

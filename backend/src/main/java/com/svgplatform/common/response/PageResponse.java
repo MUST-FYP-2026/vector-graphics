@@ -5,6 +5,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.io.Serializable;
+import java.util.ArrayList;
 import java.util.List;
 
 @Data
@@ -18,6 +19,6 @@ public class PageResponse<T> implements Serializable {
     private int size;
 
     public static <T> PageResponse<T> of(List<T> items, long total, int page, int size) {
-        return new PageResponse<>(items, total, page, size);
+        return new PageResponse<>(items == null ? new ArrayList<>() : new ArrayList<>(items), total, page, size);
     }
 }

@@ -6,7 +6,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useAuthStore } from '@/stores/auth-store';
 import { useBackgroundStore } from '@/stores/background-store';
 import { assetUrl } from '@/lib/api/client';
-import { Sparkles, User, LogOut, ChevronDown, Search, Star, Palette, Shield } from 'lucide-react';
+import { NotificationMenu } from './notification-menu';
+import { Sparkles, User, LogOut, ChevronDown, Search, Star, Palette, Shield, Bell, Menu, X } from 'lucide-react';
 
 type NavChild = { href: string; label: string; desc: string };
 type NavItem = { href: string; label: string; children?: NavChild[] };
@@ -31,6 +32,10 @@ const NAV_ITEMS: NavItem[] = [
   { href: '/tools/image-upscale', label: 'AI 放大' },
   { href: '/tools/svg-editor', label: 'SVG 编辑' },
   { href: '/tools/svg-canvas', label: 'SVG 画板' },
+  { href: '/tools/scene-composer', label: '场景合成' },
+  { href: '/tools/svg-animator', label: 'SVG 动效' },
+  { href: '/tools/word-as-image', label: '语义排版' },
+  { href: '/developer', label: '开放平台' },
   { href: '/community', label: '社区' },
   { href: '/my/files', label: '我的文件' },
 ];
@@ -38,6 +43,7 @@ const NAV_ITEMS: NavItem[] = [
 export function Header() {
   const router = useRouter();
   const pathname = usePathname();
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const { user, logout, hydrated } = useAuthStore();
   const [menuOpen, setMenuOpen] = useState(false);
   const openBgDrawer = useBackgroundStore((s) => s.openDrawer);
@@ -77,7 +83,7 @@ export function Header() {
             <span className="hidden sm:inline">Vector Graphics</span>
           </Link>
 
-          <nav className="flex items-center gap-1">
+          <nav className="hidden md:flex items-center gap-1">
             {NAV_ITEMS.map((item) => {
               const active = isActive(item.href);
               const hasChildren = item.children && item.children.length > 0;
@@ -125,6 +131,14 @@ export function Header() {
 
         {/* 右侧：搜索图标 + 用户区 */}
         <div className="flex items-center gap-3 text-sm">
+          {/* 移动端菜单按钮 */}
+          <button 
+            className="md:hidden p-2 rounded-lg text-white/70 hover:text-white hover:bg-white/5 transition-colors"
+            onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+          >
+            {isMobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+          </button>
+
           <Link
             href="/community/search"
             className="p-2 rounded-lg text-white/70 hover:text-white hover:bg-white/5 transition-colors"
@@ -132,6 +146,8 @@ export function Header() {
           >
             <Search className="w-4 h-4" />
           </Link>
+
+          {hydrated && user && <NotificationMenu />}
 
           {hydrated && user ? (
             <div className="relative" ref={menuRef}>
@@ -178,6 +194,15 @@ export function Header() {
                       个人主页
                     </Link>
 
+                    <Link
+                      href="/my/notifications"
+                      onClick={() => setMenuOpen(false)}
+                      className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-white/80 hover:bg-white/5 hover:text-white transition-colors"
+                    >
+                      <Bell className="w-4 h-4" />
+                      消息通知
+                    </Link>
+
                     {user.role === 'admin' && (
                       <Link
                         href="/admin"
@@ -222,6 +247,22 @@ export function Header() {
           ) : null}
         </div>
       </div>
+
+      {/* 移动端下拉菜单 */}
+      {isMobileMenuOpen && (
+        <div className="md:hidden absolute top-16 left-0 w-full bg-[#15161a] border-b border-white/10 shadow-2xl flex flex-col p-4 gap-2 z-50">
+          <Link href="/tools/image-to-svg" onClick={() => setIsMobileMenuOpen(false)} className="px-4 py-3 rounded-lg hover:bg-white/5 text-sm text-white">图片转 SVG</Link>
+          <Link href="/tools/image-upscale" onClick={() => setIsMobileMenuOpen(false)} className="px-4 py-3 rounded-lg hover:bg-white/5 text-sm text-white">AI 放大</Link>
+          <Link href="/tools/svg-editor" onClick={() => setIsMobileMenuOpen(false)} className="px-4 py-3 rounded-lg hover:bg-white/5 text-sm text-white">SVG 编辑</Link>
+          <Link href="/tools/svg-canvas" onClick={() => setIsMobileMenuOpen(false)} className="px-4 py-3 rounded-lg hover:bg-white/5 text-sm text-white">SVG 画板</Link>
+          <Link href="/tools/scene-composer" onClick={() => setIsMobileMenuOpen(false)} className="px-4 py-3 rounded-lg hover:bg-white/5 text-sm text-white">场景合成</Link>
+          <Link href="/tools/svg-animator" onClick={() => setIsMobileMenuOpen(false)} className="px-4 py-3 rounded-lg hover:bg-white/5 text-sm text-white">SVG 动效</Link>
+          <Link href="/tools/word-as-image" onClick={() => setIsMobileMenuOpen(false)} className="px-4 py-3 rounded-lg hover:bg-white/5 text-sm text-white">语义排版</Link>
+          <Link href="/community" onClick={() => setIsMobileMenuOpen(false)} className="px-4 py-3 rounded-lg hover:bg-white/5 text-sm text-white">社区</Link>
+          <Link href="/my/files" onClick={() => setIsMobileMenuOpen(false)} className="px-4 py-3 rounded-lg hover:bg-white/5 text-sm text-white">我的文件</Link>
+        </div>
+      )}
     </header>
+
   );
 }

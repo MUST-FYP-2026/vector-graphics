@@ -26,7 +26,7 @@ public class ConversionController {
 
     private final ConversionService conversionService;
 
-    @RateLimit(dimension = RateLimit.Dimension.USER, key = "convert", limit = 1000, windowSeconds = 60)
+    @RateLimit(dimension = RateLimit.Dimension.USER, key = "convert", limit = 100, windowSeconds = 60)
     @PostMapping("/convert")
     public ApiResponse<ConvertResponse> convert(
             @RequestParam("file") MultipartFile file,
@@ -60,7 +60,7 @@ public class ConversionController {
         return ApiResponse.success(data);
     }
 
-    @RateLimit(dimension = RateLimit.Dimension.USER, key = "upscale", limit = 20, windowSeconds = 60)
+    @RateLimit(dimension = RateLimit.Dimension.USER, key = "upscale", limit = 100, windowSeconds = 60)
     @PostMapping("/upscale")
     public ApiResponse<UpscaleResponse> upscale(
             @RequestParam("file") MultipartFile file,

@@ -22,4 +22,10 @@ public class UserStatsResponse implements Serializable {
 
     /** 评论数 */
     private Long commentCount;
+
+    /** 关注数 */
+    private Long followingCount;
+
+    /** 粉丝数 */
+    private Long followerCount;
 }

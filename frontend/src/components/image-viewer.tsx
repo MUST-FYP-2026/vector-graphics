@@ -310,7 +310,15 @@ export function ImageViewer({ src, alt, downloadUrl, downloadFilename, onClose }
     const onWheel = (e: WheelEvent) => {
       if (!initDoneRef.current) return;
       e.preventDefault();
-      const delta = e.deltaY > 0 ? -0.15 : 0.15;
+      
+      // 判断是触控板还是鼠标滚轮
+      // 鼠标滚轮的 deltaY 通常比较大（通常超过 50），触控板通常很小
+      const isTrackpad = Math.abs(e.deltaY) < 50;
+      
+      // 动态调整步长：触控板非常小，鼠标适中
+      const step = isTrackpad ? 0.04 : 0.12;
+      const delta = e.deltaY > 0 ? -step : step;
+      
       zoomBy(delta);
     };
     c.addEventListener('wheel', onWheel, { passive: false });

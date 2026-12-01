@@ -28,6 +28,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
@@ -91,30 +92,70 @@ public class StatsService {
         List<DailyCount> postsTrend = new ArrayList<>();
         List<DailyCount> usersTrend = new ArrayList<>();
         List<DailyCount> conversionsTrend = new ArrayList<>();
+        List<DailyCount> convertTrend = new ArrayList<>();
+        List<DailyCount> upscaleTrend = new ArrayList<>();
+        List<DailyCount> canvasPngTrend = new ArrayList<>();
+
         for (int i = 6; i >= 0; i--) {
             LocalDate d = LocalDate.now().minusDays(i);
             LocalDateTime start = d.atStartOfDay();
             LocalDateTime end = d.plusDays(1).atStartOfDay();
-
-            postsTrend.add(new DailyCount(d.format(fmt),
+            
+            // 原有逻辑（用户、作品、总转换）
+            postsTrend.add(new DailyCount(d.format(fmt), 
                     postMapper.selectCount(new LambdaQueryWrapper<Post>()
-                            .eq(Post::getStatus, "normal")
-                            .ge(Post::getCreatedAt, start)
-                            .lt(Post::getCreatedAt, end))));
-            List<LoginLog> dayLogs = loginLogMapper.selectList(
-                    new LambdaQueryWrapper<LoginLog>()
-                            .ge(LoginLog::getLoginAt, start)
-                            .lt(LoginLog::getLoginAt, end));
-            long distinctLogin = dayLogs.stream().map(LoginLog::getUserId).distinct().count();
-            usersTrend.add(new DailyCount(d.format(fmt), distinctLogin));
+                            .eq(Post::getStatus, "normal").ge(Post::getCreatedAt, start).lt(Post::getCreatedAt, end))));
+            usersTrend.add(new DailyCount(d.format(fmt),
+                    loginLogMapper.selectCount(new LambdaQueryWrapper<LoginLog>()
+                            .ge(LoginLog::getLoginAt, start).lt(LoginLog::getLoginAt, end))));
             conversionsTrend.add(new DailyCount(d.format(fmt),
+                    conversionMapper.selectCount(new LambdaQueryWrapper<Conversion>().ge(Conversion::getCreatedAt, start).lt(Conversion::getCreatedAt, end))));
+            
+            // 新增分类统计
+            convertTrend.add(new DailyCount(d.format(fmt),
                     conversionMapper.selectCount(new LambdaQueryWrapper<Conversion>()
-                            .ge(Conversion::getCreatedAt, start)
-                            .lt(Conversion::getCreatedAt, end))));
+                            .eq(Conversion::getTargetFormat, "SVG").ge(Conversion::getCreatedAt, start).lt(Conversion::getCreatedAt, end))));
+            upscaleTrend.add(new DailyCount(d.format(fmt),
+                    conversionMapper.selectCount(new LambdaQueryWrapper<Conversion>()
+                            .eq(Conversion::getTargetFormat, "UPSCALED").ge(Conversion::getCreatedAt, start).lt(Conversion::getCreatedAt, end))));
+            
+            // 新增：SVG转PNG（从 files 表查 source = 'canvas'）
+            canvasPngTrend.add(new DailyCount(d.format(fmt),
+                    fileMapper.selectCount(new LambdaQueryWrapper<FileEntity>()
+                            .eq(FileEntity::getSource, "canvas").ge(FileEntity::getCreatedAt, start).lt(FileEntity::getCreatedAt, end))));
         }
         r.setLast7Days(postsTrend);
         r.setLast7DaysUsers(usersTrend);
         r.setLast7DaysConversions(conversionsTrend);
+        r.setLast7DaysConvert(convertTrend);
+        r.setLast7DaysUpscale(upscaleTrend);
+        r.setLast7DaysCanvasPng(canvasPngTrend);
+
+        // 统计近 6 个月
+        List<DailyCount> monthsConvertTrend = new ArrayList<>();
+        List<DailyCount> monthsUpscaleTrend = new ArrayList<>();
+        List<DailyCount> monthsCanvasPngTrend = new ArrayList<>();
+        DateTimeFormatter monthFmt = DateTimeFormatter.ofPattern("yyyy-MM");
+        for (int i = 5; i >= 0; i--) {
+            YearMonth ym = YearMonth.now().minusMonths(i);
+            LocalDateTime start = ym.atDay(1).atStartOfDay();
+            LocalDateTime end = ym.plusMonths(1).atDay(1).atStartOfDay();
+            
+            monthsConvertTrend.add(new DailyCount(ym.format(monthFmt),
+                    conversionMapper.selectCount(new LambdaQueryWrapper<Conversion>()
+                            .eq(Conversion::getTargetFormat, "SVG").ge(Conversion::getCreatedAt, start).lt(Conversion::getCreatedAt, end))));
+            monthsUpscaleTrend.add(new DailyCount(ym.format(monthFmt),
+                    conversionMapper.selectCount(new LambdaQueryWrapper<Conversion>()
+                            .eq(Conversion::getTargetFormat, "UPSCALED").ge(Conversion::getCreatedAt, start).lt(Conversion::getCreatedAt, end))));
+            
+            monthsCanvasPngTrend.add(new DailyCount(ym.format(monthFmt),
+                    fileMapper.selectCount(new LambdaQueryWrapper<FileEntity>()
+                            .eq(FileEntity::getSource, "canvas").ge(FileEntity::getCreatedAt, start).lt(FileEntity::getCreatedAt, end))));
+        }
+        r.setLastMonthsConvert(monthsConvertTrend);
+        r.setLastMonthsUpscale(monthsUpscaleTrend);
+        r.setLastMonthsCanvasPng(monthsCanvasPngTrend);
+
 
         Map<String, Long> dist = new HashMap<>();
         dist.put("convert", fileMapper.selectCount(

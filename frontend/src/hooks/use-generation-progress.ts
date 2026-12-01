@@ -32,6 +32,7 @@ export interface UseGenerationProgressResult {
   close: () => void;
   /** 单独清 timer（一般不用） */
   clearTimer: () => void;
+  setExternalProgress: (percent: number) => void;
 }
 
 /**
@@ -122,5 +123,5 @@ export function useGenerationProgress(
 
   useEffect(() => () => clearTimer(), [clearTimer]);
 
-  return { progress, visible, start, complete, close, clearTimer };
+  return { progress, visible, start, complete, close, clearTimer, setExternalProgress: (percent: number) => setProgress((p) => Math.max(p, percent)) };
 }

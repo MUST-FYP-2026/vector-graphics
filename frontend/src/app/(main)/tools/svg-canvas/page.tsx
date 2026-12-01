@@ -7,17 +7,20 @@
  * 与「SVG 编辑器」区分：编辑器针对已有文件改形状，画板针对从零创建。
  */
 
-import { useRef, useState, useCallback, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRef, useState, useCallback, useEffect, Suspense } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Header } from '@/components/layout/header';
+import { useAuthStore } from '@/stores/auth-store';
 import {
   DrawCanvas,
   CANVAS_W,
   CANVAS_H,
   type DrawTool,
+  type AlignType,
   type DrawCanvasHandle,
   type NewShape,
 } from '@/components/svg-canvas/draw-canvas';
+import { SvgCodeDrawer } from '@/components/svg-code-drawer';
 import { saveSvg, getMyFiles } from '@/lib/api/files';
 import { assetUrl } from '@/lib/api/client';
 import type { FileItem } from '@/types/api';
@@ -52,13 +55,27 @@ import {
   Upload,
   FileImage,
   FolderOpen,
+  Share2,
+  Sparkles,
+  GitFork,
+  Code2,
+  AlignStartVertical,
+  AlignCenterVertical,
+  AlignEndVertical,
+  AlignStartHorizontal,
+  AlignCenterHorizontal,
+  AlignEndHorizontal,
+  AlignHorizontalSpaceAround,
+  AlignVerticalSpaceAround,
 } from 'lucide-react';
 
+const CANVAS_DRAFT_KEY = 'vg_canvas_draft_v1';
 const EMPTY_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + CANVAS_W + ' ' + CANVAS_H + '" width="' + CANVAS_W + '" height="' + CANVAS_H + '"></svg>';
 
 const MAIN_TOOLS: { key: DrawTool; label: string; icon: typeof MousePointer2 }[] = [
   { key: 'select', label: '选择', icon: MousePointer2 },
   { key: 'pencil', label: '画笔', icon: Pencil },
+  { key: 'text', label: '文字', icon: Type },
 ];
 
 const SHAPE_TOOLS: { key: DrawTool; label: string; icon: typeof MousePointer2 }[] = [
@@ -71,7 +88,30 @@ const SHAPE_TOOLS: { key: DrawTool; label: string; icon: typeof MousePointer2 }[
 const MAX_HISTORY = 50;
 
 export default function SvgCanvasPage() {
+  return (
+    <Suspense
+      fallback={
+        <>
+          <Header />
+          <main className="min-h-screen flex items-center justify-center text-white/50">
+            <Loader2 className="w-6 h-6 animate-spin text-[#f9cf00]" />
+          </main>
+        </>
+      }
+    >
+      <SvgCanvasContent />
+    </Suspense>
+  );
+}
+
+function SvgCanvasContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const forkPostIdParam = searchParams.get('forkPostId');
+  const fileUrlParam = searchParams.get('fileUrl');
+  const postTitleParam = searchParams.get('postTitle');
+  const [forkInfo, setForkInfo] = useState<{ postId: string; title: string } | null>(null);
+
   const canvasRef = useRef<DrawCanvasHandle>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const importMenuRef = useRef<HTMLDivElement>(null);
@@ -85,14 +125,33 @@ export default function SvgCanvasPage() {
   const [history, setHistory] = useState<string[]>([EMPTY_SVG]);
   const [histIdx, setHistIdx] = useState(0);
   const [saving, setSaving] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const token = useAuthStore((s) => s.token);
   /** 图层列表（由 DrawCanvas 推送） */
   const [layers, setLayers] = useState<{ id: number; tag: string; label: string; visible: boolean }[]>([]);
   const [selectedLayerId, setSelectedLayerId] = useState<number | null>(null);
   /** 真图层列表（由 DrawCanvas.getLayers 提供） */
   const [drawLayers, setDrawLayers] = useState<{ id: number; name: string; count: number; visible: boolean; current: boolean }[]>([]);
   /** 选中元素的当前样式 */
-  const [selectedStyle, setSelectedStyle] = useState<{ fill: string; stroke: string; strokeWidth: number; fillOpacity: number; strokeOpacity: number; strokeDasharray: string } | null>(null);
-  /** 右侧浮动面板显示开关 */
+  const [selectedStyle, setSelectedStyle] = useState<{
+    tag?: string;
+    fill: string;
+    stroke: string;
+    strokeWidth: number;
+    fillOpacity: number;
+    strokeOpacity: number;
+    strokeDasharray: string;
+    text?: string;
+    fontSize?: number;
+    fontWeight?: string;
+    fontFamily?: string;
+    fontStyle?: string;
+    letterSpacing?: number;
+    stackIndex?: number;
+    stackTotal?: number;
+  } | null>(null);
+  const [selectedCount, setSelectedCount] = useState(0);
+  const [codeDrawerOpen, setCodeDrawerOpen] = useState(false);
   /** 右侧面板开关 */
   const [sidePanelOpen, setSidePanelOpen] = useState(false);
   /** 图形下拉菜单开关 */
@@ -101,11 +160,77 @@ export default function SvgCanvasPage() {
   const [layersCollapsed, setLayersCollapsed] = useState(false);
   const [styleCollapsed, setStyleCollapsed] = useState(false);
   const [msg, setMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [draftInfo, setDraftInfo] = useState<{ updatedAt: number; svg: string } | null>(null);
+
+  // 页面挂载时检测是否有未保存草稿
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(CANVAS_DRAFT_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed?.svg && parsed.svg !== EMPTY_SVG && typeof parsed.svg === 'string') {
+          setDraftInfo({ updatedAt: parsed.updatedAt || Date.now(), svg: parsed.svg });
+        }
+      }
+    } catch {}
+  }, []);
+
+  // 二次创作来源检测与加载
+  useEffect(() => {
+    if (forkPostIdParam && fileUrlParam) {
+      setForkInfo({ postId: forkPostIdParam, title: postTitleParam || '原作品' });
+      fetch(assetUrl(fileUrlParam))
+        .then((res) => res.text())
+        .then((text) => {
+          if (text.includes('<svg')) {
+            setSvgContent(text);
+            setHistory([EMPTY_SVG, text]);
+            setHistIdx(1);
+            setCanvasKey((k) => k + 1);
+            setMsg({ type: 'ok', text: `已成功载入作品《${postTitleParam || '作品'}》进行二次创作` });
+          }
+        })
+        .catch(() => {
+          setMsg({ type: 'err', text: '加载原作品 SVG 失败' });
+        });
+    }
+  }, [forkPostIdParam, fileUrlParam, postTitleParam]);
+
+  // 绘制内容变更时，防抖自动保存至 localStorage
+  useEffect(() => {
+    if (!svgContent || svgContent === EMPTY_SVG) return;
+    const timer = setTimeout(() => {
+      try {
+        localStorage.setItem(
+          CANVAS_DRAFT_KEY,
+          JSON.stringify({ svg: svgContent, updatedAt: Date.now() })
+        );
+      } catch {}
+    }, 1200);
+    return () => clearTimeout(timer);
+  }, [svgContent]);
+
+  const restoreDraft = () => {
+    if (!draftInfo) return;
+    setSvgContent(draftInfo.svg);
+    setHistory([EMPTY_SVG, draftInfo.svg]);
+    setHistIdx(1);
+    setCanvasKey((k) => k + 1);
+    setDraftInfo(null);
+    setMsg({ type: 'ok', text: '已恢复上次未保存的草稿' });
+  };
+
+  const discardDraft = () => {
+    try {
+      localStorage.removeItem(CANVAS_DRAFT_KEY);
+    } catch {}
+    setDraftInfo(null);
+  };
 
   const canUndo = histIdx > 0;
   const canRedo = histIdx < history.length - 1;
 
-  const handleShapeAdded = useCallback((_shape: NewShape) => {
+  const handleShapeAdded = useCallback((shape: NewShape) => {
     setTimeout(() => {
       const svg = canvasRef.current?.getSvg();
       if (!svg) return;
@@ -116,6 +241,14 @@ export default function SvgCanvasPage() {
         setHistIdx(final.length - 1);
         return final;
       });
+      if (shape.tag === 'text') {
+        setTool('select');
+        setSidePanelOpen(true);
+        setStyleCollapsed(false);
+        const s = canvasRef.current?.getSelectedStyle();
+        setSelectedStyle(s || null);
+        setSelectedCount(canvasRef.current?.getSelectedCount() || 1);
+      }
     }, 0);
     refreshDrawLayers();
   }, [histIdx]);
@@ -147,7 +280,16 @@ export default function SvgCanvasPage() {
     setTimeout(() => {
       const s = canvasRef.current?.getSelectedStyle();
       setSelectedStyle(s || null);
+      setSelectedCount(canvasRef.current?.getSelectedCount() || 0);
+      if (s?.tag === 'text') {
+        setSidePanelOpen(true);
+        setStyleCollapsed(false);
+      }
     }, 0);
+  };
+
+  const handleAlign = (type: AlignType) => {
+    canvasRef.current?.alignSelected(type);
   };
 
   const applyHistory = (idx: number) => {
@@ -171,6 +313,10 @@ export default function SvgCanvasPage() {
   };
 
   const clearCanvas = () => {
+    try {
+      localStorage.removeItem(CANVAS_DRAFT_KEY);
+    } catch {}
+    setDraftInfo(null);
     setSvgContent(EMPTY_SVG);
     setHistory([EMPTY_SVG]);
     setHistIdx(0);
@@ -252,12 +398,49 @@ export default function SvgCanvasPage() {
     try {
       const name = 'canvas-' + new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-');
       const result = await saveSvg(name, svg);
+      try {
+        localStorage.removeItem(CANVAS_DRAFT_KEY);
+      } catch {}
+      setDraftInfo(null);
       setMsg({ type: 'ok', text: '已保存：' + result.name });
       setTimeout(() => router.push('/my/files'), 1200);
     } catch (e) {
       setMsg({ type: 'err', text: e instanceof Error ? e.message : '保存失败' });
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handlePublish = async () => {
+    if (!token) {
+      setMsg({ type: 'err', text: '请先登录后再发布作品' });
+      setTimeout(() => router.push('/login?redirect=' + encodeURIComponent('/tools/svg-canvas')), 1200);
+      return;
+    }
+    const svg = canvasRef.current?.getSvg();
+    if (!svg || svg === EMPTY_SVG || svg.trim() === '') {
+      setMsg({ type: 'err', text: '画布为空，请先绘制内容' });
+      return;
+    }
+    setPublishing(true);
+    setMsg(null);
+    try {
+      const name = 'canvas-' + new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-');
+      const result = await saveSvg(name, svg);
+      try {
+        localStorage.removeItem(CANVAS_DRAFT_KEY);
+      } catch {}
+      setDraftInfo(null);
+      setMsg({ type: 'ok', text: '已保存至文件，正在跳转到社区发布...' });
+      setTimeout(() => {
+        const forkParams = forkInfo
+          ? `&forkPostId=${encodeURIComponent(forkInfo.postId)}&forkTitle=${encodeURIComponent(forkInfo.title)}`
+          : '';
+        router.push(`/community/publish?fileId=${result.id}&title=${encodeURIComponent(result.name)}${forkParams}`);
+      }, 500);
+    } catch (e) {
+      setMsg({ type: 'err', text: e instanceof Error ? e.message : '保存失败' });
+      setPublishing(false);
     }
   };
 
@@ -327,6 +510,49 @@ export default function SvgCanvasPage() {
             <h1 className="text-2xl font-bold text-white">SVG 画板</h1>
           </div>
         </div>
+
+        {draftInfo && (
+          <div className="flex items-center justify-between px-4 py-2.5 mb-3 rounded-xl bg-[#f9cf00]/10 border border-[#f9cf00]/30 text-xs text-white/90">
+            <div className="flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-[#f9cf00] shrink-0" />
+              <span>
+                检测到上次未保存的画板草稿（{new Date(draftInfo.updatedAt).toLocaleTimeString()}），是否恢复？
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={restoreDraft}
+                className="px-3 py-1 rounded-lg bg-[#f9cf00] text-black font-semibold hover:bg-[#f9cf00]/90 transition-colors shadow-sm"
+              >
+                恢复草稿
+              </button>
+              <button
+                onClick={discardDraft}
+                className="px-2.5 py-1 rounded-lg hover:bg-white/10 text-white/60 hover:text-white transition-colors"
+              >
+                丢弃
+              </button>
+            </div>
+          </div>
+        )}
+
+        {forkInfo && (
+          <div className="flex items-center justify-between px-4 py-2.5 mb-3 rounded-xl bg-purple-500/10 border border-purple-500/30 text-xs text-purple-200">
+            <div className="flex items-center gap-2">
+              <GitFork className="w-4 h-4 text-purple-400 shrink-0" />
+              <span>
+                正在基于社区作品《<strong>{forkInfo.title}</strong>》进行二次创作。编辑完成后点击右上角发布作品将自动注明原作者出处并向其发送站内通知。
+              </span>
+            </div>
+            <button
+              onClick={() => setForkInfo(null)}
+              className="px-2.5 py-1 rounded-lg hover:bg-white/10 text-white/40 hover:text-white transition-colors"
+            >
+              取消关联
+            </button>
+          </div>
+        )}
+
         {/* 工具栏（合并工具 + 操作） */}
         <div className="glass-card px-3 py-2.5 mb-3 flex items-center gap-2 flex-wrap relative z-30">
           {MAIN_TOOLS.map(renderToolButton)}
@@ -443,11 +669,102 @@ export default function SvgCanvasPage() {
             <Trash2 className="w-3.5 h-3.5" />
           </button>
 
+          <span className="w-px h-6 bg-white/10 mx-1" />
+
+          {/* 对齐与分布工具栏（支持框选/Shift多选对齐，单选时相对画布对齐） */}
+          <div className="flex items-center gap-0.5 rounded-lg bg-white/[0.04] border border-white/10 px-1 py-0.5">
+            {selectedCount > 1 && (
+              <span className="px-1.5 text-[11px] font-medium text-[#38bdf8]">
+                已选 {selectedCount}
+              </span>
+            )}
+            <button
+              onClick={() => handleAlign('left')}
+              disabled={selectedCount === 0}
+              className="p-1.5 rounded text-white/70 hover:text-[#f9cf00] hover:bg-white/10 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+              title={selectedCount > 1 ? '左对齐（多选图形）' : '左对齐到画布边缘'}
+            >
+              <AlignStartVertical className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={() => handleAlign('center-h')}
+              disabled={selectedCount === 0}
+              className="p-1.5 rounded text-white/70 hover:text-[#f9cf00] hover:bg-white/10 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+              title={selectedCount > 1 ? '水平居中对齐（多选图形）' : '水平居中到画布'}
+            >
+              <AlignCenterVertical className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={() => handleAlign('right')}
+              disabled={selectedCount === 0}
+              className="p-1.5 rounded text-white/70 hover:text-[#f9cf00] hover:bg-white/10 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+              title={selectedCount > 1 ? '右对齐（多选图形）' : '右对齐到画布边缘'}
+            >
+              <AlignEndVertical className="w-3.5 h-3.5" />
+            </button>
+            <span className="w-px h-4 bg-white/10 mx-0.5" />
+            <button
+              onClick={() => handleAlign('top')}
+              disabled={selectedCount === 0}
+              className="p-1.5 rounded text-white/70 hover:text-[#f9cf00] hover:bg-white/10 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+              title={selectedCount > 1 ? '顶对齐（多选图形）' : '顶对齐到画布边缘'}
+            >
+              <AlignStartHorizontal className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={() => handleAlign('center-v')}
+              disabled={selectedCount === 0}
+              className="p-1.5 rounded text-white/70 hover:text-[#f9cf00] hover:bg-white/10 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+              title={selectedCount > 1 ? '垂直居中对齐（多选图形）' : '垂直居中到画布'}
+            >
+              <AlignCenterHorizontal className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={() => handleAlign('bottom')}
+              disabled={selectedCount === 0}
+              className="p-1.5 rounded text-white/70 hover:text-[#f9cf00] hover:bg-white/10 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+              title={selectedCount > 1 ? '底对齐（多选图形）' : '底对齐到画布边缘'}
+            >
+              <AlignEndHorizontal className="w-3.5 h-3.5" />
+            </button>
+            <span className="w-px h-4 bg-white/10 mx-0.5" />
+            <button
+              onClick={() => handleAlign('dist-h')}
+              disabled={selectedCount < 3}
+              className="p-1.5 rounded text-white/70 hover:text-[#f9cf00] hover:bg-white/10 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+              title="水平等距分布（需框选或 Shift 多选至少 3 个图形）"
+            >
+              <AlignHorizontalSpaceAround className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={() => handleAlign('dist-v')}
+              disabled={selectedCount < 3}
+              className="p-1.5 rounded text-white/70 hover:text-[#f9cf00] hover:bg-white/10 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+              title="垂直等距分布（需框选或 Shift 多选至少 3 个图形）"
+            >
+              <AlignVerticalSpaceAround className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
           <div className="flex-1" />
 
           <button
+            onClick={() => setCodeDrawerOpen((v) => !v)}
+            className={
+              'px-3 py-2 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 border ' +
+              (codeDrawerOpen
+                ? 'bg-[#f9cf00] text-black border-[#f9cf00]'
+                : 'bg-white/5 border-white/10 text-white/80 hover:bg-white/10')
+            }
+            title="实时查看与双向编辑 <svg> XML 源码"
+          >
+            <Code2 className="w-3.5 h-3.5" />
+            SVG 源码
+          </button>
+
+          <button
             onClick={handleSave}
-            disabled={saving}
+            disabled={saving || publishing}
             className="px-3 py-2 rounded-lg bg-[#f9cf00]/15 border border-[#f9cf00]/50 text-[#f9cf00] text-xs font-medium hover:bg-[#f9cf00]/25 disabled:opacity-50 transition-colors flex items-center gap-1.5"
           >
             {saving ? (
@@ -457,6 +774,23 @@ export default function SvgCanvasPage() {
             ) : (
               <>
                 <Save className="w-3.5 h-3.5" /> 保存
+              </>
+            )}
+          </button>
+
+          <button
+            onClick={handlePublish}
+            disabled={saving || publishing}
+            className="px-3 py-2 rounded-lg bg-[#f9cf00] text-black text-xs font-semibold hover:bg-[#f9cf00]/90 disabled:opacity-50 transition-colors flex items-center gap-1.5 shadow-sm"
+            title="保存并直接发布到社区广场"
+          >
+            {publishing ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin" /> 发布中...
+              </>
+            ) : (
+              <>
+                <Share2 className="w-3.5 h-3.5" /> 发布作品
               </>
             )}
           </button>
@@ -569,6 +903,160 @@ export default function SvgCanvasPage() {
                 </button>
                 {!styleCollapsed && (selectedStyle ? (
                   <div className="space-y-4">
+                    {/* ▼ 文字专属属性（当选中 <text> 元素时展示） */}
+                    {selectedStyle.tag === 'text' && (
+                      <div className="space-y-2.5 pb-3 border-b border-white/10">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-medium text-[#f9cf00] uppercase tracking-wide">
+                            文字内容与排版
+                          </span>
+                          <span className="text-[10px] text-white/40">双击画布文字也可编辑</span>
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-xs text-white/60">文本内容</label>
+                          <input
+                            type="text"
+                            value={selectedStyle.text ?? ''}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              canvasRef.current?.setSelectedTextProps({ text: val });
+                              setSelectedStyle({ ...selectedStyle, text: val });
+                            }}
+                            placeholder="输入文字内容..."
+                            className="w-full px-2.5 py-1.5 rounded-lg text-xs bg-white/5 border border-white/15 text-white focus:border-[#f9cf00] outline-none"
+                          />
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs text-white/60 w-12 shrink-0">字号</span>
+                          <input
+                            type="range"
+                            min="12"
+                            max="120"
+                            step="1"
+                            value={selectedStyle.fontSize ?? 28}
+                            onChange={(e) => {
+                              const fs = parseInt(e.target.value, 10);
+                              canvasRef.current?.setSelectedTextProps({ fontSize: fs });
+                              setSelectedStyle({ ...selectedStyle, fontSize: fs });
+                            }}
+                            className="flex-1 accent-[#f9cf00]"
+                          />
+                          <input
+                            type="number"
+                            min="8"
+                            max="240"
+                            value={selectedStyle.fontSize ?? 28}
+                            onChange={(e) => {
+                              const fs = parseInt(e.target.value, 10) || 28;
+                              canvasRef.current?.setSelectedTextProps({ fontSize: fs });
+                              setSelectedStyle({ ...selectedStyle, fontSize: fs });
+                            }}
+                            className="w-14 px-1.5 py-1 rounded text-xs bg-white/5 border border-white/15 text-white text-center font-mono"
+                          />
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs text-white/60 w-12 shrink-0">字重</span>
+                          <div className="grid grid-cols-4 gap-1 flex-1">
+                            {[
+                              { key: 'light', label: '细体' },
+                              { key: 'normal', label: '常规' },
+                              { key: 'medium', label: '中黑' },
+                              { key: 'bold', label: '特粗' },
+                            ].map((fw) => (
+                              <button
+                                key={fw.key}
+                                onClick={() => {
+                                  canvasRef.current?.setSelectedTextProps({ fontWeight: fw.key });
+                                  const refreshed = canvasRef.current?.getSelectedStyle();
+                                  setSelectedStyle(refreshed || { ...selectedStyle, fontWeight: fw.key });
+                                }}
+                                className={
+                                  'py-1 rounded text-xs border transition-colors ' +
+                                  ((selectedStyle.fontWeight || 'normal') === fw.key
+                                    ? 'bg-[#f9cf00]/20 border-[#f9cf00] text-[#f9cf00] font-semibold'
+                                    : 'bg-white/5 border-white/10 text-white/70 hover:bg-white/10')
+                                }
+                              >
+                                {fw.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs text-white/60 w-12 shrink-0">字体</span>
+                          <select
+                            value={
+                              selectedStyle.fontFamily ||
+                              "'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif"
+                            }
+                            onChange={(e) => {
+                              const ff = e.target.value;
+                              canvasRef.current?.setSelectedTextProps({ fontFamily: ff });
+                              setSelectedStyle({ ...selectedStyle, fontFamily: ff });
+                            }}
+                            className="flex-1 px-2 py-1.5 rounded text-xs bg-[#15161a] border border-white/15 text-white/90 outline-none"
+                          >
+                            <option value="'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif">
+                              现代黑体 (无衬线 PingFang)
+                            </option>
+                            <option value="'Songti SC', 'STSong', 'SimSun', Georgia, serif">
+                              经典宋体 (衬线体 Songti)
+                            </option>
+                            <option value="'VG-KaiTi', 'Kaiti SC', 'STKaiti', 'KaiTi', cursive">
+                              正宗楷体 (书法楷书 KaiTi)
+                            </option>
+                            <option value="'VG-Weibei', 'Weibei SC', serif">
+                              碑刻魏碑体 (苍劲书法 Weibei)
+                            </option>
+                            <option value="'VG-Wawa', 'Wawa SC', cursive">
+                              手写娃娃体 (趣味手写 Wawa)
+                            </option>
+                            <option value="'Hiragino Maru Gothic ProN', 'Yuanti SC', 'STYuanti', 'YouYuan', sans-serif">
+                              圆润圆体 (幼圆 Maru)
+                            </option>
+                            <option value="'SF Mono', 'Menlo', 'Monaco', 'Courier New', monospace">
+                              等宽代码体 (Monospace)
+                            </option>
+                          </select>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs text-white/60 w-12 shrink-0">字形</span>
+                          <button
+                            onClick={() => {
+                              const nextStyle = selectedStyle.fontStyle === 'italic' ? 'normal' : 'italic';
+                              canvasRef.current?.setSelectedTextProps({ fontStyle: nextStyle });
+                              setSelectedStyle({ ...selectedStyle, fontStyle: nextStyle });
+                            }}
+                            className={
+                              'px-2.5 py-1 rounded text-xs border transition-colors italic ' +
+                              (selectedStyle.fontStyle === 'italic'
+                                ? 'bg-[#f9cf00]/20 border-[#f9cf00] text-[#f9cf00] font-semibold'
+                                : 'bg-white/5 border-white/10 text-white/70 hover:bg-white/10')
+                            }
+                          >
+                            I 斜体
+                          </button>
+                          <span className="text-xs text-white/60 ml-1 shrink-0">字距</span>
+                          <input
+                            type="range"
+                            min="0"
+                            max="24"
+                            step="1"
+                            value={selectedStyle.letterSpacing ?? 0}
+                            onChange={(e) => {
+                              const ls = parseInt(e.target.value, 10) || 0;
+                              canvasRef.current?.setSelectedTextProps({ letterSpacing: ls });
+                              setSelectedStyle({ ...selectedStyle, letterSpacing: ls });
+                            }}
+                            className="flex-1 accent-[#f9cf00]"
+                          />
+                          <span className="text-xs text-white/70 w-7 text-right font-mono">
+                            {selectedStyle.letterSpacing ?? 0}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+
                     {/* ▼ 填充 */}
                     <div className="space-y-2">
                       <div className="text-[11px] font-medium text-white/60 uppercase tracking-wide">填充</div>
@@ -635,15 +1123,16 @@ export default function SvgCanvasPage() {
                               min="0"
                               max="100"
                               step="1"
-                              value={Math.round((selectedStyle.fillOpacity ?? 1) * 100)}
+                              value={Math.round((1 - (selectedStyle.fillOpacity ?? 1)) * 100)}
                               onChange={(e) => {
-                                const v = parseInt(e.target.value, 10) / 100;
+                                const trans = parseInt(e.target.value, 10);
+                                const v = Math.max(0, Math.min(1, (100 - trans) / 100));
                                 canvasRef.current?.setSelectedFillOpacity(v);
                                 setSelectedStyle({ ...selectedStyle, fillOpacity: v });
                               }}
                               className="flex-1 accent-[#f9cf00]"
                             />
-                            <span className="text-xs text-white/70 w-10 text-right shrink-0">{Math.round((selectedStyle.fillOpacity ?? 1) * 100)}%</span>
+                            <span className="text-xs text-white/70 w-10 text-right shrink-0">{Math.round((1 - (selectedStyle.fillOpacity ?? 1)) * 100)}%</span>
                           </div>
                         </>
                       )}
@@ -731,15 +1220,16 @@ export default function SvgCanvasPage() {
                               min="0"
                               max="100"
                               step="1"
-                              value={Math.round((selectedStyle.strokeOpacity ?? 1) * 100)}
+                              value={Math.round((1 - (selectedStyle.strokeOpacity ?? 1)) * 100)}
                               onChange={(e) => {
-                                const v = parseInt(e.target.value, 10) / 100;
+                                const trans = parseInt(e.target.value, 10);
+                                const v = Math.max(0, Math.min(1, (100 - trans) / 100));
                                 canvasRef.current?.setSelectedStrokeOpacity(v);
                                 setSelectedStyle({ ...selectedStyle, strokeOpacity: v });
                               }}
                               className="flex-1 accent-[#f9cf00]"
                             />
-                            <span className="text-xs text-white/70 w-10 text-right shrink-0">{Math.round((selectedStyle.strokeOpacity ?? 1) * 100)}%</span>
+                            <span className="text-xs text-white/70 w-10 text-right shrink-0">{Math.round((1 - (selectedStyle.strokeOpacity ?? 1)) * 100)}%</span>
                           </div>
                           <div className="flex items-center gap-2">
                             <span className="text-xs text-white/60 w-12 shrink-0">宽度</span>
@@ -762,21 +1252,51 @@ export default function SvgCanvasPage() {
                       )}
                     </div>
 
-                    {/* ▼ 层级 */}
+                    {/* ▼ 前后叠放次序（层级） */}
                     <div className="border-t border-white/10 pt-3">
-                      <div className="text-[11px] font-medium text-white/60 uppercase tracking-wide mb-2">层级</div>
-                      <div className="flex gap-1.5">
+                      <div className="flex items-center justify-between mb-1.5">
+                        <span className="text-[11px] font-medium text-white/60 uppercase tracking-wide">
+                          前后叠放次序
+                        </span>
+                        <span className="text-[11px] font-mono text-[#f9cf00]">
+                          第 {selectedStyle.stackIndex ?? 1} / {selectedStyle.stackTotal ?? 1} 层
+                        </span>
+                      </div>
+                      <p className="text-[10px] text-white/40 mb-2">
+                        当多个图形重叠且设置了填充色时，控制谁在上方遮挡谁（层数越大越靠前）
+                      </p>
+                      <div className="grid grid-cols-4 gap-1">
+                        <button
+                          onClick={() => canvasRef.current?.bringToFront()}
+                          disabled={(selectedStyle.stackIndex ?? 1) >= (selectedStyle.stackTotal ?? 1)}
+                          className="py-1 rounded text-xs bg-white/5 border border-white/10 text-white/70 hover:bg-white/10 disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center gap-0.5"
+                          title="移到最顶层（遮挡其它所有图形）"
+                        >
+                          <ChevronUp className="w-3 h-3" /> 置顶
+                        </button>
                         <button
                           onClick={() => canvasRef.current?.raiseSelected()}
-                          className="flex-1 py-1 rounded text-xs bg-white/5 border border-white/10 text-white/70 hover:bg-white/10 flex items-center justify-center gap-1"
+                          disabled={(selectedStyle.stackIndex ?? 1) >= (selectedStyle.stackTotal ?? 1)}
+                          className="py-1 rounded text-xs bg-white/5 border border-white/10 text-white/70 hover:bg-white/10 disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center gap-0.5"
+                          title="往前上移一层"
                         >
                           <ArrowUp className="w-3 h-3" /> 上移
                         </button>
                         <button
                           onClick={() => canvasRef.current?.lowerSelected()}
-                          className="flex-1 py-1 rounded text-xs bg-white/5 border border-white/10 text-white/70 hover:bg-white/10 flex items-center justify-center gap-1"
+                          disabled={(selectedStyle.stackIndex ?? 1) <= 1}
+                          className="py-1 rounded text-xs bg-white/5 border border-white/10 text-white/70 hover:bg-white/10 disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center gap-0.5"
+                          title="往后下移一层"
                         >
                           <ArrowDown className="w-3 h-3" /> 下移
+                        </button>
+                        <button
+                          onClick={() => canvasRef.current?.sendToBack()}
+                          disabled={(selectedStyle.stackIndex ?? 1) <= 1}
+                          className="py-1 rounded text-xs bg-white/5 border border-white/10 text-white/70 hover:bg-white/10 disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center gap-0.5"
+                          title="移到最底层（被其它图形遮挡）"
+                        >
+                          <ChevronDown className="w-3 h-3" /> 置底
                         </button>
                       </div>
                     </div>
@@ -790,6 +1310,26 @@ export default function SvgCanvasPage() {
         </div>
       </main>
 
+
+      <SvgCodeDrawer
+        open={codeDrawerOpen}
+        onClose={() => setCodeDrawerOpen(false)}
+        getSvgCode={() => canvasRef.current?.getSvg() || svgContent}
+        syncTrigger={history[histIdx]}
+        onApplySvgCode={(newSvg) => {
+          setSvgContent(newSvg);
+          canvasRef.current?.loadSvg(newSvg);
+          setHistory((h) => {
+            const trimmed = h.slice(0, histIdx + 1);
+            trimmed.push(newSvg);
+            const final = trimmed.length > MAX_HISTORY ? trimmed.slice(-MAX_HISTORY) : trimmed;
+            setHistIdx(final.length - 1);
+            return final;
+          });
+          refreshDrawLayers();
+        }}
+        title="SVG 画板源码实时查看与编辑"
+      />
 
       <input
         ref={fileInputRef}

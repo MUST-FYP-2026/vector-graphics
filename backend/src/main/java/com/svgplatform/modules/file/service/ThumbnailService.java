@@ -85,7 +85,7 @@ public class ThumbnailService {
             byte[] srcBytes = readFromStorage(srcUrl);
             if (srcBytes == null || srcBytes.length == 0) return;
             // 只跳过真正的极小文件（缩略图没意义）；其余一律生成
-            if (srcBytes.length < MIN_SIZE) {
+            if (!isSvg && srcBytes.length < MIN_SIZE) {
                 log.debug("源文件过小，跳过缩略图: fileId={}, srcSize={}", file.getId(), srcBytes.length);
                 return;
             }
@@ -137,7 +137,7 @@ public class ThumbnailService {
         try {
             byte[] srcBytes = readFromStorage(srcUrl);
             if (srcBytes == null || srcBytes.length == 0) return false;
-            if (srcBytes.length < MIN_SIZE) {
+            if (!isSvg && srcBytes.length < MIN_SIZE) {
                 log.debug("源文件过小，跳过缩略图: fileId={}, srcSize={}", file.getId(), srcBytes.length);
                 return false;
             }
@@ -312,7 +312,11 @@ public class ThumbnailService {
      */
     private byte[] renderSvgToPng(byte[] svgBytes) throws Exception {
         String svg = new String(svgBytes, StandardCharsets.UTF_8);
-        int[] dims = parseSvgSize(svg);
+        // 剥离 CSS3 @keyframes 动效样式块，避免 Batik CSS2 解析器报错
+        String staticSvg = svg.replaceAll("(?is)<style[^>]*id=[\"']vg-anim-style[\"'][^>]*>.*?</style>", "");
+        byte[] transcodeBytes = staticSvg.getBytes(StandardCharsets.UTF_8);
+
+        int[] dims = parseSvgSize(staticSvg);
         int srcW = dims[0];
         int srcH = dims[1];
 
@@ -331,7 +335,7 @@ public class ThumbnailService {
             transcoder.addTranscodingHint(PNGTranscoder.KEY_HEIGHT, (float) MAX_DIM);
         }
 
-        TranscoderInput input = new TranscoderInput(new ByteArrayInputStream(svgBytes));
+        TranscoderInput input = new TranscoderInput(new ByteArrayInputStream(transcodeBytes));
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         TranscoderOutput output = new TranscoderOutput(out);
 

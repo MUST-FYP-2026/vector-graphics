@@ -46,6 +46,7 @@ public class AdminPostService {
     private final CommentMapper commentMapper;
     private final TagMapper tagMapper;
     private final UserMapper userMapper;
+    private final AdminAuditLogService auditLogService;
 
     public PageResponse<PostResponse> list(String keyword, String status, int page, int size) {
         int p = Math.max(1, page);
@@ -96,6 +97,16 @@ public class AdminPostService {
         post.setStatus(newStatus);
         postMapper.updateById(post);
         log.info("管理员将作品 {} 状态改为 {}", postId, newStatus);
+
+        boolean isHide = "hidden".equals(newStatus);
+        auditLogService.record(
+                "POST",
+                isHide ? "POST_HIDE" : "POST_RESTORE",
+                "POST",
+                postId,
+                "作品《" + post.getTitle() + "》",
+                isHide ? "将作品状态设为隐藏（下架）" : "将作品状态恢复为正常公开"
+        );
     }
 
     /**
@@ -108,6 +119,7 @@ public class AdminPostService {
         if (post == null) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "作品不存在");
         }
+        String postTitle = post.getTitle();
 
         // 标签 usage_count -1
         List<PostTag> postTags = postTagMapper.selectList(
@@ -133,5 +145,14 @@ public class AdminPostService {
         // 删作品
         postMapper.deleteById(postId);
         log.info("管理员真删除作品 {}", postId);
+
+        auditLogService.record(
+                "POST",
+                "POST_DELETE",
+                "POST",
+                postId,
+                "作品《" + postTitle + "》",
+                "物理删除作品及其文件/标签关联，同步回收标签使用计数"
+        );
     }
 }

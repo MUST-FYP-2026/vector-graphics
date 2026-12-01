@@ -33,6 +33,8 @@ public class RatingService {
     private final RatingMapper ratingMapper;
     private final PostMapper postMapper;
     private final UserMapper userMapper;
+    private final com.svgplatform.modules.notification.service.NotificationService notificationService;
+    private final com.svgplatform.common.service.SensitiveWordService sensitiveWordService;
 
     /**
      * 提交或更新评分。
@@ -61,22 +63,49 @@ public class RatingService {
             recommend = "neutral";
         }
 
+        String cleanContent = req.getContent() != null
+                ? sensitiveWordService.validateAndClean(req.getContent().trim(), "评价内容")
+                : null;
+
+        Rating result;
         if (existing != null) {
             existing.setScore(req.getScore());
             existing.setRecommend(recommend);
-            existing.setContent(req.getContent());
+            existing.setContent(cleanContent);
             ratingMapper.updateById(existing);
-            return toResponse(existing, userMapper.selectById(userId), userId);
+            result = existing;
         } else {
             Rating r = new Rating();
             r.setPostId(postId);
             r.setUserId(userId);
             r.setScore(req.getScore());
             r.setRecommend(recommend);
-            r.setContent(req.getContent());
+            r.setContent(cleanContent);
             ratingMapper.insert(r);
-            return toResponse(r, userMapper.selectById(userId), userId);
+            result = r;
         }
+
+        // 发送通知给作品作者
+        String recommendLabel = switch (recommend != null ? recommend : "") {
+            case "recommend" -> "推荐";
+            case "not_recommend" -> "不推荐";
+            default -> "一般";
+        };
+        String commentSnippet = req.getContent() != null && !req.getContent().trim().isEmpty()
+                ? "：“" + (req.getContent().trim().length() > 60 ? req.getContent().trim().substring(0, 60) + "..." : req.getContent().trim()) + "”"
+                : "";
+        String notifContent = String.format("为你的作品《%s》评了 %d 分（%s）%s",
+                post.getTitle(), req.getScore(), recommendLabel, commentSnippet);
+        notificationService.sendNotification(
+                post.getUserId(),
+                userId,
+                "RATING",
+                "作品收到了新评价",
+                notifContent,
+                "POST",
+                postId);
+
+        return toResponse(result, userMapper.selectById(userId), userId);
     }
 
     /**

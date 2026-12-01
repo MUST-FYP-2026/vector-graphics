@@ -3,6 +3,12 @@
 /**
  * 一键启动所有服务
  * 自动检测启动完成并中文提示
+ *
+ * 用法：
+ *   node scripts/start-dev.js                    # dev 模式（前端热更新）
+ *   node scripts/start-dev.js --prod             # 生产模式（前端已构建，秒起）
+ *   node scripts/start-dev.js --prod --rebuild   # 生产模式，强制重新构建前端
+ *   node scripts/start-dev.js --prod --no-build  # 生产模式，强制跳过构建（谨慎使用）
  */
 
 const { spawn, execSync } = require('child_process');
@@ -13,6 +19,12 @@ const fs = require('fs');
 
 const isWindows = os.platform() === 'win32';
 const root = path.resolve(__dirname, '..');
+
+// 命令行参数
+const ARGS = new Set(process.argv.slice(2));
+const isProd   = ARGS.has('--prod');
+const forceBuild = ARGS.has('--rebuild');
+const skipBuild  = ARGS.has('--no-build');
 
 // 颜色
 const C = {
@@ -71,12 +83,18 @@ function printAllReady() {
   console.log(`${C.ok}║                                                        ║${C.reset}`);
   console.log(`${C.ok}╚════════════════════════════════════════════════════════╝${C.reset}`);
   console.log('');
+  console.log(`${C.system}运行模式：${C.ok}${isProd ? '生产模式（前端已构建，无热更新）' : '开发模式（前端热更新）'}${C.reset}`);
+  console.log('');
   console.log(`${C.system}访问地址：${C.reset}`);
   console.log(`  🌐 前端主页   ${C.ok}http://localhost:3000${C.reset}`);
   console.log(`  🔧 后端 API   ${C.ok}http://localhost:8080/swagger-ui.html${C.reset}`);
   console.log(`  🎨 图片转 SVG ${C.ok}http://localhost:8000/docs${C.reset}`);
   console.log(`  ✨ 图片超分   ${C.ok}http://localhost:8001/docs${C.reset}`);
   console.log('');
+  if (isProd) {
+    console.log(`${C.system}提示：改了前端代码后，用 ${C.ok}node scripts/start-dev.js --prod --rebuild${C.system} 重新构建${C.reset}`);
+    console.log('');
+  }
   console.log(`${C.system}按 Ctrl+C 关闭所有服务${C.reset}`);
   console.log('');
 }
@@ -109,16 +127,83 @@ function checkDir(p, label) {
   }
 }
 
-function checkDocker() {
+function findJavaHome() {
+  if (!isWindows) {
+    const candidates = [
+      '/Library/Java/JavaVirtualMachines/jdk-21.jdk/Contents/Home',
+      '/Library/Java/JavaVirtualMachines/jdk-23.jdk/Contents/Home',
+      '/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home',
+    ];
+    for (const c of candidates) {
+      if (fs.existsSync(c)) return c;
+    }
+  }
+  if (process.env.JAVA_HOME && fs.existsSync(process.env.JAVA_HOME)) {
+    return process.env.JAVA_HOME;
+  }
+  if (!isWindows) {
+    const fallback = '/opt/homebrew/opt/openjdk/libexec/openjdk.jdk/Contents/Home';
+    if (fs.existsSync(fallback)) return fallback;
+  }
+  return undefined;
+}
+
+function checkMiddlewareRunning() {
   try {
-    execSync('docker ps --filter name=vg-mysql --format "{{.Names}}"', {
+    if (!isWindows) {
+      const out = execSync('lsof -iTCP:3306 -sTCP:LISTEN -P -n', { stdio: 'pipe' }).toString();
+      if (out.includes('3306')) return true;
+    }
+    const out = execSync('docker ps --filter name=vg-mysql --format "{{.Names}}"', {
       stdio: 'pipe',
       shell: isWindows,
-    });
+    }).toString();
+    return out.includes('vg-mysql');
   } catch {
     return false;
   }
-  return true;
+}
+
+/**
+ * 判断是否需要重新 build
+ * 优先级：--no-build > --rebuild > 自动判断（.next 不存在则 build）
+ */
+function needRebuildFrontend() {
+  if (!isProd) return false;
+  if (skipBuild) return false;
+  if (forceBuild) return true;
+  const nextDir = path.join(root, 'frontend', '.next');
+  return !fs.existsSync(nextDir);
+}
+
+/**
+ * 执行前端生产构建（阻塞直到完成）
+ */
+function buildFrontend() {
+  return new Promise((resolve, reject) => {
+    console.log('');
+    log('system', '生产模式：开始构建前端（首次约 30 秒 ~ 2 分钟）...');
+    console.log('');
+    const child = spawn(
+      isWindows ? 'npm.cmd' : 'npm',
+      ['run', 'build'],
+      {
+        cwd: path.join(root, 'frontend'),
+        stdio: 'inherit',
+        shell: isWindows,
+      }
+    );
+    child.on('exit', (code) => {
+      if (code === 0) {
+        console.log('');
+        log('system', '✓ 前端构建完成');
+        resolve();
+      } else {
+        reject(new Error(`前端构建失败，退出码 ${code}`));
+      }
+    });
+    child.on('error', reject);
+  });
 }
 
 function startService({ name, cwd, command, args, extraEnv = {} }) {
@@ -135,7 +220,6 @@ function startService({ name, cwd, command, args, extraEnv = {} }) {
 
   function handleLine(line) {
     log(name, line);
-    // 检测启动完成标志
     if (!status[name] && marker && line.includes(marker)) {
       status[name] = true;
       printReady(name);
@@ -190,8 +274,8 @@ async function main() {
   checkDir(path.join(root, 'backend'), 'backend');
   checkDir(path.join(root, 'frontend'), 'frontend');
 
-  if (!checkDocker()) {
-    log('system', '⚠️  Docker 中间件未运行，尝试启动...');
+  if (!checkMiddlewareRunning()) {
+    log('system', '⚠️  中间件未运行，尝试启动 Docker...');
     try {
       execSync('docker compose up -d', { cwd: root, stdio: 'inherit', shell: isWindows });
       log('system', '等待 MySQL 就绪（10 秒）...');
@@ -200,11 +284,18 @@ async function main() {
       log('system', '⚠️  Docker 启动失败，请手动执行: docker compose up -d');
     }
   } else {
-    log('system', '✓ Docker 中间件已运行');
+    log('system', '✓ 中间件（MySQL / Redis / RabbitMQ）已就绪');
+  }
+
+  // 生产模式：先构建前端
+  if (needRebuildFrontend()) {
+    await buildFrontend();
+  } else if (isProd) {
+    log('system', '生产模式：复用已有构建产物（如需重新构建，加 --rebuild）');
   }
 
   console.log('');
-  log('system', '正在启动所有服务，首次启动可能需要 30-60 秒...');
+  log('system', `正在启动所有服务（${isProd ? '生产模式' : '开发模式'}），首次启动可能需要 30-60 秒...`);
   console.log('');
 
   startService({
@@ -214,13 +305,21 @@ async function main() {
     args: ['-m', 'uvicorn', 'app.main:app', '--reload', '--port', '8000'],
   });
 
-  startService({
-    name: 'esrgan',
-    cwd: path.join(root, 'esrgan-service'),
-    command: findVenvPython(path.join(root, 'esrgan-service')),
-    args: ['-m', 'uvicorn', 'app.main:app', '--reload', '--port', '8001'],
-  });
+  const esrganDir = path.join(root, 'esrgan-service');
+  const esrganPython = findVenvPython(esrganDir);
+  if (fs.existsSync(path.join(esrganDir, '.venv')) || fs.existsSync(path.join(esrganDir, 'venv'))) {
+    startService({
+      name: 'esrgan',
+      cwd: esrganDir,
+      command: esrganPython,
+      args: ['-m', 'uvicorn', 'app.main:app', '--reload', '--port', '8001'],
+    });
+  } else {
+    log('esrgan', '未检测到虚拟环境 (.venv)，跳过本地超分服务启动');
+    status.esrgan = true;
+  }
 
+  const javaHome = findJavaHome();
   startService({
     name: 'backend',
     cwd: path.join(root, 'backend'),
@@ -228,8 +327,11 @@ async function main() {
     args: ['spring-boot:run'],
     // 环境变量显式覆盖 RabbitMQ 配置（优先级 > yml）
     // 原因：macOS 下 localhost 可能解析到 IPv6 (::1)，连到错误的 broker
-    // 用 127.0.0.1 强制 IPv4；用户名/密码/vhost 也显式指定，避免读不到 yml
     extraEnv: {
+      ...(javaHome ? {
+        JAVA_HOME: javaHome,
+        PATH: `${path.join(javaHome, 'bin')}${path.delimiter}${process.env.PATH || ''}`,
+      } : {}),
       SPRING_RABBITMQ_HOST: '127.0.0.1',
       SPRING_RABBITMQ_PORT: '5672',
       SPRING_RABBITMQ_USERNAME: 'vg',
@@ -242,7 +344,7 @@ async function main() {
     name: 'frontend',
     cwd: path.join(root, 'frontend'),
     command: isWindows ? 'npm.cmd' : 'npm',
-    args: ['run', 'dev'],
+    args: isProd ? ['start'] : ['run', 'dev'],
   });
 }
 

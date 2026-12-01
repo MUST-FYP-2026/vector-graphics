@@ -23,6 +23,9 @@ public class PostResponse implements Serializable {
     private String username;
     private String userAvatar;
 
+    /** 二次创作来源作品 ID（若有） */
+    private Long forkFromPostId;
+
     private Integer likeCount;
     private Integer favoriteCount;
     private Integer commentCount;

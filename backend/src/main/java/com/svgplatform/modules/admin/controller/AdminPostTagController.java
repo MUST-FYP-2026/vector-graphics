@@ -3,6 +3,7 @@ package com.svgplatform.modules.admin.controller;
 import com.svgplatform.common.constant.ErrorCode;
 import com.svgplatform.common.exception.BusinessException;
 import com.svgplatform.common.response.ApiResponse;
+import com.svgplatform.modules.admin.service.AdminAuditLogService;
 import com.svgplatform.modules.community.entity.Post;
 import com.svgplatform.modules.community.entity.PostTag;
 import com.svgplatform.modules.community.entity.Tag;
@@ -30,6 +31,7 @@ public class AdminPostTagController {
     private final PostMapper postMapper;
     private final TagMapper tagMapper;
     private final PostTagMapper postTagMapper;
+    private final AdminAuditLogService auditLogService;
 
     /** 查作品的所有标签 */
     @GetMapping
@@ -84,6 +86,15 @@ public class AdminPostTagController {
         tag.setUsageCount(tag.getUsageCount() + 1);
         tagMapper.updateById(tag);
 
+        auditLogService.record(
+                "TAG",
+                "POST_TAG_ADD",
+                "POST",
+                postId,
+                "作品《" + post.getTitle() + "》",
+                "为作品添加标签「#" + tag.getName() + "」"
+        );
+
         return ApiResponse.success(tag);
     }
 
@@ -92,6 +103,7 @@ public class AdminPostTagController {
     @Transactional
     @CacheEvict(value = "tags", allEntries = true)
     public ApiResponse<Void> remove(@PathVariable("postId") Long postId, @PathVariable("tagId") Long tagId) {
+        Post post = postMapper.selectById(postId);
         int deleted = postTagMapper.delete(
                 new LambdaQueryWrapper<PostTag>()
                         .eq(PostTag::getPostId, postId)
@@ -101,6 +113,14 @@ public class AdminPostTagController {
             if (tag != null) {
                 tag.setUsageCount(Math.max(0, tag.getUsageCount() - 1));
                 tagMapper.updateById(tag);
+                auditLogService.record(
+                        "TAG",
+                        "POST_TAG_REMOVE",
+                        "POST",
+                        postId,
+                        post != null ? "作品《" + post.getTitle() + "》" : "作品 #" + postId,
+                        "移除作品标签「#" + tag.getName() + "」"
+                );
             }
         }
         return ApiResponse.success();

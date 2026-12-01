@@ -34,6 +34,7 @@ public class UserService {
     private final UserMapper userMapper;
     private final PasswordEncoder passwordEncoder;
     private final StorageService storageService;
+    private final com.svgplatform.common.service.SensitiveWordService sensitiveWordService;
 
     public User getById(Long id) {
         User user = userMapper.selectById(id);
@@ -66,7 +67,7 @@ public class UserService {
             user.setAvatarUrl(req.getAvatarUrl().isBlank() ? null : req.getAvatarUrl());
         }
         if (req.getBio() != null) {
-            user.setBio(req.getBio());
+            user.setBio(sensitiveWordService.validateAndClean(req.getBio(), "个人简介"));
         }
         userMapper.updateById(user);
         return UserConverter.toResponse(user);
@@ -75,17 +76,18 @@ public class UserService {
     @Transactional
     @CacheEvict(value = "userProfile", key = "#userId")
     public UserResponse updateUsername(Long userId, String newUsername) {
+        String cleanUsername = sensitiveWordService.validateAndClean(newUsername, "用户名");
         User user = getById(userId);
-        if (newUsername.equals(user.getUsername())) {
+        if (cleanUsername.equals(user.getUsername())) {
             return UserConverter.toResponse(user);
         }
         Long count = userMapper.selectCount(
-                new LambdaQueryWrapper<User>().eq(User::getUsername, newUsername)
+                new LambdaQueryWrapper<User>().eq(User::getUsername, cleanUsername)
         );
         if (count != null && count > 0) {
             throw new BusinessException(ErrorCode.CONFLICT, "用户名已被占用");
         }
-        user.setUsername(newUsername);
+        user.setUsername(cleanUsername);
         userMapper.updateById(user);
         return UserConverter.toResponse(user);
     }

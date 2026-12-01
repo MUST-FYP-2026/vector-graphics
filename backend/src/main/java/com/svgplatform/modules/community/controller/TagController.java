@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.cache.annotation.Cacheable;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -32,6 +33,6 @@ public class TagController {
     public ApiResponse<List<TagResponse>> listAll() {
         // 实时 JOIN 统计，不依赖 tags.usage_count 冗余字段
         List<Tag> tags = tagMapper.listAllWithRealCount();
-        return ApiResponse.success(tags.stream().map(PostConverter::toTagResponse).toList());
+        return ApiResponse.success(new ArrayList<>(tags.stream().map(PostConverter::toTagResponse).toList()));
     }
 }

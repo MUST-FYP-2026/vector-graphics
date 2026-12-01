@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 /**
  * 曲线编辑画布。
@@ -123,12 +123,21 @@ export const PathEditCanvas = forwardRef<PathEditCanvasHandle, Props>(
     const highlightedRef = useRef<Element | null>(null);
     const editPointsRef = useRef<EditPoint[]>([]);
     const selectedPointIdRef = useRef<string | null>(null);
-    const dragStateRef = useRef<{
-      pointId: string;
-      cmds: PathCommand[];
-      pathEl: Element;
-      overlayPointEl: Element;
-    } | null>(null);
+  const dragStateRef = useRef<{
+    pointId: string;
+    cmds: PathCommand[];
+    pathEl: Element;
+    overlayPointEl: Element;
+    startPointX: number;
+    startPointY: number;
+    startMouseX: number;
+    startMouseY: number;
+    curX: number;
+    curY: number;
+    targetX: number;
+    targetY: number;
+    rafId?: number;
+  } | null>(null);
     const justDraggedRef = useRef(false);
     const [overlayVersion, setOverlayVersion] = useState(0);
     /** 被"删除"的元素下标（逻辑上删除，实际是 display:none） */
@@ -624,8 +633,48 @@ export const PathEditCanvas = forwardRef<PathEditCanvasHandle, Props>(
           return;
         }
 
+        let startX = 0, startY = 0;
+        const tag = target.tagName.toLowerCase();
+        if (tag === 'circle') {
+          startX = parseFloat(target.getAttribute('cx') || '0');
+          startY = parseFloat(target.getAttribute('cy') || '0');
+        } else if (tag === 'rect') {
+          const w = parseFloat(target.getAttribute('width') || '0');
+          const h = parseFloat(target.getAttribute('height') || '0');
+          startX = parseFloat(target.getAttribute('x') || '0') + w / 2;
+          startY = parseFloat(target.getAttribute('y') || '0') + h / 2;
+        }
+
+        // 记录鼠标按下的原始 SVG 坐标
+        const svg = (pathEl as SVGElement).ownerSVGElement;
+        const pt = svg?.createSVGPoint();
+        let mouseX = 0, mouseY = 0;
+        if (pt && svg) {
+          pt.x = e.clientX;
+          pt.y = e.clientY;
+          const ctm = (pathEl as SVGGraphicsElement).getScreenCTM();
+          if (ctm) {
+            const p = pt.matrixTransform(ctm.inverse());
+            mouseX = p.x;
+            mouseY = p.y;
+          }
+        }
+
         dragPrevDRef.current = d;
-        dragStateRef.current = { pointId, cmds, pathEl, overlayPointEl: target };
+        dragStateRef.current = {
+          pointId,
+          cmds,
+          pathEl,
+          overlayPointEl: target,
+          startPointX: startX,
+          startPointY: startY,
+          startMouseX: mouseX,
+          startMouseY: mouseY,
+          curX: startX,
+          curY: startY,
+          targetX: startX,
+          targetY: startY,
+        };
         (target as HTMLElement).style.cursor = 'grabbing';
       };
 
@@ -633,27 +682,68 @@ export const PathEditCanvas = forwardRef<PathEditCanvasHandle, Props>(
         const drag = dragStateRef.current;
         if (!drag) return;
 
-        const { x, y } = screenToPathLocal(e.clientX, e.clientY, drag.pathEl);
-        let newCmds: PathCommand[];
-        try {
-          newCmds = updateEditPoint(drag.cmds, drag.pointId, x, y);
-        } catch {
-          return;
+        const svg = (drag.pathEl as SVGElement).ownerSVGElement;
+        const pt = svg?.createSVGPoint();
+        if (pt && svg) {
+          pt.x = e.clientX;
+          pt.y = e.clientY;
+          const ctm = (drag.pathEl as SVGGraphicsElement).getScreenCTM();
+          if (ctm) {
+            const p = pt.matrixTransform(ctm.inverse());
+            // 算出鼠标在 SVG 坐标系下的位移
+            const dx = p.x - drag.startMouseX;
+            const dy = p.y - drag.startMouseY;
+            
+            // 👇 这里设为 0.1 的极度平滑系数，鼠标动 10px，点只动 1px
+            const sensitivity = e.shiftKey ? 0.02 : 0.1;
+            
+            drag.targetX = drag.startPointX + dx * sensitivity;
+            drag.targetY = drag.startPointY + dy * sensitivity;
+          }
         }
-        drag.pathEl.setAttribute('d', serializePath(newCmds));
-        drag.cmds = newCmds;
 
-        const el = drag.overlayPointEl;
-        const tag = el.tagName.toLowerCase();
-        if (tag === 'circle') {
-          el.setAttribute('cx', String(x));
-          el.setAttribute('cy', String(y));
-        } else if (tag === 'rect') {
-          const w = parseFloat(el.getAttribute('width') || '0');
-          const h = parseFloat(el.getAttribute('height') || '0');
-          el.setAttribute('x', String(x - w / 2));
-          el.setAttribute('y', String(y - h / 2));
-        }
+        if (drag.rafId) return; // 已经在循环中就不重复触发
+        
+        const loop = () => {
+          const d = dragStateRef.current;
+          if (!d) return;
+
+          // 平滑插值追赶（每次追赶目标距离的 20%）
+          const ease = 0.2;
+          d.curX += (d.targetX - d.curX) * ease;
+          d.curY += (d.targetY - d.curY) * ease;
+
+          let newCmds: PathCommand[];
+          try {
+            newCmds = updateEditPoint(d.cmds, d.pointId, d.curX, d.curY);
+          } catch {
+            return;
+          }
+          d.pathEl.setAttribute('d', serializePath(newCmds));
+          d.cmds = newCmds;
+
+          const el = d.overlayPointEl;
+          const tag = el.tagName.toLowerCase();
+
+          if (tag === 'circle') {
+            el.setAttribute('cx', String(d.curX));
+            el.setAttribute('cy', String(d.curY));
+          } else if (tag === 'rect') {
+            const w = parseFloat(el.getAttribute('width') || '0');
+            const h = parseFloat(el.getAttribute('height') || '0');
+            el.setAttribute('x', String(d.curX - w / 2));
+            el.setAttribute('y', String(d.curY - h / 2));
+          }
+
+          // 如果还没到达目标，继续下一帧
+          if (Math.abs(d.targetX - d.curX) > 0.1 || Math.abs(d.targetY - d.curY) > 0.1) {
+            d.rafId = requestAnimationFrame(loop);
+          } else {
+            d.rafId = undefined;
+          }
+        };
+
+        drag.rafId = requestAnimationFrame(loop);
       };
 
       const handlePointerUp = () => {

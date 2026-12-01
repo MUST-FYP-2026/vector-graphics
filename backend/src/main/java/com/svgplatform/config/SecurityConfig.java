@@ -48,15 +48,20 @@ public class SecurityConfig {
                     "/swagger-ui/**",
                     "/swagger-ui.html",
                     "/static/**",
-                    "/error"
+                    "/error",
+                    "/api/sse/**",
+                    "/api/v1/**"
                 ).permitAll()
 
-                // 社区读接口（广场、详情、排行、某用户作品、评论列表）公开
+                // 社区读接口（广场、详情、排行、某用户作品、评论列表、关注计数与列表）公开
                 .requestMatchers(HttpMethod.GET, "/api/community/posts", "/api/community/posts/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/community/tags/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/community/posts/*/ratings").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/community/posts/*/ratings/stats").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/community/search/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/community/follows/status/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/community/follows/*/followers").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/community/follows/*/following").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/site-config/announcement").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/stats/overview").permitAll()
 
@@ -85,11 +90,17 @@ public class SecurityConfig {
         CorsConfiguration config = new CorsConfiguration();
         String corsOrigins = System.getenv("CORS_ORIGINS");
         if (corsOrigins == null || corsOrigins.isEmpty()) {
-            corsOrigins = "http://localhost:3000";
+            corsOrigins = "http://localhost:3000,https://vector-graphics.de5.net";
         }
         config.setAllowedOrigins(List.of(corsOrigins.split(",")));
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
         config.setAllowedHeaders(List.of("*"));
+        config.setExposedHeaders(List.of(
+                "X-RateLimit-Limit",
+                "X-RateLimit-Remaining",
+                "X-Quota-Daily-Limit",
+                "X-Quota-Daily-Remaining"
+        ));
         config.setAllowCredentials(true);
         // 2026-10-14 preflight 缓存 24 小时（避免每次请求都 OPTIONS 预检）
         config.setMaxAge(86400L);

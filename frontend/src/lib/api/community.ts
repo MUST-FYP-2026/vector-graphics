@@ -14,6 +14,9 @@ import type {
   Rating,
   RatingStats,
   Announcement,
+  ReportCreateRequest,
+  FollowStatusResponse,
+  FollowUserItem,
 } from '@/types/api';
 
 // ==================== 作品 ====================
@@ -315,4 +318,56 @@ export function updateAnnouncement(data: Announcement) {
     method: 'PATCH',
     body: JSON.stringify(data),
   });
+}
+
+// ==================== 举报 ====================
+
+/** 提交作品或评论举报 */
+export function createReport(data: ReportCreateRequest) {
+  return request<void>('/api/community/reports', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+// ==================== 关注/粉丝与关注动态流 ====================
+
+/** 关注指定创作者 */
+export function followUser(targetUserId: number) {
+  return request<FollowStatusResponse>(`/api/community/follows/${targetUserId}`, {
+    method: 'POST',
+  });
+}
+
+/** 取消关注指定创作者 */
+export function unfollowUser(targetUserId: number) {
+  return request<FollowStatusResponse>(`/api/community/follows/${targetUserId}`, {
+    method: 'DELETE',
+  });
+}
+
+/** 查询当前用户对目标创作者的关注状态及关注/粉丝数 */
+export function getFollowStatus(targetUserId: number) {
+  return request<FollowStatusResponse>(`/api/community/follows/status/${targetUserId}`);
+}
+
+/** 查询某用户的粉丝列表 */
+export function listUserFollowers(userId: number, page: number = 1, size: number = 20) {
+  return request<PageResponse<FollowUserItem>>(
+    `/api/community/follows/${userId}/followers?page=${page}&size=${size}`
+  );
+}
+
+/** 查询某用户正在关注的创作者列表 */
+export function listUserFollowing(userId: number, page: number = 1, size: number = 20) {
+  return request<PageResponse<FollowUserItem>>(
+    `/api/community/follows/${userId}/following?page=${page}&size=${size}`
+  );
+}
+
+/** 查询当前登录用户的「关注动态」作品流 */
+export function listFollowingFeed(page: number = 1, size: number = 24) {
+  return request<PageResponse<PostItem>>(
+    `/api/community/follows/feed?page=${page}&size=${size}`
+  );
 }
