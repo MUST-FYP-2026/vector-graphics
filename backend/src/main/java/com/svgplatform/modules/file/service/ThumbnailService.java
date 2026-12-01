@@ -312,11 +312,7 @@ public class ThumbnailService {
      */
     private byte[] renderSvgToPng(byte[] svgBytes) throws Exception {
         String svg = new String(svgBytes, StandardCharsets.UTF_8);
-        // 剥离 CSS3 @keyframes 动效样式块，避免 Batik CSS2 解析器报错
-        String staticSvg = svg.replaceAll("(?is)<style[^>]*id=[\"']vg-anim-style[\"'][^>]*>.*?</style>", "");
-        byte[] transcodeBytes = staticSvg.getBytes(StandardCharsets.UTF_8);
-
-        int[] dims = parseSvgSize(staticSvg);
+        int[] dims = parseSvgSize(svg);
         int srcW = dims[0];
         int srcH = dims[1];
 
@@ -335,7 +331,7 @@ public class ThumbnailService {
             transcoder.addTranscodingHint(PNGTranscoder.KEY_HEIGHT, (float) MAX_DIM);
         }
 
-        TranscoderInput input = new TranscoderInput(new ByteArrayInputStream(transcodeBytes));
+        TranscoderInput input = new TranscoderInput(new ByteArrayInputStream(svgBytes));
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         TranscoderOutput output = new TranscoderOutput(out);
 

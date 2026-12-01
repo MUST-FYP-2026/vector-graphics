@@ -185,8 +185,6 @@ public class OpenApiController {
 
         try {
             String cleanSvg = req.getSvg();
-            // 剥离可能存在的动画 style 避免 Batik 解析 CSS3 崩溃
-            cleanSvg = cleanSvg.replaceAll("(?s)<style\\s+id=[\"']vg-anim-style[\"'].*?</style>", "");
 
             PNGTranscoder transcoder = new PNGTranscoder();
             int scale = (req.getScale() != null && req.getScale() >= 1 && req.getScale() <= 4) ? req.getScale() : 2;

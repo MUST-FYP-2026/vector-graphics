@@ -42,7 +42,6 @@ import {
   Download,
   FileCode,
   FileSpreadsheet,
-  Film,
   FolderOpen,
   Gauge,
   ImagePlus,
@@ -1555,7 +1554,7 @@ function SvgBenchmarkInner() {
                 )}
 
                 {/* 快捷跳转卡片 */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 gap-3">
                   <Link
                     href="/tools/svg-editor"
                     className="p-4 rounded-2xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/10 flex items-center justify-between transition-all"
@@ -1565,19 +1564,6 @@ function SvgBenchmarkInner() {
                       <div>
                         <div className="text-sm font-semibold text-white">前往 SVG 编辑器</div>
                         <div className="text-[11px] text-white/50">精修贝塞尔节点、图层配色与滤镜</div>
-                      </div>
-                    </div>
-                    <ArrowRight className="w-4 h-4 text-white/50" />
-                  </Link>
-                  <Link
-                    href="/tools/svg-animator"
-                    className="p-4 rounded-2xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/10 flex items-center justify-between transition-all"
-                  >
-                    <div className="flex items-center gap-3">
-                      <Film className="w-5 h-5 text-emerald-400" />
-                      <div>
-                        <div className="text-sm font-semibold text-white">前往 SVG 动效工坊</div>
-                        <div className="text-[11px] text-white/50">为轻量化 SVG 添加描边/脉冲动画</div>
                       </div>
                     </div>
                     <ArrowRight className="w-4 h-4 text-white/50" />
