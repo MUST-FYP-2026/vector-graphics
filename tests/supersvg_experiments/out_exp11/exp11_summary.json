@@ -1,0 +1,45 @@
+{
+  "ratios": {
+    "1.00": {
+      "n": 20,
+      "mean_psnr": 25.1395,
+      "mean_delta_vs_baseline": 0.0,
+      "median_delta": 0.0,
+      "wins": 0,
+      "mean_wall_s": 14.95,
+      "mean_components": 1168.0,
+      "mean_median_area": 89.1
+    },
+    "0.55": {
+      "n": 20,
+      "mean_psnr": 25.34,
+      "mean_delta_vs_baseline": 0.2005,
+      "median_delta": 0.015,
+      "wins": 11,
+      "mean_wall_s": 14.87,
+      "mean_components": 1176,
+      "mean_median_area": 84.7
+    },
+    "0.45": {
+      "n": 20,
+      "mean_psnr": 25.107,
+      "mean_delta_vs_baseline": -0.0325,
+      "median_delta": 0.16,
+      "wins": 12,
+      "mean_wall_s": 15.12,
+      "mean_components": 1190.8,
+      "mean_median_area": 81.2
+    },
+    "0.35": {
+      "n": 20,
+      "mean_psnr": 24.6795,
+      "mean_delta_vs_baseline": -0.46,
+      "median_delta": -0.24,
+      "wins": 9,
+      "mean_wall_s": 15.28,
+      "mean_components": 1214.1,
+      "mean_median_area": 80.0
+    }
+  },
+  "images": 20
+}

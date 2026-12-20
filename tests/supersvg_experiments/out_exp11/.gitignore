@@ -1,0 +1,5 @@
+# E11 raw artifacts (large, reproducible by exp11_coarse_ratio.py)
+*.svg
+renders/
+inputs/
+run.log
