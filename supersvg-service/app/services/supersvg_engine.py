@@ -13,6 +13,7 @@ from app.core.config import settings
 class SuperSvgOptions:
     path_num: int = 1000
     optimize_iter: int = 0
+    coarse_ratio: float = 1.0
     refine_paths_per_segment: int = 8
     refine_batch_size: int = 64
     device: str = "cuda"
@@ -66,6 +67,10 @@ class SuperSvgEngine:
             "--ckpt_dir", settings.ckpt_dir,
             "--hf_repo_id", settings.hf_repo_id,
         ]
+        # E11: keep default 1.0 compatible with the original inference.py.
+        # Only pass the flag when a real coarse/refine split is requested.
+        if options.coarse_ratio < 1.0:
+            cmd.extend(["--coarse_ratio", str(options.coarse_ratio)])
 
         timeout = self._estimate_timeout(options)
         start = time.time()
@@ -124,6 +129,7 @@ class SuperSvgEngine:
         tile_options = SuperSvgOptions(
             path_num=per_tile_path,
             optimize_iter=options.optimize_iter,
+            coarse_ratio=options.coarse_ratio,
             refine_paths_per_segment=options.refine_paths_per_segment,
             refine_batch_size=options.refine_batch_size,
             device=options.device,

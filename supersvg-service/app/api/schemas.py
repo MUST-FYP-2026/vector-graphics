@@ -8,6 +8,12 @@ class SuperSvgParams(BaseModel):
 
     path_num: int = Field(default=1000, ge=1, le=5000, description="目标 SVG 路径数")
     optimize_iter: int = Field(default=0, ge=0, le=200, description="渲染后的微调迭代次数")
+    coarse_ratio: float = Field(
+        default=1.0,
+        ge=0.1,
+        le=1.0,
+        description="粗阶段使用的路径预算比例；<1 时给 refinement 预留路径",
+    )
     refine_paths_per_segment: int = Field(default=8, ge=1, le=64)
     refine_batch_size: int = Field(default=64, ge=1, le=256)
     device: str = Field(default="cuda")

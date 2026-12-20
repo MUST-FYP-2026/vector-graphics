@@ -114,6 +114,7 @@ async def vectorize(
     options = SuperSvgOptions(
         path_num=p.path_num,
         optimize_iter=p.optimize_iter,
+        coarse_ratio=p.coarse_ratio,
         refine_paths_per_segment=p.refine_paths_per_segment,
         refine_batch_size=p.refine_batch_size,
         device=p.device,
